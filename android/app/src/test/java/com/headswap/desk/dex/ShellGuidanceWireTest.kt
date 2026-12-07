@@ -14,7 +14,7 @@ class ShellGuidanceWireTest {
     @Test fun threeReplyTypesAndAdjacentPanelAckStayInFrame() {
         val card = ShellManeuverSample.Card("ru.yandex.yandexnavi", "Turn left", "200", "m", "en")
         val samples = listOf(ShellManeuverSample.Unavailable, ShellManeuverSample.VisibleWithoutHint, card,
-            card.copy(road = "улица Карла Маркса"))
+            card.copy(road = "\u0443\u043b\u0438\u0446\u0430 \u041a\u0430\u0440\u043b\u0430 \u041c\u0430\u0440\u043a\u0441\u0430"))
         val bytes = ByteArrayOutputStream()
         val output = DataOutputStream(bytes)
         samples.forEach { ShellGuidanceWire.write(output, it) }

@@ -82,7 +82,7 @@ class AaConnectorLoopTest {
             c.stop()
             assertTrue(events.toString(), c.bareEofs >= 3)
             assertTrue(events.toString(), events.count { it == "session" } >= 3)
-            assertTrue(logs.toString(), logs.none { it.contains("автозапуск") || it.contains("autostart", ignoreCase = true) })
+            assertTrue(logs.toString(), logs.none { it.contains("\u0430\u0432\u0442\u043e\u0437\u0430\u043f\u0443\u0441\u043a") || it.contains("autostart", ignoreCase = true) })
         }
     }
 }

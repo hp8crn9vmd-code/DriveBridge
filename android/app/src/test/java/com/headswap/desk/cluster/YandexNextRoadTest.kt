@@ -22,16 +22,16 @@ class YandexNextRoadTest {
 
     @Test fun readsOnlyExactNextStreetInsideTheVerifiedPrimaryCard() {
         val card = primary(Node("current_street", "Current Avenue"),
-            Node("instruction", "Поверните налево"),
-            Node(null, children = listOf(Node("text_nextstreet", "  улица Карла Маркса  "))),
+            Node("instruction", "\u041f\u043e\u0432\u0435\u0440\u043d\u0438\u0442\u0435 \u043d\u0430\u043b\u0435\u0432\u043e"),
+            Node(null, children = listOf(Node("text_nextstreet", "  \u0443\u043b\u0438\u0446\u0430 \u041a\u0430\u0440\u043b\u0430 \u041c\u0430\u0440\u043a\u0441\u0430  "))),
             Node("next_upcoming_maneuver", children = listOf(Node("text_nextstreet", "Second turn"))))
-        assertEquals("улица Карла Маркса", read(card))
+        assertEquals("\u0443\u043b\u0438\u0446\u0430 \u041a\u0430\u0440\u043b\u0430 \u041c\u0430\u0440\u043a\u0441\u0430", read(card))
         assertEquals(1, textReads)
         val sample = ShellManeuverSample.Card(pkg, "Turn left", "100", "m", "en", read(card))
         val received = ShellManeuverSample.decode(sample.encode()) as ShellManeuverSample.Card
         val hint = ForegroundYandexManeuver.parse(received.arrowLabel, received.distance, received.unit,
             received.road, false, mapOf("Turn left" to com.headswap.desk.aa.AaMeta.T_LEFT))
-        assertEquals("улица Карла Маркса", hint?.road)
+        assertEquals("\u0443\u043b\u0438\u0446\u0430 \u041a\u0430\u0440\u043b\u0430 \u041c\u0430\u0440\u043a\u0441\u0430", hint?.road)
     }
 
     @Test fun optionOffDoesNotReadAnyTextEvenWhenTheStreetIsAvailable() {

@@ -5,7 +5,7 @@ import org.junit.Test
 import com.headswap.desk.aa.AaMeta
 
 class NavigationAdapterPolicyTest {
-    private val sample = NavigationAdapterSample(1, "session", 1, 10_000, 42, "guidance", 1, "RIGHT:position", "RIGHT", 300, "ул. Ленина")
+    private val sample = NavigationAdapterSample(1, "session", 1, 10_000, 42, "guidance", 1, "RIGHT:position", "RIGHT", 300, "\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430")
 
     @Test fun scopeAndFreshnessCannotBeBypassed() {
         val p = NavigationAdapterPolicy()
@@ -19,7 +19,7 @@ class NavigationAdapterPolicyTest {
     }
     @Test fun newStepWithEmptyRoadDoesNotReusePreviousStreet() {
         val p = NavigationAdapterPolicy()
-        assertEquals("ул. Ленина", p.hint(sample, true)?.road)
+        assertEquals("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", p.hint(sample, true)?.road)
         val next = sample.copy(sequence = 2, routeEpoch = 2, step = "LEFT:new", action = "LEFT", distance = 50, road = "")
         assertTrue(p.accepts(sample, 10_010, setOf(42)))
         assertTrue(p.accepts(next, 10_020, setOf(42)))

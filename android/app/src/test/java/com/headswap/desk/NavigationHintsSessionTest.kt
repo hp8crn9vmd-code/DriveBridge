@@ -238,19 +238,19 @@ class NavigationHintsSessionTest {
             session.onClusterNavigation(ClusterNavigationHint(7, "TEST HUD 123", 180))
             assertTurn("TEST HUD 123", 2)
             // Road can change while arrow and remaining distance stay exactly the same.
-            session.onClusterNavigation(ClusterNavigationHint(7, "ул. Ленина", 180))
-            assertTurn("ул. Ленина", 1, total = 180)
+            session.onClusterNavigation(ClusterNavigationHint(7, "\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 180))
+            assertTurn("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 1, total = 180)
             // Consecutive same-arrow turns remain detectable by a distance increase too.
-            session.onClusterNavigation(ClusterNavigationHint(7, "ул. Ленина", 500))
-            assertTurn("ул. Ленина", 1, remain = 500)
+            session.onClusterNavigation(ClusterNavigationHint(7, "\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 500))
+            assertTurn("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 1, remain = 500)
             // A long street still sends SHOW and subsequent UPDATE; it must not reset the subscription.
-            session.onClusterNavigation(ClusterNavigationHint(7, "Нахимовский проспект", 500))
-            assertTurn("Нахимовский", 1, remain = 500)
+            session.onClusterNavigation(ClusterNavigationHint(7, "\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442", 500))
+            assertTurn("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439", 1, remain = 500)
             now += 1_000
-            session.onClusterNavigation(ClusterNavigationHint(7, "Нахимовский проспект", 180))
-            assertTurn("Нахимовский", 2)
-            session.onClusterNavigation(ClusterNavigationHint(7, "Улица Мира", 180))
-            assertTurn("ул Мира", 1, total = 180)
+            session.onClusterNavigation(ClusterNavigationHint(7, "\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442", 180))
+            assertTurn("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439", 2)
+            session.onClusterNavigation(ClusterNavigationHint(7, "\u0423\u043b\u0438\u0446\u0430 \u041c\u0438\u0440\u0430", 180))
+            assertTurn("\u0443\u043b \u041c\u0438\u0440\u0430", 1, total = 180)
             assertFalse(peer.sent.any { it.type == Msg.MODULE_STATUS || it.type == Msg.CARLIFE_DATA_SUBSCRIBE_DONE })
 
             peer.subscription(Msg.CARLIFE_DATA_SUBSCRIBE_STOP, 0)

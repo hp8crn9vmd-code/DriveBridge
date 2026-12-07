@@ -653,7 +653,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         val RES_WIDE = listOf(VideoMode.WIDE, VideoMode.WIDE_MID, VideoMode.WIDE_HD, VideoMode.WIDE_640, VideoMode.WIDE_2_1, VideoMode.WIDE_976)
         /** Car-name words not needed in resolution list: years, engine, hybrid and facelift. */
         // Recognize legacy Russian vehicle names as well as English names.
-        val CAR_NAME_NOISE = Regex("""(?i)(19|20)\d\d([–-](19|20)?\d\d)?|\d\.\dT|гибрид|hybrid|дорестайл|рестайлинг|restyling|facelift|pre-facelift""")
+        val CAR_NAME_NOISE = Regex("""(?i)(19|20)\d\d([–-](19|20)?\d\d)?|\d\.\dT|\u0433\u0438\u0431\u0440\u0438\u0434|hybrid|\u0434\u043e\u0440\u0435\u0441\u0442\u0430\u0439\u043b|\u0440\u0435\u0441\u0442\u0430\u0439\u043b\u0438\u043d\u0433|restyling|facelift|pre-facelift""")
     }
 
     private fun note(text: String, color: Int = R.color.on2): TextView =

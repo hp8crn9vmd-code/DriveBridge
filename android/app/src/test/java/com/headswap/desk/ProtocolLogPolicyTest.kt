@@ -35,21 +35,21 @@ class ProtocolLogPolicyTest {
     }
 
     @Test fun roadLengthUsesUtf8WireBytesWithoutRevealingTextOrIconData() {
-        val road = "Нахимовский"
+        val road = "\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439"
         val route = PbWriter().int32(1, 2).int32(2, 21).string(3, road).int32(5, 3811)
             .bytes(6, marker).toByteArray()
         val turn = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, route)
         metadataOnly(turn)
-        assertFalse(turn.header, turn.header.contains("Нахимовский"))
+        assertFalse(turn.header, turn.header.contains("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439"))
         assertTrue(turn.header, turn.header.contains("roadNameBytes=22"))
         assertTrue(turn.header, turn.header.contains("roadNameSpaces=0"))
         assertTrue(turn.header, turn.header.contains("nextTurn=21"))
         val empty = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, PbWriter().string(3, "").toByteArray())
         assertTrue(empty.header, empty.header.contains("roadNameBytes=0"))
         assertTrue(empty.header, empty.header.contains("roadNameSpaces=0"))
-        val words = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, PbWriter().string(3, "ул Мира").toByteArray())
+        val words = entry(Ch.CMD, Msg.NAVI_NEXT_TURN_INFO, PbWriter().string(3, "\u0443\u043b \u041c\u0438\u0440\u0430").toByteArray())
         assertTrue(words.header, words.header.contains("roadNameSpaces=1"))
-        assertFalse(words.header, words.header.contains("Мира"))
+        assertFalse(words.header, words.header.contains("\u041c\u0438\u0440\u0430"))
     }
 
     @Test fun everyShortAudioPayloadAndLongPcmAreMetadataOnly() {
