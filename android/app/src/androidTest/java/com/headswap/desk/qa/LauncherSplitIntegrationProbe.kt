@@ -90,6 +90,7 @@ internal object LauncherSplitIntegrationProbe {
             DexState.displayId = scene.parent; DexState.running = true; CarLifeState.running = true
             var saved = 0L
             var placement = emptyMap<String, Int>()
+            var previousPlacement = emptyMap<String, Int>()
             await(75000L, "$label: two observed tasks and saved record") {
                 val tasks = tasks(scene.context)
                 val wanted = listOf(OfficialLauncher.PACKAGE, first.packageName, second.packageName)
@@ -99,6 +100,11 @@ internal object LauncherSplitIntegrationProbe {
                 }
                 val prefs = readPrefs(ui)
                 saved = observedTimestamp(prefs) ?: 0L
+                if (found != previousPlacement) {
+                    android.util.Log.i("DriveBridgeSplit", "probe-$label-placement; " +
+                        wanted.mapIndexed { index, pkg -> "$index=" + found[pkg] }.joinToString("; "))
+                    previousPlacement = found
+                }
                 result.putString("${label}_lastPlacement", found.toString())
                 result.putLong("${label}_lastObservedTimestamp", saved)
                 placement = found

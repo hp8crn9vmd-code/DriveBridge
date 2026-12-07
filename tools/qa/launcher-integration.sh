@@ -2,6 +2,7 @@
 set -euo pipefail
 mkdir -p runtime-evidence
 helper_pid=''
+logcat_pid=''
 panel_token=''
 # Never publish a shell error as a PNG or successful diagnostic file.
 capture_evidence() {
@@ -25,7 +26,13 @@ capture_evidence() {
 }
 collect() {
   if [ -n "$helper_pid" ]; then kill "$helper_pid" 2>/dev/null || true; fi
-  adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
+  if [ -n "$logcat_pid" ]; then
+    kill "$logcat_pid" 2>/dev/null || true
+    wait "$logcat_pid" 2>/dev/null || true
+  fi
+  adb logcat -d -b crash > runtime-evidence/crash.txt || true
+  adb logcat -d -b events > runtime-evidence/events-tail.txt || true
+  adb logcat -d -t 5000 > runtime-evidence/logcat-tail.txt || true
   adb logcat -d -s DriveBridgeSplit:I > runtime-evidence/split-stages.txt || true
   # Stage logs are deliberately limited to non-sensitive state flags.
   # Expose them directly in the job log, including failure runs.
@@ -56,7 +63,10 @@ adb install independent-launcher/app/build/outputs/apk/debug/app-debug.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb logcat -G 16M || true
-adb logcat -c
+adb logcat -b main -b system -b crash -b events -c
+# Stream continuously to preserve early activity launches and crashes despite noisy services.
+adb logcat -b main -b system -b crash -b events -v threadtime > runtime-evidence/logcat.txt 2>&1 &
+logcat_pid=$!
 
 # Gather independent ownership evidence without relaxing the integration assertions.
 # The diagnostic has its own result; even a MATCH cannot count as a split pass.
