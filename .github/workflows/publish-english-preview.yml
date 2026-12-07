@@ -1,0 +1,103 @@
+name: Publish English Edition preview
+on:
+  push:
+    branches: [release/0.6.14]
+permissions:
+  contents: read
+concurrency:
+  group: drivebridge-release-0.6.14
+  cancel-in-progress: false
+jobs:
+  verify-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify English source inventory
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess, unicodedata
+          report = []
+          for name in filter(None, subprocess.check_output(['git','ls-files','-z']).decode().split('\0')):
+              try:
+                  data = pathlib.Path(name).read_bytes()
+                  if b'\0' in data:
+                      continue
+                  lines = data.decode('utf-8').splitlines()
+              except UnicodeDecodeError:
+                  continue
+              hits = [i for i, line in enumerate(lines, 1) if any(unicodedata.category(c).startswith('L') and ord(c) >= 128 and 'LATIN' not in unicodedata.name(c, '') for c in line)]
+              if hits:
+                  report.append({'path': name, 'lines': hits})
+          pathlib.Path('language-inventory.json').write_text(json.dumps(report, indent=2))
+          print('Files with non-Latin letters:', len(report))
+          if report:
+              raise SystemExit(json.dumps(report))
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          PLAT=$("$SDKM" --list 2>/dev/null | grep -o 'platforms;android-37[0-9A-Za-z.-]*' | sort -uV | head -1)
+          "$SDKM" --install "${PLAT:?no android-37 platform}"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test preview APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest
+      - name: Prepare release assets and verify signature
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/DriveBridge-0.6.14-English-preview.apk
+          cp language-inventory.json release-assets/
+          cp INSTALL.md release-assets/
+          cp docs/CHANGES-0.6.14.md release-assets/RELEASE_NOTES.md
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.14-English-preview.apk > release-assets/APK-SIGNATURE.txt
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, json, os
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          files = list(pathlib.Path('android/app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          if not files:
+              raise SystemExit('No test results')
+          for f in files:
+              root = ET.parse(f).getroot()
+              for k in totals:
+                  totals[k] += int(root.get(k, '0'))
+          assert totals['tests'] > 0 and totals['failures'] == 0 and totals['errors'] == 0
+          totals.update(commit=os.environ['GITHUB_SHA'], run_id=os.environ['GITHUB_RUN_ID'], signing='debug preview')
+          pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals, indent=2)+'\n')
+          print(totals)
+          PY
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveBridge-0.6.14-English-preview
+          path: release-assets/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: android/app/build/test-results/testDebugUnitTest/**/*.xml
+  publish:
+    needs: verify-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DriveBridge-0.6.14-English-preview
+          path: release-assets
+      - name: Verify assets and publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
+          gh release create v0.6.14 release-assets/* --target "$GITHUB_SHA" --title "DriveBridge 0.6.14 - English Edition (Preview)" --notes-file release-assets/RELEASE_NOTES.md --prerelease
