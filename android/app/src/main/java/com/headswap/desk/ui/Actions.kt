@@ -32,8 +32,8 @@ import com.headswap.desk.link.car.CarLifeConnectionMode
 import com.headswap.desk.link.car.WirelessPrefs
 
 /**
- * Действия, которые раньше жили прямо в MainActivity (кнопки UI и команды intent):
- * сканирование USB, старт/стоп сервиса моста, запуск сервера ГУ, диагностика.
+ * Actions previously located directly in MainActivity (UI buttons and intent commands):
+ * USB scanning, bridge service start/stop, head unit server startup and diagnostics.
  */
 object Actions {
     private const val AA_PACKAGE = "com.google.android.projection.gearhead"
@@ -41,7 +41,7 @@ object Actions {
 
     enum class UsbScanState { DETACHED, WAITING_FOR_ACCESSORY, PERMISSION_REQUESTED, STARTING, ALREADY_RUNNING, FAILED }
     data class UsbScanResult(val state: UsbScanState, val detail: String? = null)
-    @Volatile var lastUsbResult = UsbScanResult(UsbScanState.WAITING_FOR_ACCESSORY, "Телефон готов. Ожидаю USB CarLife")
+    @Volatile var lastUsbResult = UsbScanResult(UsbScanState.WAITING_FOR_ACCESSORY, "Phone ready. Waiting for USB CarLife")
         private set
     private val usbGate = UsbScanGate { SystemClock.elapsedRealtime() }
     private val autoConnect = DexAutoConnectPolicy()
@@ -89,7 +89,7 @@ object Actions {
             autoConnect.observeAccessory(key)
             detachedIdle.observeCompatibleAccessory(key != null)
             if (reconnected) publish(UsbScanState.WAITING_FOR_ACCESSORY,
-                "USB CarLife обнаружен. Можно восстановить подключение", "новый аксессуар после detach")
+                "USB CarLife detected. Connection can be restored", "new accessory after detach")
         }
     }
 
@@ -99,21 +99,21 @@ object Actions {
             observeUsbConnection(ctx)
             if (WirelessPrefs(ctx).mode == CarLifeConnectionMode.WIFI) {
                 usbGate.reset()
-                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Выбрано подключение CarLife по Wi-Fi", reason)
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "CarLife over Wi-Fi selected", reason)
             }
             if (detachedIdle.idle) {
-                return publish(UsbScanState.DETACHED, "USB отключён. Ожидаю переподключения; доступ сохранён", reason)
+                return publish(UsbScanState.DETACHED, "USB disconnected. Waiting for reconnection; access preserved", reason)
             }
             if (autoConnect.stopped) {
-                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Подключение остановлено", reason)
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", reason)
             }
             if (com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(ctx)) {
                 usbGate.reset()
-                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Завершаю проверку активации рабочего стола…", reason)
+                return publish(UsbScanState.WAITING_FOR_ACCESSORY, "Finishing desktop activation check…", reason)
             }
             if (DexPrefs(ctx).useDesktopService && !DesktopAccess.isReady(ctx)) {
                 usbGate.reset() // A late USB grant must not bypass the selected backend's permission.
-                return publish(UsbScanState.FAILED, if (DexPrefs(ctx).useDelegated) "Откройте HeadSwap и выполните активацию" else "Запустите Shizuku и разрешите доступ для HeadSwap Desktop", reason)
+                return publish(UsbScanState.FAILED, if (DexPrefs(ctx).useDelegated) "Open HeadSwap and complete activation" else "Start Shizuku and grant access to HeadSwap Desktop", reason)
             }
             val usb = ctx.getSystemService(UsbManager::class.java)
             val list = usb.accessoryList.orEmpty()
@@ -123,34 +123,34 @@ object Actions {
             if (acc != null) CarLifeState.accessory = MainActivity.describe(acc)
             return when (step) {
                 UsbScanGate.Step.WAITING -> {
-                    CarLifeState.accessory = "не найден"
-                    val detail = if (list.isEmpty()) "Телефон готов. Ожидаю USB CarLife" else "Подключён USB-аксессуар, который не поддерживает CarLife"
+                    CarLifeState.accessory = "not found"
+                    val detail = if (list.isEmpty()) "Phone ready. Waiting for USB CarLife" else "Connected USB accessory does not support CarLife"
                     CarLifeState.status = detail
                     publish(UsbScanState.WAITING_FOR_ACCESSORY, detail, reason)
                 }
-                UsbScanGate.Step.ACTIVE -> publish(UsbScanState.ALREADY_RUNNING, "USB CarLife подключён", reason)
-                UsbScanGate.Step.STARTING -> publish(UsbScanState.STARTING, "Запускаю USB CarLife…", reason)
-                UsbScanGate.Step.PERMISSION_PENDING -> publish(UsbScanState.PERMISSION_REQUESTED, "Разрешите доступ к USB в системном окне", reason)
-                UsbScanGate.Step.DENIED -> publish(UsbScanState.FAILED, "Доступ к USB не разрешён. Нажмите «Подключить», чтобы повторить", reason)
-                UsbScanGate.Step.PERMISSION_TIMEOUT -> publish(UsbScanState.FAILED, "Ответ на запрос USB не получен. Закройте системное окно и нажмите «Подключить»", reason)
-                UsbScanGate.Step.START_FAILED -> publish(UsbScanState.FAILED, "USB CarLife не запустился. Проверьте кабель и CarLife на магнитоле, затем нажмите «Подключить»", reason)
+                UsbScanGate.Step.ACTIVE -> publish(UsbScanState.ALREADY_RUNNING, "USB CarLife connected", reason)
+                UsbScanGate.Step.STARTING -> publish(UsbScanState.STARTING, "Starting USB CarLife…", reason)
+                UsbScanGate.Step.PERMISSION_PENDING -> publish(UsbScanState.PERMISSION_REQUESTED, "Grant USB access in the system dialog", reason)
+                UsbScanGate.Step.DENIED -> publish(UsbScanState.FAILED, "USB access denied. Select Connect to retry", reason)
+                UsbScanGate.Step.PERMISSION_TIMEOUT -> publish(UsbScanState.FAILED, "No response to USB request. Close the system dialog and select Connect", reason)
+                UsbScanGate.Step.START_FAILED -> publish(UsbScanState.FAILED, "USB CarLife did not start. Check the cable and CarLife on the head unit, then select Connect", reason)
                 UsbScanGate.Step.REQUEST_PERMISSION -> {
                     val token = usbGate.pendingToken!!
                     val pi = PendingIntent.getBroadcast(ctx, token.toInt(),
                         Intent(MainActivity.ACTION_PERMISSION).setPackage(ctx.packageName).putExtra(USB_PERMISSION_TOKEN, token),
                         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
                     usb.requestPermission(acc!!, pi)
-                    publish(UsbScanState.PERMISSION_REQUESTED, "Разрешите доступ к USB в системном окне", reason)
+                    publish(UsbScanState.PERMISSION_REQUESTED, "Grant USB access in the system dialog", reason)
                 }
                 UsbScanGate.Step.START -> {
                     ctx.startForegroundService(Intent(ctx, BridgeService::class.java))
-                    publish(UsbScanState.STARTING, "Запускаю USB CarLife…", reason)
+                    publish(UsbScanState.STARTING, "Starting USB CarLife…", reason)
                 }
             }
         } catch (e: Exception) {
             usbGate.failed()
             AppLog.i("USB scan failed: ${e.javaClass.simpleName}")
-            return publish(UsbScanState.FAILED, "Не удалось открыть USB CarLife (${e.javaClass.simpleName}). Проверьте подключение и разрешение USB", reason)
+            return publish(UsbScanState.FAILED, "Could not open USB CarLife (${e.javaClass.simpleName}). Check connection and USB permission", reason)
         }
     }
 
@@ -172,12 +172,12 @@ object Actions {
             val present = usb.accessoryList.orEmpty().any { accessoryKey(it) == key }
             val granted = present && intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false) && usb.hasPermission(acc)
             if (!usbGate.permissionResult(key, token, granted)) return null
-            return if (!present || granted) scan(ctx, "результат разрешения USB")
-                else publish(UsbScanState.FAILED, "Доступ к USB не разрешён. Нажмите «Подключить», чтобы повторить", "разрешение USB отклонено")
+            return if (!present || granted) scan(ctx, "USB permission result")
+                else publish(UsbScanState.FAILED, "USB access denied. Select Connect to retry", "USB permission denied")
         } catch (e: Exception) {
             usbGate.failed()
             AppLog.i("USB permission result failed: ${e.javaClass.simpleName}")
-            return publish(UsbScanState.FAILED, "Не удалось проверить разрешение USB. Переподключите кабель и нажмите «Подключить»", "проверка разрешения USB")
+            return publish(UsbScanState.FAILED, "Could not verify USB permission. Reconnect the cable and select Connect", "USB permission check")
         }
     }
 
@@ -185,19 +185,19 @@ object Actions {
     @Synchronized fun onUsbSessionStarted() {
         detachedIdle.observeCompatibleAccessory(true)
         usbGate.started()
-        publish(UsbScanState.ALREADY_RUNNING, "USB CarLife подключён", "сессия запущена")
+        publish(UsbScanState.ALREADY_RUNNING, "USB CarLife connected", "session started")
     }
 
     @Synchronized fun onUsbStartFailed(detail: String) {
         if (!usbGate.isStarting) return
         usbGate.failed()
-        publish(UsbScanState.FAILED, detail, "сервис не запущен")
+        publish(UsbScanState.FAILED, detail, "service not started")
     }
 
     @Synchronized fun onUsbSessionClosed() {
         usbGate.reset()
-        if (detachedIdle.idle) publish(UsbScanState.DETACHED, "USB отключён. Ожидаю переподключения; доступ сохранён", "сессия закрыта после USB detach")
-        else publish(UsbScanState.WAITING_FOR_ACCESSORY, "Телефон готов. Ожидаю USB CarLife", "сессия закрыта")
+        if (detachedIdle.idle) publish(UsbScanState.DETACHED, "USB disconnected. Waiting for reconnection; access preserved", "session closed after USB detach")
+        else publish(UsbScanState.WAITING_FOR_ACCESSORY, "Phone ready. Waiting for USB CarLife", "session closed")
     }
 
     /** Only BridgeService calls this after confirming physical accessory absence. No privilege teardown. */
@@ -205,7 +205,7 @@ object Actions {
         detachedIdle.detached()
         autoConnect.observeAccessory(null)
         usbGate.reset() // Late USB grants cannot restart an absent accessory.
-        publish(UsbScanState.DETACHED, "USB отключён. Ожидаю переподключения; доступ сохранён", "физическое отключение USB")
+        publish(UsbScanState.DETACHED, "USB disconnected. Waiting for reconnection; access preserved", "physical USB disconnection")
     }
 
     private fun publish(state: UsbScanState, detail: String, reason: String): UsbScanResult {
@@ -215,7 +215,7 @@ object Actions {
         return result
     }
 
-    fun startBridge(ctx: Context) { scan(ctx, "запуск моста") }
+    fun startBridge(ctx: Context) { scan(ctx, "bridge startup") }
 
     @Synchronized fun stopBridge(ctx: Context, userInitiated: Boolean = true) {
         if (userInitiated) {
@@ -224,14 +224,14 @@ object Actions {
             autoConnect.stop()
             detachedIdle.explicitConnect() // Keep explicit Stop distinct from passive detached idle.
         }
-        AppLog.i(if (userInitiated) "кнопка Стоп" else "остановка для восстановления подключения")
+        AppLog.i(if (userInitiated) "Stop button" else "stopping to recover connection")
         val serviceRequested = BridgeService.alive || usbGate.isStarting
         usbGate.reset() // Any outstanding system USB permission callback is now stale.
-        publish(UsbScanState.WAITING_FOR_ACCESSORY, "Подключение остановлено", "стоп")
+        publish(UsbScanState.WAITING_FOR_ACCESSORY, "Connection stopped", "stop")
         if (serviceRequested) ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_STOP))
     }
 
-    /** Самопроверка сертификатов AA и TLS без сети: результат в лог и AaState.selftest. */
+    /** Offline AA certificate and TLS self-test: result goes to log and AaState.selftest. */
     fun aaSelftest(ctx: Context) {
         val app = ctx.applicationContext
         Thread({ AaCreds.selfTest(app) }, "aa-selftest").start()
@@ -239,23 +239,23 @@ object Actions {
 
     fun transcodeTest(ctx: Context, opts: String) = TranscodeSelfCheck.run(ctx, opts)
 
-    /** Настройки Android Auto (сервер ГУ): HyperOS прячет их из системных настроек. */
+    /** Android Auto settings (head unit server): HyperOS hides them from system settings. */
     fun openAaSettings(ctx: Context) {
         try {
             ctx.startActivity(
                 Intent().setComponent(ComponentName(AA_PACKAGE, AA_SETTINGS_ACTIVITY))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            AppLog.i("открыты настройки Android Auto")
+            AppLog.i("Android Auto settings opened")
         } catch (e: Exception) {
-            AppLog.e("не открыть настройки Android Auto", e)
+            AppLog.e("could not open Android Auto settings", e)
             Toast.makeText(ctx, AppLocale.wrap(ctx).getString(R.string.act_open_aa_failed, "${e.javaClass.simpleName}: ${e.message}"), Toast.LENGTH_LONG).show()
         }
     }
 
     /**
-     * Кнопка «Открыть Android Auto» на главном экране и в онбординге: сервер ГУ включает пользователь сам
-     * (⋮ → «Вкл. сервер головного устр-ва»), поэтому только снимаем «Машина отключена» и открываем настройки AA.
+     * Open Android Auto button on home and onboarding: the user starts the head unit server manually
+     * (overflow menu → Start head unit server), so only clear Car disconnected and open AA settings.
      */
     fun startServerFromUi(ctx: Context) {
         HeadswapStatus.markServerRequested()
@@ -263,8 +263,8 @@ object Actions {
     }
 
     /**
-     * Ручная проба сервера ГУ («Для разработчиков»): одна попытка полным рукопожатием, итог тостом и строками SRVCHECK в лог.
-     * Только без моста и USB: проба сбивает Android Auto. На состояние главного экрана не влияет.
+     * Manual head unit server probe (developer section): one full handshake attempt, result in toast and SRVCHECK log lines.
+     * Only without bridge and USB: probe disrupts Android Auto. Does not affect home screen state.
      */
     fun checkServer(ctx: Context) {
         val app = ctx.applicationContext
@@ -296,6 +296,6 @@ object Actions {
 
     /** Legacy AA diagnostics entry; this fork never records microphone audio. */
     fun micTest(ctx: Context) {
-        AppLog.i("HeadSwap DeX: запись микрофона не поддерживается")
+        AppLog.i("HeadSwap DeX: microphone recording is not supported")
     }
 }
