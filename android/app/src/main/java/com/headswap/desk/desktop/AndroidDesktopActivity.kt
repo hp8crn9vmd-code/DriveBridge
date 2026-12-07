@@ -694,7 +694,8 @@ class AndroidDesktopActivity : Activity() {
             }, onSplitStatus = { observedSplitStatus() },
             onWorkspace = { edge, thickness, showTarget, split, ratio, revision ->
                 providerPane.ifComponentForeground(entry) {
-                    if (current() && dashboard) applyEdgeWorkspace(edge, providerPane.viewportPixels(thickness),
+                    if (current() && dashboard) applyEdgeWorkspace(edge, providerPane.viewportPixels(thickness,
+                        edge == ProfileContract.EDGE_LEFT || edge == ProfileContract.EDGE_RIGHT),
                         showTarget, split, ratio, revision)
                 }
             }, onWorkspaceStatus = { workspaceObservation?.let { Bundle(it) } }, onCatalog = {
