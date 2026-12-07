@@ -61,7 +61,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
         depthMax = maxOf(depthMax, observedDepth.coerceAtLeast(0))
         val wait = elapsed(startedNs, arrivedNs)
         val work = elapsed(finishedNs, startedNs)
-        if (wait == null || work == null) {
+        if (wait < 0 || work < 0) {
             invalid++
         } else {
             if (timed < MAX_SAMPLES) {
@@ -73,8 +73,8 @@ internal class DesktopInputDiagnostics(private val backend: String) {
             queueMaxNs = maxOf(queueMaxNs, wait); injectMaxNs = maxOf(injectMaxNs, work)
         }
         // Include the first event's latency so a single long operation is observable.
-        if (count == 1L && wait != null && work != null) beganNs = arrivedNs
-        if ((elapsed(finishedNs, beganNs) ?: 0L) < WINDOW_NS && count < MAX_EVENTS) return null
+        if (count == 1L && wait >= 0 && work >= 0) beganNs = arrivedNs
+        if (elapsed(finishedNs, beganNs) < WINDOW_NS && count < MAX_EVENTS) return null
         return reportAndReset()
     }
 
@@ -82,20 +82,31 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     @Synchronized fun flush(token: Long): String? = if (!closed && generation == token && count > 0) reportAndReset() else null
 
     private fun reportAndReset(): String {
-        fun meanMax(sum: Double, max: Long): String = if (timed == 0L) "unavailable" else
-            String.format(Locale.ROOT, "%.2f/max%.2f", sum / timed / 1_000_000.0, max / 1_000_000.0)
-        fun percentile(values: LongArray): String {
-            if (timed < MIN_P95_SAMPLES || timed > MAX_SAMPLES || invalid != 0L) return "unavailable"
-            val n = timed.toInt()
-            java.util.Arrays.sort(values, 0, n)
-            val index = ((95 * n + 99) / 100) - 1
-            return String.format(Locale.ROOT, "%.2f", values[index] / 1_000_000.0)
+        val prefix = "DESKTOP INPUT $backend: generation=$generation count=$count errors=$failures "
+        val middle = " observedDepthMax=$depthMax timed=$timed invalidTiming=$invalid "
+        val tail = " timingScope=connector_rpc"
+        val report = if (timed == 0L) {
+            prefix + "queueMs=unavailable injectMs=unavailable" + middle +
+                "queueP95Ms=unavailable injectP95Ms=unavailable" + tail
+        } else {
+            val queueMean = queueNs / timed / 1_000_000.0
+            val injectMean = injectNs / timed / 1_000_000.0
+            val queueMax = queueMaxNs / 1_000_000.0
+            val injectMax = injectMaxNs / 1_000_000.0
+            val means = "queueMs=%.2f/max%.2f injectMs=%.2f/max%.2f"
+            if (timed in MIN_P95_SAMPLES..MAX_SAMPLES.toLong() && invalid == 0L) {
+                val n = timed.toInt()
+                val index = ((95 * n + 99) / 100) - 1
+                java.util.Arrays.sort(queueSamples, 0, n)
+                java.util.Arrays.sort(injectSamples, 0, n)
+                String.format(Locale.ROOT, "%s$means%squeueP95Ms=%.2f injectP95Ms=%.2f%s",
+                    prefix, queueMean, queueMax, injectMean, injectMax, middle,
+                    queueSamples[index] / 1_000_000.0, injectSamples[index] / 1_000_000.0, tail)
+            } else {
+                prefix + String.format(Locale.ROOT, means, queueMean, queueMax, injectMean, injectMax) +
+                    middle + "queueP95Ms=unavailable injectP95Ms=unavailable" + tail
+            }
         }
-        val report = "DESKTOP INPUT $backend: generation=$generation count=$count errors=$failures " +
-            "queueMs=${meanMax(queueNs, queueMaxNs)} injectMs=${meanMax(injectNs, injectMaxNs)} " +
-            "observedDepthMax=$depthMax timed=$timed invalidTiming=$invalid " +
-            "queueP95Ms=${percentile(queueSamples)} injectP95Ms=${percentile(injectSamples)} " +
-            "timingScope=connector_rpc"
         reset()
         return report
     }
@@ -111,10 +122,10 @@ internal class DesktopInputDiagnostics(private val backend: String) {
         const val MAX_SAMPLES = 4096
         const val MIN_P95_SAMPLES = 20L
         const val MAX_EVENTS = 8192L
-        fun elapsed(end: Long, start: Long): Long? {
-            if (end < start) return null
+        fun elapsed(end: Long, start: Long): Long {
+            if (end < start) return -1L
             val difference = end - start
-            return difference.takeIf { it >= 0 }
+            return if (difference >= 0) difference else -1L
         }
     }
 }
