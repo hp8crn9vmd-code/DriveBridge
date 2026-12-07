@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: 65197b8f2e6b1ec1c5ec2a6a815de5be1a076cd6
+          ref: d86cc5e1e9b48afbb25cd9288fc3c16ef39f9401
           path: independent-launcher
           persist-credentials: false
       - name: Verify exact SDK match
