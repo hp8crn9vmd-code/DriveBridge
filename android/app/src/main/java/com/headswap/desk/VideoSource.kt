@@ -15,8 +15,8 @@ import android.os.SystemClock
 import android.view.Surface
 
 /**
- * H.264-энкодер (Surface input) и рисовалка заглушки моста (текст, пока AA не подключился).
- * Кадры отдаются в Annex-B с 4-байтными стартовыми кодами; codec config приходит отдельно (onConfig).
+ * H.264 encoder (Surface input) and bridge placeholder renderer (text while AA is not connected).
+ * Frames use Annex-B with four-byte start codes; codec configuration arrives separately (onConfig).
  */
 class VideoSource(
     val width: Int,
@@ -24,9 +24,9 @@ class VideoSource(
     private val fps: Int,
     private val bitrate: Int,
     private val listener: Listener,
-    /** Видимая часть кадра (SPS-кроп, h529): надпись рисуется только в ней, вне её фон. null = весь кадр. */
+    /** Visible frame area (SPS crop, h529): draw text only inside it, background outside. Null means full frame. */
     private val area: Rect? = null,
-    /** Энкодер в формате Baidu (Mobis CCNC, h242): VBR, level 256, повтор кадра 100 мс. */
+    /** Baidu-format encoder (Mobis CCNC, h242): VBR, level 256, frame repeat 100 ms. */
     private val baidu: Boolean = false,
     /** Shared read-only image supplied by the application; this encoder never recycles it. */
     private val brandArtwork: Bitmap? = null,
@@ -40,7 +40,7 @@ class VideoSource(
     @Volatile var framesRendered = 0L
         private set
 
-    /** Текст состояния под изображением приложения вместо ещё не готового рабочего стола. */
+    /** Status text below the application image while the desktop is not ready. */
     @Volatile var banner: String? = null
 
     @Volatile private var running = false
@@ -62,16 +62,16 @@ class VideoSource(
         var s: Surface? = null
         try {
             if (baidu) {
-                // формат Baidu (h242): с level 256, при отказе без него, дальше обычная лесенка
+                // Baidu format (h242): try level 256, then without level, then normal fallback sequence
                 var done = false
                 for (withLevel in listOf(true, false)) {
                     try {
                         c.configure(formatBaidu(withLevel), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                        AppLog.i("заглушка: энкодер в формате Baidu ($width x $height ${fps}fps ${bitrate / 1000}kbps VBR${if (withLevel) ", level 256" else ", без level"})")
+                        AppLog.i("placeholder: Baidu-format encoder ($width x $height ${fps}fps ${bitrate / 1000}kbps VBR${if (withLevel) ", level 256" else ", without level"})")
                         done = true
                         break
                     } catch (e: Exception) {
-                        AppLog.e("configure в формате Baidu (${if (withLevel) "с level 256" else "без level"}) не прошёл", e)
+                        AppLog.e("Baidu-format configure (${if (withLevel) "with level 256" else "without level"}) failed", e)
                         c.reset()
                     }
                 }
@@ -82,7 +82,7 @@ class VideoSource(
             s = c.createInputSurface()
             c.start()
         } catch (e: Exception) {
-            // codec ещё null: stop() вышел бы сразу, аппаратный энкодер освобождаем здесь
+            // codec is still null: stop() would return immediately, so release hardware encoder here
             try {
                 s?.release()
             } catch (_: Exception) {
@@ -104,13 +104,13 @@ class VideoSource(
         try {
             c.configure(format(withExtras = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Exception) {
-            AppLog.e("configure с profile/CBR не прошёл, пробую минимальный формат", e)
+            AppLog.e("configure with profile/CBR failed, trying minimal format", e)
             c.reset()
             c.configure(format(withExtras = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
     }
 
-    /** Как Baidu MediaFormatUtils :41-60: Baseline, VBR, level 256 (AVCLevel3), I-frame 1 с, повтор кадра 100 мс. */
+    /** Like Baidu MediaFormatUtils :41-60: Baseline, VBR, level 256 (AVCLevel3), I-frame 1 s, frame repeat 100 ms. */
     private fun formatBaidu(withLevel: Boolean): MediaFormat {
         val f = MediaFormat.createVideoFormat(MIME, width, height)
         f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
@@ -147,14 +147,14 @@ class VideoSource(
         }
     }
 
-    /** Битрейт на лету (воздух: политика битрейта ведёт и заглушку). false = кодека нет или параметр не принят. */
+    /** Live bitrate (wireless: bitrate policy also controls placeholder). False means codec absent or parameter rejected. */
     fun setBitrate(bps: Int): Boolean {
         val c = codec ?: return false
         return try {
             c.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps) })
             true
         } catch (e: Exception) {
-            AppLog.e("битрейт заглушки", e)
+            AppLog.e("placeholder bitrate", e)
             false
         }
     }
@@ -204,11 +204,11 @@ class VideoSource(
                         c.releaseOutputBuffer(idx, false)
                     }
                     idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
-                        AppLog.i("энкодер: формат вывода $encoderName: ${c.outputFormat}", ui = false)
+                        AppLog.i("encoder: output format $encoderName: ${c.outputFormat}", ui = false)
                 }
             }
         } catch (e: Exception) {
-            if (running) listener.onError("drain энкодера", e)
+            if (running) listener.onError("encoder drain", e)
         }
     }
 
@@ -218,8 +218,8 @@ class VideoSource(
         var next = SystemClock.elapsedRealtime()
         try {
             while (running) {
-                // программный Canvas: lockHardwareCanvas на Surface энкодера валит media.codec на Xiaomi с vndk v30
-                // (Redmi 9T/9S, POCO X3 Pro: SIGSEGV в FenceTime::Snapshot::getFlattenedSize, за ним abort нашего процесса)
+                // software Canvas: lockHardwareCanvas on encoder Surface crashes media.codec on Xiaomi with vndk v30
+                // (Redmi 9T/9S, POCO X3 Pro: SIGSEGV in FenceTime::Snapshot::getFlattenedSize, followed by abort of our process)
                 val canvas = s.lockCanvas(null)
                 try {
                     draw(canvas)
@@ -232,11 +232,11 @@ class VideoSource(
                 if (d > 0) Thread.sleep(d) else next = SystemClock.elapsedRealtime()
             }
         } catch (e: Exception) {
-            if (running) listener.onError("рендер на Surface энкодера", e)
+            if (running) listener.onError("render on encoder Surface", e)
         }
     }
 
-    /** Текущий кадр заглушки в Bitmap: с него транскодер начинает зум-растворение в картинку AA. Любая нить. */
+    /** Current placeholder frame in Bitmap: transcoder starts zoom/dissolve into AA image from it. Any thread. */
     fun snapshot(): Bitmap? {
         val msg = banner ?: return null
         val w = area?.width() ?: width
@@ -259,7 +259,7 @@ class VideoSource(
     private fun drawBanner(c: Canvas, width: Int, height: Int, msg: String, text: Paint, image: Paint) {
         val w = width.toFloat()
         val h = height.toFloat()
-        // плоские цвета: на CBR 4 Мбит/с градиенты слабого энкодера идут полосами
+        // flat colors: gradients show banding on weak encoders at 4 Mbps CBR
         c.drawColor(BG)
         brandArtwork?.let { artwork ->
             val side = minOf(h * 0.52f, w * 0.48f)
@@ -278,7 +278,7 @@ class VideoSource(
         text.color = Color.WHITE
         c.drawText(title, w / 2, h * 0.66f, text)
 
-        // статус моста: по нему видно, чего ждём (сервер ГУ, разблокировка, кадр)
+        // bridge status indicates what is pending (head unit server, unlock, frame)
         text.typeface = Typeface.DEFAULT_BOLD
         text.textAlign = Paint.Align.CENTER
         text.color = STATUS
@@ -297,8 +297,8 @@ class VideoSource(
     }
 
     /**
-     * Перенос по словам на минимум строк, но строки примерно равной ширины:
-     * на 4:3 «...перезапустите сервер ГУ» иначе оставляет «ГУ» одно на второй строке.
+     * Wrap at word boundaries into minimum lines with approximately equal widths:
+     * at 4:3, a message ending with head unit server might otherwise leave one word alone on the second line.
      */
     private fun wrapBalanced(msg: String, maxW: Float, p: Paint): List<String> {
         val words = msg.split(' ')
@@ -319,7 +319,7 @@ class VideoSource(
         }
         val base = greedy(maxW)
         if (base.size < 2) return base
-        // сужаем лимит, пока число строк не растёт: последняя строка добирает слова у предыдущих
+        // reduce width limit while line count stays constant: last line takes words from previous lines
         var best = base
         var limit = p.measureText(msg) / base.size
         while (limit < maxW) {
@@ -340,7 +340,7 @@ class VideoSource(
     companion object {
         const val MIME = "video/avc"
 
-        private val BG = Color.rgb(0x0E, 0x14, 0x1A) // фон иконки
+        private val BG = Color.rgb(0x0E, 0x14, 0x1A) // icon background
         private val STATUS = Color.rgb(0xB8, 0xC4, 0xCC)
         private val WORDMARK: Typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
 
