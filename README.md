@@ -1,3 +1,15 @@
+# DriveBridge
+
+Independent English edition of [HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk), retaining the CarLife USB and wireless engines and original author credits.
+
+**[Download DriveBridge releases](https://github.com/hp8crn9vmd-code/DriveBridge/releases)** | Android 13 or later | Application ID `com.headswap.desk`.
+
+DriveBridge uses its own production signing key and update feed. Android Desktop is the built-in default; optional DriveDeck requires a companion signed with the same DriveBridge key. Existing profile choices remain unchanged. A differently signed upstream installation cannot be upgraded in place. Back up its data before manually removing it.
+
+The historical upstream reference below is retained for protocol and setup information, not as the DriveBridge host download or update channel. Original authors and licensing notices remain intact.
+
+---
+
 <img src="docs/icon.png" alt="HeadSwap Desktop icon" width="88" align="right">
 
 # HeadSwap Desktop

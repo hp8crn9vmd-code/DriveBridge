@@ -1,3 +1,11 @@
+# DriveBridge installation and migration
+
+Install from the [DriveBridge release page](https://github.com/hp8crn9vmd-code/DriveBridge/releases) on Android 13 or later. A differently signed upstream or debug host must be removed manually after data backup before installation. Android Desktop works without a companion. Optional DriveDeck must carry the same certificate as the host; back up and remove any differently signed companion before installing the compatible one. Never grant access to an unverified component.
+
+The historical upstream guide below is for protocol and setup reference only.
+
+---
+
 # Installing and activating HeadSwap Desktop
 
 Version **0.6.13, code 56**. Download `HeadSwap-Desktop-0.6.13.apk` and `DriveDeck-HeadSwap-0.6.9-code334.apk` from the [GitHub release](https://github.com/SadykovIV/headswap_desk/releases/tag/v0.6.13). Updating over the previous version preserves settings. Reactivate access after updating. [Changes since 0.6.3](docs/CHANGES-0.6.13.md).

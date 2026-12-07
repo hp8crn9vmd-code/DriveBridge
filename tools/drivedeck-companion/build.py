@@ -2,7 +2,7 @@
 """Rebuild the explicitly authorized DriveDeck companion with embedded app surfaces from the exact supplied APK.
 All outputs stay below --work. No device/ADB operations are performed.
 """
-import argparse, pathlib, hashlib, subprocess, shutil, zipfile, json, sys
+import argparse, pathlib, hashlib, subprocess, shutil, zipfile, json, sys, os
 from profiles import select, generate_symbols
 p=argparse.ArgumentParser()
 for name in ('original', 'work', 'jdk', 'sdk', 'keystore', 'apktool'):
@@ -51,7 +51,14 @@ with zipfile.ZipFile(unsigned,'a',compression=zipfile.ZIP_DEFLATED) as z:
 aligned=work/f'DriveDeck-HeadSwap-{profile.version}-aligned.apk'
 run(bt/'zipalign','-f','-p','4',unsigned,aligned)
 final=work/f'DriveDeck-HeadSwap-{profile.version}-code{profile.code}.apk'
-run(java,'-jar',bt/'lib/apksigner.jar','sign','--ks',a.keystore,'--ks-key-alias','androiddebugkey','--ks-pass','pass:android','--key-pass','pass:android','--out',final,aligned)
+if os.environ.get('DRIVEBRIDGE_PRODUCTION_SIGNING') == '1':
+    for name in ('DRIVEBRIDGE_KEY_ALIAS', 'DRIVEBRIDGE_STORE_PASSWORD', 'DRIVEBRIDGE_KEY_PASSWORD'):
+        if not os.environ.get(name):
+            raise RuntimeError('Missing production signing variable: ' + name)
+    final=work/f'DriveDeck-DriveBridge-{profile.version}-code{profile.code}.apk'
+    run(java,'-jar',bt/'lib/apksigner.jar','sign','--ks',a.keystore,'--ks-key-alias',os.environ['DRIVEBRIDGE_KEY_ALIAS'],'--ks-pass','env:DRIVEBRIDGE_STORE_PASSWORD','--key-pass','env:DRIVEBRIDGE_KEY_PASSWORD','--out',final,aligned)
+else:
+    run(java,'-jar',bt/'lib/apksigner.jar','sign','--ks',a.keystore,'--ks-key-alias','androiddebugkey','--ks-pass','pass:android','--key-pass','pass:android','--out',final,aligned)
 run(java,'-jar',bt/'lib/apksigner.jar','verify','--verbose','--print-certs',final)
 run(bt/'zipalign','-c','-p','4',final)
 badging=subprocess.check_output([str(bt/'aapt'),'dump','badging',str(final)],text=True)

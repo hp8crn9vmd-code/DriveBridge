@@ -1,3 +1,11 @@
+# DriveBridge production build
+
+The release workflow requires private DriveBridge signing secrets and verifies continuity against the preceding signed release. Keep the application ID and signature-protected display API unchanged. For authorized local DriveDeck adaptation, use the pinned source build or verify and re-sign the exact upstream adapted APK with `tools/drivedeck-companion/resign_verified.py`. Both APKs must have the same signing certificate. Do not distribute third-party binaries without appropriate rights.
+
+The historical upstream instructions follow.
+
+---
+
 # Building HeadSwap Desktop
 
 The current release is **HeadSwap Desktop 0.6.13, versionCode 56**, with adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
