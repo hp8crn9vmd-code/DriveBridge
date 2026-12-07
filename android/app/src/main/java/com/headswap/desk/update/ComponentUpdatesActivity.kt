@@ -118,8 +118,8 @@ class ComponentUpdatesActivity : Activity() {
                 }) { launchSystem(it, REMOVE) }
             }
             incompatible = button("Open Android app settings") {
-                launchSystem(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.fromParts("package", spec.pkg, null)), REMOVE)
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", spec.pkg, null)))
             }
             permissions = if (spec == DesktopComponent.DRIVEDECK)
                 button("DriveDeck permissions") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }

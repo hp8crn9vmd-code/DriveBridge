@@ -16,7 +16,7 @@ class DexPrefs(context: Context) {
 
     init {
         // Capture an empty installation before the first UI writes unrelated defaults. A simple
-        // getInt(..., DRIVEDECK) would silently migrate old users who kept Android Desktop.
+        // Preserve existing profile selections and choose built-in Android Desktop for new installations.
         synchronized(DexPrefs::class.java) {
             if (!prefs.contains("initial_setup_auto_pending")) {
                 val previous = prefs.all
@@ -107,7 +107,7 @@ class DexPrefs(context: Context) {
             .putBoolean("desktop_usb_playback_audio", audio)
             .putBoolean("desktop_panel_control", screen).commit()
     }
-    /** Existing choices survive updates; the constructor selects DriveDeck only on a clean install. */
+    /** Existing choices survive updates; the constructor defaults to built-in Android Desktop. */
     var desktopMode: Int
         get() = prefs.getInt("desktop_mode", DesktopModePolicy.ANDROID_DESKTOP).let {
             when (it) {
