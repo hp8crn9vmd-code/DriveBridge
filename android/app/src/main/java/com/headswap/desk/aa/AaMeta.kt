@@ -166,8 +166,8 @@ object AaMeta {
     const val T_DEST = 24
     const val T_IN_FERRY = 29
 
-    /** Route end, as in Baidu onNaviStateChange(false): nextTurn 24, roadName is the original destination literal. */
-    const val END_ROAD = "目的地"
+    /** Route end, as in Baidu onNaviStateChange(false): nextTurn 24, roadName is the original destination literal (Unicode-escaped for protocol compatibility). */
+    const val END_ROAD = "\u76ee\u7684\u5730"
 
     fun stateName(s: Int?) = when (s) {
         1 -> "STOPPED"

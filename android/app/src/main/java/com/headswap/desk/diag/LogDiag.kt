@@ -129,15 +129,15 @@ object LogDiag {
 
     private val TS_RE = Regex("""^(\d\d):(\d\d):(\d\d)\.(\d{3}) (.*)$""")
     private val STAMP_RE = Regex("""(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)""")
-    private val RESUME_RE = Regex("""^== (?:РЕЗЮМЕ СЕССИИ|SESSION SUMMARY) \((\d+) (?:с, причина|s, reason): (.*)\)\s*$""")
-    private val SENT_RE = Regex("""^(?:видео: отправлено кадров|video: sent frames)=(\d+).*\(\+(\d+) (?:за|over) (\d+)(?:с|s)\)""")
+    private val RESUME_RE = Regex("""^== (?:\u0420\u0415\u0417\u042e\u041c\u0415 \u0421\u0415\u0421\u0421\u0418\u0418|SESSION SUMMARY) \((\d+) (?:\u0441, \u043f\u0440\u0438\u0447\u0438\u043d\u0430|s, reason): (.*)\)\s*$""")
+    private val SENT_RE = Regex("""^(?:\u0432\u0438\u0434\u0435\u043e: \u043e\u0442\u043f\u0440\u0430\u0432\u043b\u0435\u043d\u043e \u043a\u0430\u0434\u0440\u043e\u0432|video: sent frames)=(\d+).*\(\+(\d+) (?:\u0437\u0430|over) (\d+)(?:\u0441|s)\)""")
     private val HU_INFO_RE = Regex("""manufacturer="([^"]*)".*?model="([^"]*)"""")
-    private val AA_SUMMARY_RE = Regex("""AA (?:итог: кадров|summary: frames) rx=(\d+) tx=(\d+); (?:видео|video) config=(\d+) data=(\d+)""")
+    private val AA_SUMMARY_RE = Regex("""AA (?:\u0438\u0442\u043e\u0433: \u043a\u0430\u0434\u0440\u043e\u0432|summary: frames) rx=(\d+) tx=(\d+); (?:\u0432\u0438\u0434\u0435\u043e|video) config=(\d+) data=(\d+)""")
     private val AA_MSG_RE = Regex("""^AA (RX|TX) ([A-Z_]+)\((\d+)\) ([A-Z_0-9]+)""")
     private val CHANNEL_RE = Regex("""STATISTIC_INFO channel=(\d+)""")
     private val EIO_RE = Regex("""EIO \(I/O error\)|ENODEV""")
     private val PAUSE_RE = Regex("""VIDEO_ENCODER_PAUSE""")
-    private val FRAMES_RE = Regex("""(?:кадров|frames)=(\d+)""")
+    private val FRAMES_RE = Regex("""(?:\u043a\u0430\u0434\u0440\u043e\u0432|frames)=(\d+)""")
     private val EIO_REASON_RE = Regex("EIO|ENODEV")
     private const val DAY = 86_400_000L
 
@@ -212,7 +212,7 @@ object LogDiag {
             orphanOk = false
             var lastPause: Long? = null
             text.lineSequence().forEachIndexed { i, raw ->
-                if (i == 0 && (raw.startsWith("[... начало обрезано") || raw.startsWith("[... beginning truncated"))) { orphanOk = true; return@forEachIndexed }
+                if (i == 0 && (raw.startsWith("[... \u043d\u0430\u0447\u0430\u043b\u043e \u043e\u0431\u0440\u0435\u0437\u0430\u043d\u043e") || raw.startsWith("[... beginning truncated"))) { orphanOk = true; return@forEachIndexed }
                 val m = TS_RE.matchEntire(raw)
                 val t = m?.let { g -> g.groupValues.let { clock.at(it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4].toInt()) } }
                 scanMarkers(raw, t)
@@ -260,8 +260,8 @@ object LogDiag {
             val k = line.trim().substringBefore(':').trim()
             val v = line.trim().substringAfter(':').trim()
             when (k) {
-                "запрошенное разрешение", "requested resolution" -> s.requested = v.substringBefore("; ответ:").substringBefore("; reply:").trim()
-                "видео", "video" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
+                "\u0437\u0430\u043f\u0440\u043e\u0448\u0435\u043d\u043d\u043e\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043d\u0438\u0435", "requested resolution" -> s.requested = v.substringBefore("; \u043e\u0442\u0432\u0435\u0442:").substringBefore("; reply:").trim()
+                "\u0432\u0438\u0434\u0435\u043e", "video" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
                 "HU_INFO" -> HU_INFO_RE.find(v)?.let {
                     val h = "${it.groupValues[1]} ${it.groupValues[2]}".trim().ifEmpty { "empty HU_INFO" }
                     hu[h] = (hu[h] ?: 0) + 1
@@ -284,11 +284,11 @@ object LogDiag {
                 }
                 when {
                     body.startsWith("== USB_ACCESSORY_ATTACHED") -> lastAttach = t
-                    (body.startsWith("== ГУ ПРОСИТ РАЗРЕШЕНИЕ:") || body.startsWith("== HU REQUESTS RESOLUTION:")) -> cur?.requested = body.substringAfter(':').trim()
+                    (body.startsWith("== \u0413\u0423 \u041f\u0420\u041e\u0421\u0418\u0422 \u0420\u0410\u0417\u0420\u0415\u0428\u0415\u041d\u0418\u0415:") || body.startsWith("== HU REQUESTS RESOLUTION:")) -> cur?.requested = body.substringAfter(':').trim()
                 }
                 return false
             }
-            if (body == "сессия: старт" || body == "session: start") {
+            if (body == "\u0441\u0435\u0441\u0441\u0438\u044f: \u0441\u0442\u0430\u0440\u0442" || body == "session: start") {
                 orphanOk = false
                 cur?.let { if (it.reason == null) it.reason = "no summary" }
                 val la = lastAttach
@@ -311,18 +311,18 @@ object LogDiag {
         }
 
         private fun aaLine(t: Long, body: String) {
-            if ((body.startsWith("AA TCP подключено") || body.startsWith("AA TCP connected")) || (body.startsWith("AA сессия установлена") || body.startsWith("AA session established")) && aa == null) {
+            if ((body.startsWith("AA TCP \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u043e") || body.startsWith("AA TCP connected")) || (body.startsWith("AA \u0441\u0435\u0441\u0441\u0438\u044f \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043b\u0435\u043d\u0430") || body.startsWith("AA session established")) && aa == null) {
                 aa = AaSess(t)
                 return
             }
-            if ((body.startsWith("AA итог:") || body.startsWith("AA summary:"))) {
+            if ((body.startsWith("AA \u0438\u0442\u043e\u0433:") || body.startsWith("AA summary:"))) {
                 AA_SUMMARY_RE.find(body)?.let { m ->
                     sessionFor(aa?.start ?: t)?.aaData?.add(m.groupValues[4].toInt())
                 }
                 aa = null
                 return
             }
-            if ((body.startsWith("AA телефон закрыл соединение") || body.startsWith("AA phone closed connection"))) {
+            if ((body.startsWith("AA \u0442\u0435\u043b\u0435\u0444\u043e\u043d \u0437\u0430\u043a\u0440\u044b\u043b \u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\u0435") || body.startsWith("AA phone closed connection"))) {
                 ep("EOF")
                 if ("ByeBye" in body) return
                 val a = aa
@@ -330,7 +330,7 @@ object LogDiag {
                 if (a != null && a.cfg == 0 && a.vdata == 0 && ms != null && t - ms <= 5000) noGms++
                 return
             }
-            if ((body.startsWith("AA завершаю: peer closed") || body.startsWith("AA closing: peer closed")) && "EOF" !in body) { ep("peer closed"); return }
+            if ((body.startsWith("AA \u0437\u0430\u0432\u0435\u0440\u0448\u0430\u044e: peer closed") || body.startsWith("AA closing: peer closed")) && "EOF" !in body) { ep("peer closed"); return }
             val m = AA_MSG_RE.find(body) ?: return
             val (d, ch, _, msg) = m.destructured
             val a = aa
