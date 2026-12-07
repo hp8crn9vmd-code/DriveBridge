@@ -57,16 +57,16 @@ jobs:
           "$SDKM" --list > integrity-evidence/sdk-packages.txt 2>&1
           PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' integrity-evidence/sdk-packages.txt | sort -uV | head -1)
           "$SDKM" --install "${PLAT:?No SDK 37 platform available}"
-      - name: Generate host verification candidate without assembling
+      - name: Generate host verification candidate with actual dependency resolution
         working-directory: android
         run: |
-          ./gradlew --no-daemon --write-verification-metadata sha256 --dry-run -Pdrivebridge.launcherQaFixture=true :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :launcher-qa-fixture:assembleDebug :app:assembleRelease
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 -Pdrivebridge.launcherQaFixture=true :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :launcher-qa-fixture:assembleDebug :app:assembleRelease
           test -s gradle/verification-metadata.xml
           cp gradle/verification-metadata.xml ../integrity-evidence/host/
-      - name: Generate Launcher verification candidate without assembling
+      - name: Generate Launcher verification candidate with actual dependency resolution
         working-directory: independent-launcher
         run: |
-          ./gradlew --no-daemon --write-verification-metadata sha256 --dry-run :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
           test -s gradle/verification-metadata.xml
           cp gradle/verification-metadata.xml ../integrity-evidence/launcher/
       - name: Save unreviewed checksum candidates
