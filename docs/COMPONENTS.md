@@ -1,47 +1,47 @@
-# Как подключить своё приложение к HeadSwap Desktop
+# Connecting your application to HeadSwap Desktop
 
-Чтобы показать отдельное окно на ГУ, выпустите обычное Android-приложение, подпишите своим ключом и откройте его из каталога Android Desktop. Пользователь увидит интерфейс на ГУ и сможет закрепить его на боковой панели. Этим способом можно поставить собственный плеер, экран диагностики или прототип панели для Android Desktop.
+To display a separate head unit window, release a regular Android application, sign it with your own key, and open it from the Android Desktop catalog. Users see the interface on the head unit and can pin it to the sidebar. This supports a custom player, diagnostics screen or Android Desktop panel prototype.
 
-**Платформа компонентов принадлежит HeadSwap.** В HeadSwap Desktop 0.5.1 независимый разработчик может объявить свою Activity как профиль. Пользователь открывает на главном экране «Профиль» и видит собственные режимы HeadSwap, CarBridge и другие установленные панели. Хост сохраняет родительский экран, кнопки и ввод, а лаунчер может реализовывать собственную сетку, избранное, панели и просить хост открыть выбранную программу. CarBridge использует только наш движок Android Desktop. Профили DriveDeck и Samsung DeX сохраняют свои пути запуска. [SDK v1 и пошаговая интеграция](../sdk/desktop-panel-v1/README.md) · [Скачать SDK v1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Profile-SDK-v1-dev.zip) · [План CarBridge](CARBRIDGE-PILOT.md).
+**HeadSwap owns the component platform.** In HeadSwap Desktop 0.5.1 an independent developer can declare an Activity as a profile. The user opens Profile on the home screen and sees built-in HeadSwap modes, CarBridge and other installed panels. The host retains the parent display, buttons and input; a launcher may implement its own grid, favorites and panels, and request that the host open a selected application. CarBridge uses only our Android Desktop engine. DriveDeck and Samsung DeX profiles retain their own startup paths. [SDK v1 and integration steps](../sdk/desktop-panel-v1/README.md) · [Download SDK v1](https://github.com/SadykovIV/headswap_desk/releases/download/v0.5.1/HeadSwap-Profile-SDK-v1-dev.zip) · [CarBridge plan](CARBRIDGE-PILOT.md).
 
-| Что хочет сделать автор | Что доступно |
+| Developer goal | Available support |
 | --- | --- |
-| Показать собственную Activity на ГУ | Поддерживается в Android Desktop начиная с 0.4.1. Установка через системный установщик. |
-| Добавить приложение в коррекцию DPI | Уже работает. Пользователь добавляет пакет через «Исправить DPI приложения». Это настройка вывода, отдельно от установки. |
-| Выпустить собственный профиль с лаунчером | SDK v1. Профиль выбирается на главном экране. Хост проверяет пакет и сертификат и открывает панель внутри собственного рабочего стола. |
-| Из своего лаунчера открыть установленное приложение или штатный каталог | В SDK v1 есть запросы `requestLaunch` и `openCatalog`. У них проверяется вызывающий UID и текущее окно. |
-| Разместить чужой навигатор рядом со своим виджетом | Следующий этап. Хосту понадобится контракт компоновки и управления вложенными окнами. |
+| Display a custom Activity on the head unit | Supported in Android Desktop from 0.4.1. Installation uses the system installer. |
+| Add an application to DPI correction | Already supported. Users add its package through Correct application DPI. Output configuration is separate from installation. |
+| Release a custom launcher profile | SDK v1. Select the profile on the home screen. The host verifies package and certificate and opens the panel inside its own desktop. |
+| Open an installed application or standard catalog from a custom launcher | SDK v1 exposes requestLaunch and openCatalog, checking caller UID and current window. |
+| Position another navigator beside a custom widget | Next stage. The host needs a layout and embedded window management contract. |
 
-## Кто владеет интерфейсом и сессией
+## Interface and session ownership
 
-| Часть системы | Владелец и ответственность |
+| System part | Owner and responsibility |
 | --- | --- |
-| Ядро HeadSwap | Согласование CarLife, создание и завершение сеанса, кодер, размеры и плотность виртуальных дисплеев, звук, касания, клавиатура и подписки приборки. |
-| Хост Android Desktop в HeadSwap | Родительская Activity, системные кнопки «Домой» и «Назад», каталог, проверка издателя и запуск компонентов. При удалении или падении панели показывает встроенный каталог в том же сеансе. |
-| Профиль CarBridge | Независимый APK автора. Через API v1 лаунчер запрашивает открытие допустимой Activity. Свои элементы он может разложить 70/30 уже сейчас. Для компоновки живого навигатора и музыкальной карточки хоста понадобится следующий этап. |
-| Профили DriveDeck и Samsung DeX | Их выбор, запуск и разрешения остаются самостоятельными. Компонент Android Desktop для них не активируется. |
+| HeadSwap core | CarLife negotiation, session creation and teardown, encoder, virtual display dimensions and density, audio, touch, keyboard and cluster subscriptions. |
+| HeadSwap Android Desktop host | Parent Activity, system Home and Back buttons, catalog, publisher verification and component launch. If the panel is removed or crashes, show the built-in catalog within the same session. |
+| CarBridge profile | Independent author APK. Through API v1 the launcher requests an eligible Activity. It can already arrange its own elements 70/30. Live navigator and host music-card layout require the next stage. |
+| DriveDeck and Samsung DeX profiles | Selection, launch and permissions remain independent. The Android Desktop component is not activated for them. |
 
-## Запустить первый экран в Android Desktop
+## Launch the first Android Desktop screen
 
-1. **Возьмите минимальный пример** из ветки `main` или создайте Android-проект с одной Activity. В примере нет зависимостей от HeadSwap, фонового сервиса или разрешения USB. Пример добавлен после выпуска 0.4.1 и работает с его публичным APK. [Исходники и команды сборки](../examples/component-activity/README.md).
-2. **Выберите собственный идентификатор и подпись.** Для распространяемого APK задайте свой стабильный `applicationId`, используйте постоянный ключ издателя и увеличивайте `versionCode` при обновлениях. Пакет автора устанавливается рядом с HeadSwap и DriveDeck. Для локальной проверки примера достаточно отладочной сборки. [Подпись Android-приложений](https://developer.android.com/studio/publish/app-signing).
-3. **Сделайте точку входа видимой.** Экспортируйте одну включённую Activity с `android.intent.action.MAIN` и `android.intent.category.LAUNCHER`, разрешите изменение размера через `android:resizeableActivity="true"`. На этом входе не запрашивайте закрытое разрешение. HeadSwap обнаруживает запускаемые Activity и повторно проверяет экспорт, разрешение и принадлежность точки входа пакету перед запуском. [Обнаружение приложений в 0.4.1](https://github.com/SadykovIV/headswap_desk/blob/v0.4.1/android/app/src/main/java/com/headswap/desk/desktop/AndroidDesktopActivity.kt#L254-L274) · [Проверка точки входа](https://github.com/SadykovIV/headswap_desk/blob/v0.4.1/android/app/src/main/java/com/headswap/desk/desktop/DesktopAppPane.kt#L130-L155).
-4. **Установите приложение и проверьте его через ГУ.** На телефоне с Android 13 или новее установите HeadSwap Desktop 0.5.1 и свой APK. Выберите профиль Android Desktop, активируйте доступ обычным способом и подключитесь к ГУ или USB-эмулятору CarLife. Откройте каталог на ГУ, затем своё приложение. В примере выводятся номер дисплея и плотность окна. При запуске через ГУ номер должен быть положительным. Нажмите кнопку примера, нажмите «Назад», откройте его снова через каталог. [Установка и активация HeadSwap](../INSTALL.md).
-5. **Проверьте жизненный цикл.** Во время проекции переключитесь в другое приложение и вернитесь. Переподключите USB. Приложение должно восстановить собственное состояние. Номера дисплеев между сеансами могут измениться. Если изменили разрешение или DPI в HeadSwap, начните новую сессию и сравните данные окна. Размер интерфейса считывайте через контекст Activity на ГУ. Исходный системный DPI телефона должен сохраняться. [Android и несколько дисплеев](https://developer.android.com/develop/ui/compose/layouts/adaptive/support-connected-displays).
+1. **Use the minimal example** from `main`, or create an Android project with one Activity. The example has no HeadSwap dependency, background service or USB permission. It was added after 0.4.1 and works with that public APK. [Sources and build commands](../examples/component-activity/README.md).
+2. **Choose your own identifier and signature.** For distribution, specify a stable `applicationId`, retain the publisher key and increment `versionCode` on updates. The author's package installs alongside HeadSwap and DriveDeck. A debug build suffices for local example verification. [Android app signing](https://developer.android.com/studio/publish/app-signing).
+3. **Expose the entry point.** Export one enabled Activity with `android.intent.action.MAIN` and `android.intent.category.LAUNCHER`, and allow resizing with `android:resizeableActivity="true"`. Do not require a private permission at this entry point. HeadSwap discovers launchable Activities and rechecks export status, permissions and package ownership before launching. [Discovery in 0.4.1](https://github.com/SadykovIV/headswap_desk/blob/v0.4.1/android/app/src/main/java/com/headswap/desk/desktop/AndroidDesktopActivity.kt#L254-L274) · [Entry point validation](https://github.com/SadykovIV/headswap_desk/blob/v0.4.1/android/app/src/main/java/com/headswap/desk/desktop/DesktopAppPane.kt#L130-L155).
+4. **Install and verify through the head unit.** On Android 13 or later, install HeadSwap Desktop 0.5.1 and your APK. Select Android Desktop, activate access normally and connect to the CarLife head unit or USB emulator. Open the head unit catalog, then your application. The example displays the display ID and window density. The head unit launch must use a positive ID. Tap the example button, press Back and reopen it through the catalog. [Installation and activation](../INSTALL.md).
+5. **Verify lifecycle.** During projection, switch applications and return. Reconnect USB. The application should restore its own state. Display IDs may change between sessions. After changing HeadSwap resolution or DPI, start a new session and compare window details. Read UI dimensions from the head unit Activity context. The phone's original system DPI must remain unchanged. [Android multiple displays](https://developer.android.com/develop/ui/compose/layouts/adaptive/support-connected-displays).
 
-Для диагностики с рабочей станции можно отдельно проверить, зарегистрирована ли точка входа. Подставьте серийный номер своего тестового устройства и имя своего пакета. Ниже указано имя пакета примера.
+To diagnose from a workstation, check whether the entry point is registered. Substitute the test device serial and your package name. The following uses the example package.
 
 ```sh
 adb -s "$SERIAL" shell cmd package resolve-activity --brief \
   -a android.intent.action.MAIN -c android.intent.category.LAUNCHER com.example.headswap.displayinfo
 ```
 
-Команда должна вернуть нужный компонент примера `com.example.headswap.displayinfo/.DisplayInfoActivity`. Фактический запуск проверяется нажатием в каталоге HeadSwap. Запуск через `adb shell am start` проверил бы действие пользователя shell с другими полномочиями. Если значок отсутствует, проверьте установленный пакет в текущем Android-пользователе, фильтр Activity и её состояние. Если виден интерфейс телефона, проверьте, откуда запущена Activity, и не переиспользуется ли отдельная телефонная задача с `singleTask`. [Правила запуска задач на дисплеях](https://source.android.com/docs/core/display/multi_display/activity-launch).
+The command should return `com.example.headswap.displayinfo/.DisplayInfoActivity`. Verify actual launch by tapping in the HeadSwap catalog. Launching with `adb shell am start` would test the shell user's different privileges. If the icon is missing, check the package installed for the current Android user, Activity filter and state. If the phone interface is shown, check the launch origin and whether a separate phone task using `singleTask` is being reused. [Multi-display activity launch rules](https://source.android.com/docs/core/display/multi_display/activity-launch).
 
-## Обновления и удаление компонентов
+## Component updates and removal
 
-В **Настройки → Компоненты HeadSwap Desktop** у основного приложения, DriveDeck и каждого установленного профиля есть карточка с названием и версией. Для независимого профиля можно выбрать «Обновить из APK…» или «Удалить компонент…». Для обновления APK автор использует тот же пакет и ключ подписи. Сертификат HeadSwap нужен для совместимого DriveDeck, а собственные профили издатели подписывают своими ключами. [Установка и обновление собственного профиля](../sdk/desktop-panel-v1/DEVELOPER-GUIDE.md).
+In **Settings → HeadSwap Desktop components**, the main application, DriveDeck and every installed profile have a card with name and version. Independent profiles offer Update from APK and Remove component. The publisher must use the same package and signing key for updates. HeadSwap's certificate is required for compatible DriveDeck; publishers sign their own profiles independently. [Installing and updating a profile](../sdk/desktop-panel-v1/DEVELOPER-GUIDE.md).
 
-## Что передать сопровождающим для первого компонента Android Desktop
+## Information for maintainers of a first Android Desktop component
 
-Для обсуждения пилота подготовьте пакет и класс входной Activity, ссылку на публичный тестовый выпуск, SHA-256 APK, отпечаток SHA-256 **публичного** сертификата издателя, минимальную версию Android и перечень необходимых возможностей. Отдельно приложите результаты прогона на ГУ: где открылось окно, как отработали Back и переподключение, какой DPI получил экран. Закрытый ключ остаётся у издателя. Для локального подключения достаточно установить подписанный APK и выбрать профиль на главном экране. Для будущей централизованной доставки потребуется отдельная процедура допуска. [Порядок допуска и план реализации](DESKTOP-COMPONENT-API.md).
+For pilot discussions, prepare the package and entry Activity class, public test release link, APK SHA-256, SHA-256 fingerprint of the publisher's **public** certificate, minimum Android version and requested capabilities. Separately provide head unit test results: where the window opened, Back and reconnection behavior, and display DPI. The private key remains with the publisher. Local integration only requires installing the signed APK and selecting its profile on the home screen. Future centralized distribution requires a separate admission process. [Admission and implementation plan](DESKTOP-COMPONENT-API.md).

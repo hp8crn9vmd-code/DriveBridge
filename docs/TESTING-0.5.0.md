@@ -1,41 +1,41 @@
-# Проверка профилей HeadSwap Desktop 0.5.0
+# HeadSwap Desktop 0.5.0 profile verification
 
-Предварительная версия для Android 13+, сборка 40. HeadSwap устанавливается поверх 0.4.1 с сохранением настроек. Для CarBridge нужен отдельный APK профиля. Обычный CarBridge Offline v0.43 запускается как самостоятельная программа и не объявляет вход SDK. Для локальной проверки разработан отдельный адаптер интерфейса v0.43. У него свои пакет и подпись.
+Preview for Android 13+, build 40. HeadSwap installs over 0.4.1 while preserving settings. CarBridge requires a separate profile APK. Regular CarBridge Offline v0.43 runs independently and does not declare an SDK entry point. A separate v0.43 interface adapter was developed for local testing, with its own package and signature.
 
-## На телефоне
+## On the phone
 
-1. Установите основной APK HeadSwap. Обновление останавливает старый процесс, поэтому снова активируйте доступ обычным способом.
-2. Установите совместимый APK профиля. Остановите соединение с ГУ. На **главном экране HeadSwap** откройте **«Профиль» → «CarBridge»**. Если установлено несколько адаптеров, выберите точный пакет и проверьте сертификат издателя. Для локального адаптера на основе v0.43 пакет — `com.headswap.local.carbridge.profile`.
-3. Для проверки музыки разрешите в карточке профиля показывать текущий трек и управлять воспроизведением. Без доступа панель может работать с остальными функциями. Если нет активного плеера, карточка не выдаёт тестовую песню за настоящую.
-4. Подключите ГУ CarLife. В каталоге профиля выберите обычное приложение или навигатор. Проверьте «Назад», домашний экран, открытие и закрытие музыкальной панели, перемещение её на другую сторону. Изменение ширины должно сохранять текущую задачу карты; кнопки нижней панели должны реагировать независимо от карты. Сворачивая карту для показа меню профиля, проверьте возврат к запущенному приложению.
-5. Остановите сеанс, выберите обычный Android Desktop и подключитесь снова. Должны появиться прежние каталог и боковая панель. Плотность основного дисплея телефона должна оставаться исходной.
+1. Install the main HeadSwap APK. Updating stops the old process, so reactivate access normally.
+2. Install a compatible profile APK. Stop the head unit connection. On the **HeadSwap home screen**, open **Profile → CarBridge**. If multiple adapters are installed, select the exact package and verify the publisher certificate. The local v0.43 adapter package is `com.headswap.local.carbridge.profile`.
+3. To verify music, allow current track display and playback control in the profile card. Without access, other panel features remain available. With no active player, the card does not present a test song as real playback.
+4. Connect the CarLife head unit. In the profile catalog, select a regular application or navigator. Verify Back, Home, opening and closing the music panel and changing its side. Width changes must preserve the current map task; bottom panel buttons must respond independently of the map. Minimize the map to display the profile menu, then verify returning to the running application.
+5. Stop the session, choose regular Android Desktop and reconnect. The existing catalog and sidebar should appear. The phone's primary display density must remain unchanged.
 
-## Разработчику
+## For developers
 
-Поставьте `HeadSwap-Profile-Example.apk` для примера обычного внешнего профиля. Отдельный пример музыкальной панели HeadSwap использует идентификатор `headswap-music-example`. Оба примера можно собрать из SDK ZIP без исходников хоста. Авторский APK независимо выбирает внешний вид, подпись, каталог, кнопки и содержимое профиля. [SDK](../sdk/desktop-panel-v1/README.md) · [Пример проекта](../examples/android-desktop-panel/README.md).
+Install `HeadSwap-Profile-Example.apk` as a regular external profile example. The separate HeadSwap music panel example uses the identifier `headswap-music-example`. Both examples can be built from the SDK ZIP without host sources. The author's APK independently selects appearance, signature, catalog, buttons and profile content. [SDK](../sdk/desktop-panel-v1/README.md) · [Example project](../examples/android-desktop-panel/README.md).
 
-Для собственного полноэкранного UI объявите логические метки `DASHBOARD` и `PROFILE_CHROME` на Activity профиля. HeadSwap передаст ей временный сеанс. Профиль может показать своё меню над картой, исключить из области карты свой док и запросить запуск выбранного приложения. Микрофон и голосовой канал в API v1 зарезервированы раздельно.
+For a custom full-screen UI, declare the boolean `DASHBOARD` and `PROFILE_CHROME` metadata on the profile Activity. HeadSwap provides a temporary session. The profile can show its own menu above the map, reserve dock space outside the map area and request launch of the selected application. Microphone and voice channel capabilities are reserved separately in API v1.
 
-## Сборка
+## Build
 
-Требуются JDK 17 и Android SDK 37. Из корня репозитория выполните
+JDK 17 and Android SDK 37 are required. Run from the repository root:
 
 ```sh
 ./android/gradlew -p android :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
 ./android/gradlew -p sdk/desktop-panel-v1 assembleRelease testDebugUnitTest
 ```
 
-Для Windows используйте `android\gradlew.bat`. Исходники CarBridge и ключ автора для сборки хоста и SDK не требуются.
+On Windows use `android\gradlew.bat`. CarBridge sources and the author's key are not required to build the host or SDK.
 
-## Проверка переподключения USB
+## USB reconnection verification
 
-Для проверок ниже нужен отдельный Android-эмулятор с установленными APK из задач `:app:assembleDebug` и `:app:assembleDebugAndroidTest`. Укажите его серийный номер вместо `<avd>`.
+The following checks require a separate Android emulator with APKs from `:app:assembleDebug` and `:app:assembleDebugAndroidTest` installed. Substitute its serial number for `<avd>`.
 
 ```sh
 adb -s <avd> shell am instrument --no-hidden-api-checks -w -e probe offline-ime com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe
 adb -s <avd> shell am instrument -w -e probe usb-music-loss com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe
 ```
 
-Первый тест создаёт родительский дисплей и два дочерних по очереди, без ADB-службы клавиатуры. Для каждого он сначала задаёт вывод клавиатуры на телефон и проверяет, что HeadSwap изменил его на локальный. Второй тест закрывает файловый дескриптор работающего транспорта, ждёт ответ отдельного Android-плеера и лишь затем доставляет позднее уведомление об отключении. Ожидается `INSTRUMENTATION_CODE: -1` у обоих тестов. Для музыки также проверяются задержка менее секунды, одна команда паузы и одно продолжение после восстановления изображения и звука.
+The first test creates a parent display and two successive child displays without the ADB keyboard service. For each display it first routes the keyboard to the phone and verifies that HeadSwap changes it to local. The second test closes the active transport file descriptor, awaits the response from a separate Android player, and only then delivers a delayed detachment notification. Both tests expect `INSTRUMENTATION_CODE: -1`. Music checks also verify latency below one second, one pause command and one resume after video and audio recover.
 
-При проверке через ГУ сохраните текущую активацию между двумя USB-сеансами. Во втором сеансе откройте поле в самом DriveDeck и в заново открытом окне приложения. Наберите символ касанием на ГУ. Во время навигации проверьте возврат стрелки и обновление расстояния после переподключения; во время музыки — паузу при отсоединении и отсутствие повторной паузы от запоздавшего уведомления Android.
+When verifying through a head unit, retain current activation across two USB sessions. In the second session, open a field in DriveDeck itself and in a newly opened application window. Enter a character by touching the head unit. During navigation, verify arrow recovery and distance updates after reconnection. During music, verify pause on disconnect and absence of a second pause from Android's delayed notification.
