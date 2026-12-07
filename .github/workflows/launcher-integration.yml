@@ -1,7 +1,7 @@
 name: Independent Launcher runtime integration
 on:
   push:
-    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup, fix/display-owner-diagnostic, fix/authenticated-display-owner]
+    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup, fix/display-owner-diagnostic, fix/authenticated-display-owner, fix/launcher-render-evidence]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: cef61dffd3b06d37831e4e36657dd46fe2791cc3
+          ref: 60968905d66013308cf16a0126c998fe1344aad5
           path: independent-launcher
           persist-credentials: false
       - name: Verify exact SDK match

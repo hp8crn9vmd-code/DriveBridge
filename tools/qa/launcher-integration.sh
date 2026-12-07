@@ -6,6 +6,7 @@ panel_token=''
 collect() {
   if [ -n "$helper_pid" ]; then kill "$helper_pid" 2>/dev/null || true; fi
   adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
+  adb logcat -d -s DriveBridgeSplit:I > runtime-evidence/split-stages.txt || true
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
@@ -31,6 +32,8 @@ adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-android
 adb install independent-launcher/app/build/outputs/apk/debug/app-debug.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+adb logcat -G 16M || true
+adb logcat -c
 
 # Gather independent ownership evidence without relaxing the integration assertions.
 # The diagnostic has its own result; even a MATCH cannot count as a split pass.
