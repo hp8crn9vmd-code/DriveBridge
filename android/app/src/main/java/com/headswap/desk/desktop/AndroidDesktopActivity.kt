@@ -668,12 +668,14 @@ class AndroidDesktopActivity : Activity() {
                     if (current() && dashboard) applySplitLayout(enabled, ratio, providerPane.viewportPixels(dockPx))
                 }
             }, onPaneLaunch = { index, target ->
+                android.util.Log.i("DriveBridgeSplit", "host-pane-dispatched=$index")
                 providerPane.ifComponentForeground(entry) {
                     if (current() && profileExposed && dashboard) {
+                        android.util.Log.i("DriveBridgeSplit", "host-pane-authorized=$index")
                         val app = entries.firstOrNull { it.packageName == target.packageName && it.className == target.className }
                             ?: DesktopAppCatalog.Entry(target.packageName, target.className, target.packageName)
                         launchApp(app, requestedByPanel = true, paneIndex = index)
-                    }
+                    } else android.util.Log.i("DriveBridgeSplit", "host-pane-scope-ended=$index")
                 }
             }, onSplitStatus = { observedSplitStatus() }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
@@ -744,12 +746,22 @@ class AndroidDesktopActivity : Activity() {
         }
         fun openWhenMeasured(attempt: Int) {
             if (splitLaunchSerial[paneIndex] != serial) return
-            if (!stillCurrent()) { pendingPanePackages[paneIndex] = null; return }
-            if (targetPane.view.width > 0 && targetPane.view.height > 0 && !targetPane.view.isLayoutRequested) {
+            if (!stillCurrent()) {
                 pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-cancelled=$paneIndex")
+                return
+            }
+            if (targetPane.view.width > 0 && targetPane.view.height > 0 && !targetPane.view.isLayoutRequested &&
+                targetPane.view.isAvailable) {
+                pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-surface-ready=$paneIndex; width=${targetPane.view.width}; height=${targetPane.view.height}")
                 targetPane.open(entry, requestedByPanel, launch)
-            } else if (attempt < 20) main.postDelayed({ openWhenMeasured(attempt + 1) }, 50)
-            else { pendingPanePackages[paneIndex] = null; showError("Application window is not ready.") }
+            } else if (attempt < 100) main.postDelayed({ openWhenMeasured(attempt + 1) }, 50)
+            else {
+                pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-surface-timeout=$paneIndex; available=${targetPane.view.isAvailable}; layoutRequested=${targetPane.view.isLayoutRequested}")
+                showError("Application window is not ready.")
+            }
         }
         openWhenMeasured(0)
     }

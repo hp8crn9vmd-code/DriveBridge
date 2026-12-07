@@ -285,8 +285,13 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (dashboard != null) {
-                    if (!dashboard.current()) return@execute
+                    if (!dashboard.current()) {
+                        Log.i("DriveBridgeSplit", "pane-launch-scope-ended")
+                        return@execute
+                    }
+                    Log.i("DriveBridgeSplit", "pane-configure-start; width=$width; height=$height")
                     configure(output, parent, entry.packageName, width, height)
+                    Log.i("DriveBridgeSplit", "pane-configure-complete")
                     if (request != serial || output.retired) return@execute
                     val target = ComponentName(entry.packageName, entry.className)
                     if (output.dashboardTarget == target &&
@@ -296,11 +301,13 @@ internal class DesktopAppPane(
                     }
                     if (!EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
                             dashboard.allowTaskMove) { !output.retired && request == serial && dashboard.current() }) {
+                        Log.i("DriveBridgeSplit", "pane-task-move-consent-required")
                         main.post { if (!output.retired && request == serial && dashboard.current()) dashboard.needsConsent() }
                         return@execute
                     }
                     output.appPackage = entry.packageName
                     output.dashboardTarget = target
+                    Log.i("DriveBridgeSplit", "pane-start-submitted")
                     awaitDashboardPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 12000L)
                     return@execute
                 }
@@ -327,6 +334,7 @@ internal class DesktopAppPane(
                 output.appPackage = entry.packageName
                 main.post { if (!output.retired && request == serial) onOpened() }
             } catch (error: Exception) {
+                if (dashboard != null) Log.i("DriveBridgeSplit", "pane-launch-failed; type=${error.javaClass.simpleName}")
                 if (fullscreenDriveDeck && error is FullscreenSlotBusyException && retry < 10) {
                     main.postDelayed({
                         if (!output.retired && request == serial && current === output) launch(output, entry, retry + 1)
@@ -351,12 +359,14 @@ internal class DesktopAppPane(
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
         when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
             DashboardPlacement.Decision.CONFIRMED -> main.post {
+                Log.i("DriveBridgeSplit", "pane-placement-confirmed")
                 if (!output.retired && current === output && request == serial) onOpened()
             }
             DashboardPlacement.Decision.WAIT -> work.schedule({
                 awaitDashboardPlacement(output, entry, serial, deadline)
             }, 250, TimeUnit.MILLISECONDS)
             DashboardPlacement.Decision.EXPIRED -> main.post {
+                Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
                 if (!output.retired && current === output && request == serial) {
                     closeApp()
                     onError("Application did not appear in its desktop window.")
