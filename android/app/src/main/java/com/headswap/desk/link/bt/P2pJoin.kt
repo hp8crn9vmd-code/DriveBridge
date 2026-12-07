@@ -24,20 +24,20 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 
 /**
- * Ветка A, шаг Wi-Fi Direct: телефон входит клиентом в P2P-группу ГУ (реквизиты из TARGET_INFO по Bluetooth).
- * Сначала напрямую по ssid и паролю (WifiP2pConfig.Builder), если не вышло - находим ГУ среди пиров по имени
- * и подключаемся PBC с groupOwnerIntent=0 (владелец группы - ГУ). Когда у интерфейса p2p* есть IPv4,
- * зовём [onJoined]: адрес телефона уходит ГУ в MD_WIFI_IP, ГУ подключает TCP-каналы.
- * Группа распалась (ГУ сняла её, например ушла в своё меню и закрыла CarLife) - сбрасываем вход целиком и зовём
- * [onLost]: следующий TARGET_INFO от ГУ (она переподключает Bluetooth) входит заново, а не теряется на «уже вхожу».
- * Вызовы из любых потоков, состояние - на главной нити.
- * Поиск пиров повторяем раз в [DISCOVER_RETRY_MS], пока не вошли: после короткой стоянки ГУ поднимает группу
- * позже, чем при холодном старте, и одного поиска не хватает (h214, Mazda G6S). ERROR/BUSY от discoverPeers тоже
- * повторяем: сначала через stopPeerDiscovery, после двух неудач подряд - на свежем канале. BUSY при поднятой точке
- * доступа - это она мешает Wi-Fi Direct (Samsung): сообщаем [onBusy] один раз за попытку.
- * Новый TARGET_INFO, пока не вошли, начинает попытку заново с новыми реквизитами (h126). Wi-Fi выключен (P2P тогда
- * тоже): зовём [onWifi] (false) и ждём WIFI_P2P_STATE_ENABLED, потом входим. Поколение [gen] отсекает колбэки и
- * отложенные шаги прошлой попытки.
+ * Branch A, Wi-Fi Direct step: phone joins head unit P2P group as client (credentials from TARGET_INFO over Bluetooth).
+ * First join directly using SSID and password (WifiP2pConfig.Builder); on failure find head unit by peer name
+ * and connect via PBC with groupOwnerIntent=0 (head unit owns group). Once p2p* interface has IPv4,
+ * call [onJoined]: send phone address in MD_WIFI_IP; head unit connects TCP channels.
+ * Group lost (head unit removed it, e.g. returned to OEM menu and closed CarLife): reset join state and call
+ * [onLost]: next TARGET_INFO from head unit (after Bluetooth reconnection) starts a new join instead of being ignored as in progress.
+ * Calls from any thread; state on main thread.
+ * Repeat peer discovery every [DISCOVER_RETRY_MS] until joined: after a short stop, head unit creates group
+ * later than on cold start, so one discovery is insufficient (h214, Mazda G6S). ERROR/BUSY from discoverPeers also
+ * triggers retry: first via stopPeerDiscovery, then on fresh channel after two consecutive failures. BUSY with active
+ * hotspot means hotspot interferes with Wi-Fi Direct (Samsung): notify [onBusy] once per attempt.
+ * New TARGET_INFO before joining restarts attempt with new credentials (h126). If Wi-Fi is off (P2P is then
+ * also off), call [onWifi] (false), wait for WIFI_P2P_STATE_ENABLED, then join. Generation [gen] rejects callbacks and
+ * delayed steps from previous attempt.
  */
 class P2pJoin(
     private val ctx: Context,
@@ -50,28 +50,28 @@ class P2pJoin(
     private val mgr: WifiP2pManager? = ctx.getSystemService(WifiP2pManager::class.java)
     private var channel: WifiP2pManager.Channel? = null
     private var target: P2pTarget? = null
-    /** Когда началась текущая попытка: тот же TARGET_INFO в первые [JOIN_TIMEOUT_MS] её не перезапускает. */
+    /** Current attempt start: identical TARGET_INFO within first [JOIN_TIMEOUT_MS] does not restart it. */
     private var startedAt = 0L
     private var receiver: BroadcastReceiver? = null
-    /** Поколение попытки: колбэки и отложенные шаги прошлой (после стопа или рестарта) с ним не совпадут и ничего не сделают. */
+    /** Attempt generation: callbacks and delayed steps from earlier attempts (after stop/restart) will not match and do nothing. */
     private var gen = 0
-    /** Wi-Fi был выключен на старте: входим, когда P2P включится. */
+    /** Wi-Fi was off at startup: join when P2P becomes enabled. */
     private var waitingWifi = false
-    /** Мы подключились (или подключаемся): при stop снимаем группу. */
+    /** Connected or connecting: remove group on stop. */
     private var connecting = false
     private var peerMode = false
-    /** Когда ушёл connect по пиру: приглашение без ответа дольше [CONNECT_STALE_MS] снимаем и ищем снова. */
+    /** Peer connect time: cancel unanswered invitation after [CONNECT_STALE_MS] and rediscover. */
     private var connectAt = 0L
     private var discoverRuns = 0
     private var busyReported = false
-    /** Неудачных discoverPeers подряд: после [REINIT_AFTER_FAILS] пересоздаём канал. */
+    /** Consecutive discoverPeers failures: recreate channel after [REINIT_AFTER_FAILS]. */
     private var discoverFails = 0
-    /** Группа собрана, ждём IPv4 по DHCP: приглашение уже не висит. */
+    /** Group formed, awaiting IPv4 via DHCP: invitation no longer pending. */
     private var formed = false
     private var joinedIp: Inet4Address? = null
     @Volatile private var iface: LanIface? = null
 
-    /** Адрес из P2P-подсети, куда мы вошли (для фильтра входящих TCP). */
+    /** Address in joined P2P subnet (for filtering incoming TCP). */
     fun owns(a: InetAddress): Boolean = iface?.contains(a) == true
 
     fun hasPermission(): Boolean {
@@ -86,8 +86,8 @@ class P2pJoin(
     @SuppressLint("MissingPermission")
     private fun startMain(t: P2pTarget) {
         if (target != null && joinedIp != null && p2pIface() == null) {
-            // вошли, но интерфейса уже нет, а CONNECTION_CHANGED о распаде не пришёл
-            WLog.ev(WLog.P2P, "lost", "how" to "нет p2p-интерфейса при новом TARGET_INFO")
+            // joined, but interface disappeared without CONNECTION_CHANGED reporting group loss
+            WLog.ev(WLog.P2P, "lost", "how" to "no P2P interface on new TARGET_INFO")
             lostMain()
         }
         val cur = target
@@ -95,18 +95,18 @@ class P2pJoin(
         val ageMs = System.currentTimeMillis() - startedAt
         when (P2pPolicy.onTarget(active = cur != null, joined = joinedIp != null, same = same, ageMs = ageMs, freshMs = JOIN_TIMEOUT_MS)) {
             P2pOnTarget.SKIP -> {
-                if (joinedIp != null) WLog.ev(WLog.P2P, "skip", "why" to "уже в группе")
-                else WLog.ev(WLog.P2P, "skip", "why" to "попытка идёт", "ageMs" to ageMs)
+                if (joinedIp != null) WLog.ev(WLog.P2P, "skip", "why" to "already in group")
+                else WLog.ev(WLog.P2P, "skip", "why" to "attempt in progress", "ageMs" to ageMs)
                 return
             }
             P2pOnTarget.RESTART -> {
-                WLog.ev(WLog.P2P, "restart", "why" to "новый TARGET_INFO", "peerMode" to peerMode, "waitingWifi" to waitingWifi)
-                stopMain("рестарт")
+                WLog.ev(WLog.P2P, "restart", "why" to "new TARGET_INFO", "peerMode" to peerMode, "waitingWifi" to waitingWifi)
+                stopMain("restart")
             }
             P2pOnTarget.START -> {}
         }
-        val m = mgr ?: return fail("нет WifiP2pManager")
-        if (!hasPermission()) return fail("нет разрешения «Устройства поблизости»")
+        val m = mgr ?: return fail("WifiP2pManager unavailable")
+        if (!hasPermission()) return fail("no Nearby devices permission")
         gen++
         target = t
         startedAt = System.currentTimeMillis()
@@ -114,16 +114,16 @@ class P2pJoin(
         channel = ch
         registerReceiver()
         WLog.ev(WLog.P2P, "start", "bySsid" to t.canJoinBySsid, "peerName" to (t.deviceName != null), "freq" to t.freqMhz)
-        AppLog.i("Wi-Fi Direct: вхожу в группу ГУ (${if (t.canJoinBySsid) "по ssid" else "по имени пира"})")
+        AppLog.i("Wi-Fi Direct: joining head unit group (${if (t.canJoinBySsid) "by SSID" else "by peer name"})")
         if (!wifiEnabled()) {
-            // без Wi-Fi P2P выключен: discover/connect ответят BUSY. Таймаут и повторы не взводим, ждём включения Wi-Fi
+            // P2P is off without Wi-Fi: discover/connect return BUSY. Do not arm timeout or retries; wait for Wi-Fi
             waitingWifi = true
             WLog.ev(WLog.P2P, "wifi-off")
-            AppLog.i("Wi-Fi Direct: Wi-Fi на телефоне выключен, жду включения")
+            AppLog.i("Wi-Fi Direct: phone Wi-Fi is off, waiting for it to be enabled")
             onWifi(false)
             return
         }
-        onWifi(true)      // Wi-Fi включили до нового TARGET_INFO: снять просьбу, если висела
+        onWifi(true)      // Wi-Fi enabled before new TARGET_INFO: clear pending request
         begin(m, ch, t)
     }
 
@@ -141,7 +141,7 @@ class P2pJoin(
         main.postDelayed(retry, DISCOVER_RETRY_MS)
     }
 
-    /** Wi-Fi включили, пока ждали: P2P поднялся, входим в группу. */
+    /** Wi-Fi enabled while waiting: P2P is up; join group. */
     private fun onP2pState(enabled: Boolean) {
         val m = mgr ?: return
         val ch = channel ?: return
@@ -149,7 +149,7 @@ class P2pJoin(
         if (!enabled || !waitingWifi) return
         waitingWifi = false
         WLog.ev(WLog.P2P, "wifi-on")
-        AppLog.i("Wi-Fi Direct: Wi-Fi включён, вхожу в группу ГУ")
+        AppLog.i("Wi-Fi Direct: Wi-Fi enabled, joining head unit group")
         onWifi(true)
         begin(m, ch, t)
     }
@@ -167,7 +167,7 @@ class P2pJoin(
                     connecting = false
                 }
                 if (!connecting) when {
-                    // ERROR/BUSY без хотспота (h214, Samsung): фреймворк застрял, свежий канал помогает, как ручной перезапуск
+                    // ERROR/BUSY without hotspot (h214, Samsung): framework stuck; fresh channel helps like manual restart
                     discoverFails >= REINIT_AFTER_FAILS -> {
                         WLog.ev(WLog.P2P, "reinit", "fails" to discoverFails)
                         ch.close()
@@ -192,7 +192,7 @@ class P2pJoin(
     private val timeout = Runnable {
         if (target != null && joinedIp == null) {
             WLog.ev(WLog.P2P, "timeout", "ms" to JOIN_TIMEOUT_MS, "peerMode" to peerMode)
-            AppLog.i("Wi-Fi Direct: за ${JOIN_TIMEOUT_MS / 1000} с в группу ГУ не вошли")
+            AppLog.i("Wi-Fi Direct: failed to join head unit group within ${JOIN_TIMEOUT_MS / 1000} s")
         }
     }
 
@@ -223,7 +223,7 @@ class P2pJoin(
 
     @SuppressLint("MissingPermission")
     private fun discoverPeers(m: WifiP2pManager, ch: WifiP2pManager.Channel) {
-        if (target?.deviceName == null) return fail("нет имени пира ГУ")
+        if (target?.deviceName == null) return fail("no head unit peer name")
         peerMode = true
         val n = ++discoverRuns
         val g = gen
@@ -238,15 +238,15 @@ class P2pJoin(
                 discoverFails++
                 val hotspot = hotspotUp()
                 WLog.ev(WLog.P2P, "discover", "res" to "fail", "reason" to reasonName(reason), "n" to n, "hotspot" to hotspot)
-                // BUSY бывает и без хотспота (h214): тогда просто повторяем, подсказку не показываем
+                // BUSY can occur without hotspot (h214): just retry without displaying hint
                 if (reason == WifiP2pManager.BUSY && hotspot && !busyReported && target != null) {
                     busyReported = true
-                    AppLog.i("Wi-Fi Direct занят (BUSY): включена точка доступа на телефоне")
+                    AppLog.i("Wi-Fi Direct busy (BUSY): phone hotspot is enabled")
                     onBusy()
                 }
             }
         })
-        // первые пиры могли прийти до нового поиска: проверяем уже известный список
+        // first peers may arrive before new discovery: check known list
         if (n > 1) onPeers()
     }
 
@@ -298,13 +298,13 @@ class P2pJoin(
             }
             formed = true
             if (info.isGroupOwner) {
-                WLog.ev(WLog.P2P, "formed", "owner" to "phone", "note" to "ждали ГУ владельцем")
+                WLog.ev(WLog.P2P, "formed", "owner" to "phone", "note" to "expected head unit as owner")
             }
             awaitIp(g, 0)
         }
     }
 
-    /** IPv4 на p2p-интерфейсе появляется после DHCP, иногда через секунду-две после groupFormed. */
+    /** IPv4 appears on P2P interface after DHCP, sometimes one or two seconds after groupFormed. */
     private fun awaitIp(g: Int, attempt: Int) {
         if (g != gen || target == null || joinedIp != null) return
         val lan = p2pIface()
@@ -317,11 +317,11 @@ class P2pJoin(
         joinedIp = lan.ip
         main.removeCallbacks(timeout)
         WLog.ev(WLog.P2P, "joined", "iface" to lan.toString())
-        AppLog.i("Wi-Fi Direct: вошли в группу ГУ, адрес телефона ${lan.ip.hostAddress}")
+        AppLog.i("Wi-Fi Direct: joined head unit group, phone address ${lan.ip.hostAddress}")
         onJoined(lan.ip)
     }
 
-    /** Точка доступа телефона поднята (h420: у Xiaomi она на wlan1, имена swlan и ap не ловят). */
+    /** Phone hotspot is active (h420: Xiaomi uses wlan1, not detected by swlan/ap names). */
     private fun hotspotUp(): Boolean = HotspotDetect.isUp(ctx)
 
     private fun p2pIface(): LanIface? {
@@ -358,8 +358,8 @@ class P2pJoin(
     }
 
     private fun lostMain() {
-        AppLog.i("Wi-Fi Direct: группа ГУ распалась, жду от ГУ новый TARGET_INFO")
-        stopMain("группа распалась")
+        AppLog.i("Wi-Fi Direct: head unit group lost, waiting for new TARGET_INFO")
+        stopMain("group lost")
         onLost()
     }
 
