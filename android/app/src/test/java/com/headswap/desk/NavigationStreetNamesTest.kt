@@ -24,16 +24,16 @@ class NavigationStreetNamesTest {
 
     @Test fun hondaFitsTheClusterRendererNotOnlyTheLargerNativeBuffer() {
         assertEquals("TEST HUD 123", NavigationStreetNames.road("TEST HUD 123", true, true))
-        assertEquals("ул. Ленина", NavigationStreetNames.road("ул. Ленина", true, true))
+        assertEquals("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", NavigationStreetNames.road("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", true, true))
         assertEquals("A".repeat(14), NavigationStreetNames.road("A".repeat(40), true, true))
-        assertEquals("Я".repeat(12), NavigationStreetNames.road("Я".repeat(25), true, true))
+        assertEquals("\u042f".repeat(12), NavigationStreetNames.road("\u042f".repeat(25), true, true))
     }
 
     @Test fun byteLimitNeverSplitsEmojiOrOtherUnicodeCodePoint() {
         assertEquals("🚙".repeat(7), NavigationStreetNames.road("🚙".repeat(10), true, true))
         assertEquals("A".repeat(14), NavigationStreetNames.road("A".repeat(35) + "🚙", true, true))
-        assertEquals("中".repeat(10), NavigationStreetNames.road("中".repeat(13), true, true))
-        for (source in listOf("Я🚙Main路".repeat(8), "Test 👨‍👩‍👧‍👦 Street".repeat(3))) {
+        assertEquals("\u4e2d".repeat(10), NavigationStreetNames.road("\u4e2d".repeat(13), true, true))
+        for (source in listOf("\u042f🚙Main\u8def".repeat(8), "Test 👨‍👩‍👧‍👦 Street".repeat(3))) {
             val result = NavigationStreetNames.road(source, true, true)
             val bytes = result.toByteArray(Charsets.UTF_8)
             assertTrue(bytes.size <= 31)
@@ -43,7 +43,7 @@ class NavigationStreetNamesTest {
     }
 
     @Test fun controlCharactersEmptyAndMalformedUtf16CannotReachTheReceiver() {
-        assertEquals("ул. Ленина", NavigationStreetNames.road("  ул.\n Ленина\u0000\u0007 ", true, true))
+        assertEquals("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", NavigationStreetNames.road("  \u0443\u043b.\n \u041b\u0435\u043d\u0438\u043d\u0430\u0000\u0007 ", true, true))
         assertEquals("AB", NavigationStreetNames.road("A\uD800B", true, true))
         for (value in listOf("", " \r\n\t", "\u0000\u0007\uD800"))
             assertEquals("", NavigationStreetNames.road(value, true, true))
@@ -58,29 +58,29 @@ class NavigationStreetNamesTest {
 
     @Test fun roadTypesAreAbbreviatedAsWholeWordsBeforeApplyingReceiverLimits() {
         for ((source, expected) in listOf(
-            "улица Мира" to "ул Мира", "Мира УЛИЦА" to "Мира ул",
-            "Проспект Мира" to "пр Мира", "Мира ПРОСПЕКТ" to "Мира пр",
-            "  улица\u00a0  Мира  " to "ул Мира", "улица, проспект;" to "ул, пр;",
-            "Минская улица" to "Минская ул", "проспект Мира, улица Ленина" to "пр Мира, ул Ленина",
+            "\u0443\u043b\u0438\u0446\u0430 \u041c\u0438\u0440\u0430" to "\u0443\u043b \u041c\u0438\u0440\u0430", "\u041c\u0438\u0440\u0430 \u0423\u041b\u0418\u0426\u0410" to "\u041c\u0438\u0440\u0430 \u0443\u043b",
+            "\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041c\u0438\u0440\u0430" to "\u043f\u0440 \u041c\u0438\u0440\u0430", "\u041c\u0438\u0440\u0430 \u041f\u0420\u041e\u0421\u041f\u0415\u041a\u0422" to "\u041c\u0438\u0440\u0430 \u043f\u0440",
+            "  \u0443\u043b\u0438\u0446\u0430\u00a0  \u041c\u0438\u0440\u0430  " to "\u0443\u043b \u041c\u0438\u0440\u0430", "\u0443\u043b\u0438\u0446\u0430, \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442;" to "\u0443\u043b, \u043f\u0440;",
+            "\u041c\u0438\u043d\u0441\u043a\u0430\u044f \u0443\u043b\u0438\u0446\u0430" to "\u041c\u0438\u043d\u0441\u043a\u0430\u044f \u0443\u043b", "\u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442 \u041c\u0438\u0440\u0430, \u0443\u043b\u0438\u0446\u0430 \u041b\u0435\u043d\u0438\u043d\u0430" to "\u043f\u0440 \u041c\u0438\u0440\u0430, \u0443\u043b \u041b\u0435\u043d\u0438\u043d\u0430",
         )) {
             assertEquals(source, expected, NavigationStreetNames.road(source, true, false))
         }
         // Without abbreviation first, the full road type would use most of Honda's display cells.
-        assertEquals("пр Мира", NavigationStreetNames.road("ПРОСПЕКТ Мира", true, true))
-        assertEquals("ул Ленина", NavigationStreetNames.road("Улица Ленина", true, true))
+        assertEquals("\u043f\u0440 \u041c\u0438\u0440\u0430", NavigationStreetNames.road("\u041f\u0420\u041e\u0421\u041f\u0415\u041a\u0422 \u041c\u0438\u0440\u0430", true, true))
+        assertEquals("\u0443\u043b \u041b\u0435\u043d\u0438\u043d\u0430", NavigationStreetNames.road("\u0423\u043b\u0438\u0446\u0430 \u041b\u0435\u043d\u0438\u043d\u0430", true, true))
     }
 
     @Test fun abbreviationsDoNotRewritePartsOfStreetNamesOrAlreadyAbbreviatedTypes() {
-        for (source in listOf("Проспектный проезд", "Улицанская", "улицами", "Ново-проспект",
-            "улицаX", "_улица", "улица\u0301", "ул. Ленина", "пр Мира", "пр-т Мира")) {
+        for (source in listOf("\u041f\u0440\u043e\u0441\u043f\u0435\u043a\u0442\u043d\u044b\u0439 \u043f\u0440\u043e\u0435\u0437\u0434", "\u0423\u043b\u0438\u0446\u0430\u043d\u0441\u043a\u0430\u044f", "\u0443\u043b\u0438\u0446\u0430\u043c\u0438", "\u041d\u043e\u0432\u043e-\u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442",
+            "\u0443\u043b\u0438\u0446\u0430X", "_\u0443\u043b\u0438\u0446\u0430", "\u0443\u043b\u0438\u0446\u0430\u0301", "\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", "\u043f\u0440 \u041c\u0438\u0440\u0430", "\u043f\u0440-\u0442 \u041c\u0438\u0440\u0430")) {
             assertEquals(source, source, NavigationStreetNames.road(source, true, false))
         }
     }
 
     @Test fun formattingAddsNeitherInterletterSpacesNorTrailingPadding() {
         for (honda in listOf(false, true)) {
-            assertEquals("Нахимовский", NavigationStreetNames.road("Нахимовский", true, honda))
-            assertEquals("ул Мира", NavigationStreetNames.road("  улица   Мира ", true, honda))
+            assertEquals("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439", NavigationStreetNames.road("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439", true, honda))
+            assertEquals("\u0443\u043b \u041c\u0438\u0440\u0430", NavigationStreetNames.road("  \u0443\u043b\u0438\u0446\u0430   \u041c\u0438\u0440\u0430 ", true, honda))
         }
     }
 
@@ -98,7 +98,7 @@ class NavigationStreetNamesTest {
         val state = NavigationStreetPresentation(true)
         val shown = state.accept(turn())
         state.submitted(shown)
-        val queued = state.accept(turn("ул. Ленина", 2))
+        val queued = state.accept(turn("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 2))
         val hidden = state.change(false)!!
         assertFalse(state.current(queued))
         assertTrue(state.current(hidden))
@@ -110,8 +110,8 @@ class NavigationStreetNamesTest {
         val visible = state.change(true)!!
         assertFalse(state.current(hidden))
         assertEquals("", visible.info.roadName) // OFF erased the cache; ON needs a fresh, allowed sample.
-        val fresh = state.accept(turn("ул. Ленина", 2))
-        assertEquals("ул. Ленина", NavigationStreetNames.format(fresh.info, fresh.enabled, true).roadName)
+        val fresh = state.accept(turn("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", 2))
+        assertEquals("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430", NavigationStreetNames.format(fresh.info, fresh.enabled, true).roadName)
         assertNull(state.change(true))
     }
 

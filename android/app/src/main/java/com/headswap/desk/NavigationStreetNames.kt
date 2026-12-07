@@ -7,7 +7,7 @@ import com.headswap.desk.aa.NaviTurnInfo
 internal object NavigationStreetNames {
     private const val OTHER_MAX_CODE_POINTS = 256
     private val ROAD_TYPE = Regex(
-        """(?<![\p{L}\p{M}\p{N}_-])(улица|проспект)(?![\p{L}\p{M}\p{N}_-])""",
+        """(?<![\p{L}\p{M}\p{N}_-])(\u0443\u043b\u0438\u0446\u0430|\u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442)(?![\p{L}\p{M}\p{N}_-])""",
         RegexOption.IGNORE_CASE,
     )
 
@@ -30,7 +30,7 @@ internal object NavigationStreetNames {
         }
         // Abbreviate whole road-type words before cutting the receiver's limited text field.
         val source = ROAD_TYPE.replace(cleaned.toString().trim()) { match ->
-            if (match.value.equals("улица", ignoreCase = true)) "ул" else "пр"
+            if (match.value.equals("\u0443\u043b\u0438\u0446\u0430", ignoreCase = true)) "\u0443\u043b" else "\u043f\u0440"
         }
         if (honda) return HondaClusterRoad.fit(source)
         val result = StringBuilder()

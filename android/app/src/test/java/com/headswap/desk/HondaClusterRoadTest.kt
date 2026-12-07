@@ -14,15 +14,15 @@ class HondaClusterRoadTest {
             assertTrue(channel, AaBridgeCore.isHondaChannel(channel))
         for (channel in listOf("20622116", "2077", "207721240", "", null))
             assertFalse("$channel", AaBridgeCore.isHondaChannel(channel))
-        val road = "Нахимовский проспект"
-        assertEquals("Нахимовский пр", NavigationStreetNames.road(road, true, false))
+        val road = "\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442"
+        assertEquals("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440", NavigationStreetNames.road(road, true, false))
     }
 
     @Test fun longRussianNameRetainsRecognizableNameWithinTheClusterWidth() {
-        assertEquals("Минская", fit("Минская"))
-        assertEquals("Нахимовский", fit("Нахимовский проспект"))
-        assertEquals("ул. Октябрьск", fit("ул. Октябрьская"))
-        assertEquals("Спасо-Тушинс", fit("Спасо-Тушинский бул."))
+        assertEquals("\u041c\u0438\u043d\u0441\u043a\u0430\u044f", fit("\u041c\u0438\u043d\u0441\u043a\u0430\u044f"))
+        assertEquals("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439", fit("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442"))
+        assertEquals("\u0443\u043b. \u041e\u043a\u0442\u044f\u0431\u0440\u044c\u0441\u043a", fit("\u0443\u043b. \u041e\u043a\u0442\u044f\u0431\u0440\u044c\u0441\u043a\u0430\u044f"))
+        assertEquals("\u0421\u043f\u0430\u0441\u043e-\u0422\u0443\u0448\u0438\u043d\u0441", fit("\u0421\u043f\u0430\u0441\u043e-\u0422\u0443\u0448\u0438\u043d\u0441\u043a\u0438\u0439 \u0431\u0443\u043b."))
     }
 
     @Test fun trailingSpaceAtTheCutDoesNotConsumeTheVisiblePrefix() {
@@ -30,15 +30,15 @@ class HondaClusterRoadTest {
     }
 
     @Test fun invisibleCharactersCannotExhaustTheDisplayBudget() {
-        assertEquals(fit("Нахимовский"), fit("\u200eНахи\u00adмовский\u200f"))
-        assertEquals(fit("ул. Ленина"), fit("ул.\u00a0Ленина"))
+        assertEquals(fit("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439"), fit("\u200e\u041d\u0430\u0445\u0438\u00ad\u043c\u043e\u0432\u0441\u043a\u0438\u0439\u200f"))
+        assertEquals(fit("\u0443\u043b. \u041b\u0435\u043d\u0438\u043d\u0430"), fit("\u0443\u043b.\u00a0\u041b\u0435\u043d\u0438\u043d\u0430"))
         assertEquals("", fit("\u200f\u0000\uD800"))
     }
 
     @Test fun wireTextSatisfiesAllRendererLimitsAcrossUnicodeAndEveryBoundary() {
         val samples = buildList {
-            addAll(listOf("Мира", "Нахимовский проспект", "ул. Октябрьская", "人民路", "Ленина 🚙 улица"))
-            for (count in 0..80) for (unit in listOf("A", "Я", "中", "🚙", "Я🚙Main路 ")) add(unit.repeat(count))
+            addAll(listOf("\u041c\u0438\u0440\u0430", "\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442", "\u0443\u043b. \u041e\u043a\u0442\u044f\u0431\u0440\u044c\u0441\u043a\u0430\u044f", "\u4eba\u6c11\u8def", "\u041b\u0435\u043d\u0438\u043d\u0430 🚙 \u0443\u043b\u0438\u0446\u0430"))
+            for (count in 0..80) for (unit in listOf("A", "\u042f", "\u4e2d", "🚙", "\u042f🚙Main\u8def ")) add(unit.repeat(count))
         }
         for (source in samples) {
             val wire = fit(source)
@@ -57,7 +57,7 @@ class HondaClusterRoadTest {
     }
 
     @Test fun shortenedOrEmptyRoadNeverChangesManeuverOrDistanceInSerializedPackets() {
-        for (road in listOf("Нахимовский проспект", "Я".repeat(100), "A".repeat(100), "\u0000", "")) {
+        for (road in listOf("\u041d\u0430\u0445\u0438\u043c\u043e\u0432\u0441\u043a\u0438\u0439 \u043f\u0440\u043e\u0441\u043f\u0435\u043a\u0442", "\u042f".repeat(100), "A".repeat(100), "\u0000", "")) {
             for (action in listOf(1, 2)) for (turn in listOf(3, 7, 21)) {
                 val info = NaviTurnInfo(action, turn, road, 4391, 3811, 90)
                 val formatted = NavigationStreetNames.format(info, true, true)
