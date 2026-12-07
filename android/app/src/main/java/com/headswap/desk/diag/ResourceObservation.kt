@@ -6,7 +6,8 @@ internal class ResourceObservation {
     private var previousCpuMs: Long? = null
 
     data class Sample(val pssKiB: Long?, val availableSystemKiB: Long?,
-        val cpuPercentOfOneCore: Double?, val cpuWindowMs: Long?)
+        val cpuPercentOfOneCore: Double?, val cpuWindowMs: Long?,
+        val rssKiB: Long?, val probeDurationNs: Long?)
 
     @Synchronized fun reset() {
         previousElapsedMs = null
@@ -14,7 +15,7 @@ internal class ResourceObservation {
     }
 
     @Synchronized fun observe(elapsedMs: Long, cpuMs: Long?, pssKiB: Long?,
-        availableSystemKiB: Long?): Sample {
+        availableSystemKiB: Long?, rssKiB: Long? = null, probeDurationNs: Long? = null): Sample {
         val elapsed = elapsedMs.takeIf { it >= 0 }
         val cpu = cpuMs?.takeIf { it >= 0 }
         val oldElapsed = previousElapsedMs
@@ -31,7 +32,8 @@ internal class ResourceObservation {
             previousCpuMs = if (elapsed != null) cpu else null
         }
         return Sample(pssKiB?.takeIf { it > 0 }, availableSystemKiB?.takeIf { it >= 0 },
-            percent, if (percent != null) window else null)
+            percent, if (percent != null) window else null,
+            rssKiB?.takeIf { it > 0 }, probeDurationNs?.takeIf { it >= 0 })
     }
 
     private companion object { const val MIN_WINDOW_MS = 1_000L }

@@ -30,6 +30,8 @@ internal class ResourceSessionMonitor(context: Context) {
             val cpu = sample?.cpuPercentOfOneCore?.let { String.format(Locale.ROOT, "%.2f", it) } ?: "unavailable"
             AppLog.i("DB RESOURCE v1 scope=host_process " +
                 "pssKiB=${sample?.pssKiB ?: "unavailable"} " +
+                "rssKiB=${sample?.rssKiB ?: "unavailable"} " +
+                "probeDurationNs=${sample?.probeDurationNs ?: "unavailable"} " +
                 "availableSystemKiB=${sample?.availableSystemKiB ?: "unavailable"} " +
                 "cpuPercentOfOneCore=$cpu cpuWindowMs=${sample?.cpuWindowMs ?: "unavailable"}", false)
         }
