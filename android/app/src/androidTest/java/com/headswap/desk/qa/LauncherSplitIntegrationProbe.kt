@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
 /** Actual independent debug Launcher, production provider discovery and task placement on an owned projection.
  * Disposable AVD only. The initial resume record is seeded; the second session must use the record saved by the Launcher. */
 internal object LauncherSplitIntegrationProbe {
-    @JvmStatic fun run(test: Instrumentation) {
+    @JvmStatic fun run(test: Instrumentation, panelToken: String?) {
         val result = Bundle()
         var ui: UiAutomation? = null
         try {
@@ -43,6 +43,11 @@ internal object LauncherSplitIntegrationProbe {
             val seedTime = checkNotNull(observedTimestamp(initial)) { "Initial fixture timestamp missing" }
             check(System.currentTimeMillis() - seedTime in 0L..300_000L) { "Initial fixture expired" }
             result.putBoolean("seedReadbackVerified", true)
+            if (panelToken != null) {
+                ShellPanelClient.connect(panelToken)
+                check(ShellPanelClient.isConnected) { "Authenticated display helper unavailable" }
+                result.putBoolean("authenticatedDisplayHelper", true)
+            }
             shell(automation, "am force-stop com.android.settings")
             val firstSaved = runScene(test, automation, settings, fixture, seedTime, "initial", result)
             // No re-seeding: restart the actual projection and use the persisted observed record.
@@ -56,6 +61,7 @@ internal object LauncherSplitIntegrationProbe {
         } finally {
             DesktopComponents.clear(test.targetContext)
             DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
+            ShellPanelClient.close()
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)

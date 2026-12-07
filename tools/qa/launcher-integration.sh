@@ -58,7 +58,16 @@ adb shell -T "run-as com.drivebridge.launcher sh -c 'cat > shared_prefs/launcher
 adb exec-out run-as com.drivebridge.launcher cat shared_prefs/launcher.xml > runtime-evidence/seed-readback.xml
 cmp runtime-evidence/initial-seed.xml runtime-evidence/seed-readback.xml
 echo "Exact initial fixture readback verified"
-timeout 300s adb shell am instrument -w -r -e probe launcher-split-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
+# Use the existing authenticated, read-only activation helper on the disposable emulator.
+# Token is ephemeral and must not enter uploaded evidence.
+panel_token=$(openssl rand -hex 32)
+echo "::add-mask::$panel_token"
+host_apk=$(adb shell pm path com.headswap.desk | tr -d '\r' | sed -n 's/^package://p' | head -1)
+host_uid=$(adb shell pm list packages -U com.headswap.desk | tr -d '\r' | sed -n 's/^package:com\.headswap\.desk uid:\([0-9]*\)$/\1/p')
+test -n "$host_apk" && test -n "$host_uid"
+adb shell "CLASSPATH=$host_apk app_process / com.headswap.desk.dex.ShellPanelHelper $host_uid $panel_token ime" >/dev/null 2>&1 &
+helper_pid=$!
+timeout 300s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe launcher-split-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' runtime-evidence/instrumentation.txt
 grep -q 'reconnectUsesObservedRecord=true' runtime-evidence/instrumentation.txt
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt

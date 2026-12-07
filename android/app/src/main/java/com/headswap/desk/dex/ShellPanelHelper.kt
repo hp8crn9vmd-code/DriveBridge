@@ -164,6 +164,15 @@ object ShellPanelHelper {
                         }
                         continue
                     }
+                    if (op == RemotePanelWire.VERIFY_DISPLAY_OWNER) {
+                        val target = input.readLong()
+                        val verified = runCatching {
+                            require(target in 1..Int.MAX_VALUE.toLong())
+                            ShellDisplayIme.requireOwned(target.toInt(), ownerUid)
+                        }.isSuccess
+                        acknowledge(if (verified) RemotePanelWire.OK else RemotePanelWire.UNAVAILABLE)
+                        continue
+                    }
                     if (op == RemotePanelWire.LOCAL_IME || op == RemotePanelWire.IME_VISIBLE) {
                         val target = input.readLong()
                         val reply = try {

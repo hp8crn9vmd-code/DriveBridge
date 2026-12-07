@@ -281,7 +281,15 @@ internal class DelegatedInputGateway(context: Context,
         check(display.isValid && display.flags and 128 != 0) { "Expected a trusted separate display" }
         val expected = displayOwnerUid(id)
         val observed = DesktopDisplayIsolation.readOwner(display)
-        check(observed.uid != null) { "Cannot verify display owner: id=$id expected=$expected ${observed.source}" }
+        if (observed.uid == null) {
+            // On stock Android, DisplayInfo may be hidden or redact ownership. Ask the
+            // existing authenticated activation helper to verify the real framework owner.
+            // Never use this local-owner route for an independently authenticated VDM family.
+            check(vdmSession == null && ShellPanelClient.verifiesDisplayOwner(id)) {
+                "Cannot verify display owner: id=$id expected=$expected ${observed.source}; helper unavailable or rejected"
+            }
+            return
+        }
         if (observed.packageName != null && vdmSession == null) {
             check(observed.packageName == context.packageName) { "Local display owner package mismatch" }
         }
