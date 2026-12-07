@@ -20,6 +20,14 @@ class ComponentApkProvider : FileProvider()
 
 data class PreparedComponent(val version: String, val code: Long, val file: File)
 
+internal object InstalledComponentPolicy {
+    fun canUse(publisherVerified: Boolean, code: Long, minCode: Long): Boolean =
+        publisherVerified && code >= minCode
+
+    fun canUpgrade(publisherVerified: Boolean, installedCode: Long?, targetCode: Long, minCode: Long): Boolean =
+        publisherVerified && targetCode >= minCode && (installedCode == null || targetCode > installedCode)
+}
+
 internal object ComponentPackages {
     private val sigFlags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
     private fun PackageInfo.signers() = signingInfo?.apkContentsSigners?.toSet().orEmpty()
@@ -35,7 +43,7 @@ internal object ComponentPackages {
 
     /** Sensitive access and runtime use still require the supported minimum version. */
     fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = publisherVerifiedInstalled(ctx, spec)?.also {
-        check(it.longVersionCode >= spec.minCode) { "An incompatible component version is installed." }
+        check(InstalledComponentPolicy.canUse(true, it.longVersionCode, spec.minCode)) { "An incompatible component version is installed." }
     }
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "verified-components").apply { mkdirs() }
