@@ -1,27 +1,27 @@
-# Проверка полноэкранного окна DriveDeck
+# DriveDeck full-screen window verification
 
-Локальная повторная проверка 9 ноября 2026 года; публикация не выполнялась.
+Local retest on November 9, 2026; no publication was performed.
 
-## Наблюдения
+## Observations
 
-- После перехода из двух плиток Settings + Clock в полноэкранный Settings старый QA-предикат завершал проверку ошибкой на Android 13–16. Изображения до teardown сохранены: на API34 чёрный фон с кнопками, на API35/36 фон Settings с кнопками без содержимого.
-- В журнале API33 и API35 есть один запуск Settings на fullscreen-child. Последующего запуска Settings из плитки до teardown нет. Гипотеза о конкурирующем автоматическом восстановлении плитки не подтверждена.
-- Живой снимок API36 (`api36-live-07-activity-build38-qa40.txt`) показывает Settings на правильном fullscreen display10, прежний display8 пустой. Settings имеет состояние `RESUMED`, `visible=true`, но `reportedDrawn=false`. В соответствующем WindowManager dump стартовое окно показано, а Surface самого Settings ещё не показана. Это доказательство правильного размещения и незавершённой отрисовки в этот момент.
-- Сохранённые main33 + QA34 на том же API36 также завершают старую проверку ошибкой (`api36-fullscreen-baseline33-qa34.txt`). Следовательно, её неуспех нельзя приписывать введению VDM. Код Activity, TextureView, запуска приложения и модификаций DriveDeck не менялся после main33; LOCAL wrapper вызывает прежние create/resize/release.
-- На API37 получен визуально полноценный Settings с обеими кнопками (`api37-vdm-dd-fullscreen-failed40.png`), который старый предикат ошибочно отвергал. В его сетке выборки всего 105 тёмных пикселей при пороге 250, хотя текст распределён по 14 вертикальным полосам.
+- After switching from the Settings + Clock tiles to full-screen Settings, the old QA predicate failed the check on Android 13–16. Images before teardown were preserved: API 34 showed a black background with buttons; API 35/36 showed the Settings background and buttons without content.
+- API 33 and API 35 logs contain one Settings launch on the fullscreen-child display. There is no subsequent Settings launch from a tile before teardown. The hypothesis of competing automatic tile recovery is unconfirmed.
+- The live API 36 snapshot (`api36-live-07-activity-build38-qa40.txt`) shows Settings on the correct full-screen display 10, with former display 8 empty. Settings is `RESUMED`, `visible=true`, but `reportedDrawn=false`. The corresponding WindowManager dump shows the starting window, while the Settings Surface itself has not yet appeared. This demonstrates correct placement and incomplete rendering at that moment.
+- Saved main33 + QA34 on the same API 36 also fails the old check (`api36-fullscreen-baseline33-qa34.txt`). Thus the failure cannot be attributed to VDM introduction. Activity, TextureView, application launch and DriveDeck modification code have not changed since main33; the LOCAL wrapper calls the previous create/resize/release methods.
+- API 37 produced visually complete Settings with both buttons (`api37-vdm-dd-fullscreen-failed40.png`), incorrectly rejected by the old predicate. Its sampling grid has only 105 dark pixels against a threshold of 250, despite text being distributed across 14 vertical bands.
 
-Артефакты находятся вне Git: `artifacts/runtime-qa/0.6.0-vdm-local/` и `artifacts/runtime-qa/0.6.0-vdm/` в рабочем каталоге проекта.
+Artifacts are outside Git: `artifacts/runtime-qa/0.6.0-vdm-local/` and `artifacts/runtime-qa/0.6.0-vdm/` in the project working directory.
 
-## Исправление проверки
+## Verification fix
 
-Старый тест принимал содержимое `AtomicReference` сразу после появления Activity. Там ещё мог находиться предыдущий кадр двух плиток. Через фиксированную секунду он делал единственную проверку и останавливал сеанс, даже если Settings в этот момент продолжали конфигурационный переход.
+The old test accepted the contents of `AtomicReference` immediately after the Activity appeared. It could still contain the previous two-tile frame. After a fixed second it made a single check and stopped the session, even if Settings was still undergoing a configuration transition.
 
-Теперь тест сначала проверяет фактический fullscreen-child, размещение Settings и подтверждение отрисованной видимой Activity от Android. Затем требует два новых кадра родительского дисплея с содержимым. Для статического интерфейса QA запрашивает повторную отрисовку только своего consumer. Общий срок ожидания остаётся 20 секунд. Пустой фон и одни плавающие кнопки не принимаются: текст должен присутствовать как минимум в пяти вертикальных полосах, также проверяется светлое содержимое правой половины. При ошибке сохраняются activity/window dumps до освобождения дисплеев.
+The test now first checks the actual fullscreen-child, Settings placement and Android confirmation of a rendered visible Activity. It then requires two fresh parent-display frames containing content. For a static interface, QA requests rendering only from its own consumer. The total wait remains 20 seconds. An empty background and floating buttons alone are rejected: text must appear in at least five vertical bands, and light content in the right half is also checked. On failure, activity/window dumps are saved before displays are released.
 
-Это изменение QA. Задержки, повторные запуски или переносы задач в production не добавлены.
+This is a QA change. No delays, relaunches or task moves were added to production.
 
-## Повторный результат
+## Retest result
 
-На API36 main42 + QA43 проверка прошла: Settings полностью отрисованы на fullscreen-child, новые кадры получены; один настоящий DOWN/UP по плавающей кнопке «Домой» вернул две плитки DriveDeck. Скриншот Settings просмотрен; на снимке после Home поверх обеих видимых плиток осталось первое окно «Что нового» и обучение DriveDeck. Это не скрывается как чистый домашний экран.
+On API 36 main42 + QA43, the check passed: Settings was fully rendered on the fullscreen-child, fresh frames arrived, and one real DOWN/UP on the floating Home button restored the two DriveDeck tiles. The Settings screenshot was reviewed; after Home, the initial What's New window and DriveDeck tutorial remained over both visible tiles. This is not represented as a clean home screen.
 
-Доказательства: `api36-fullscreen-build42-qa43.txt`, `build42-qa43-sha.json`, `api36-build42-qa43-qa-drivedeck-fullscreen-proven.png`, `api36-build42-qa43-qa-drivedeck-home-proven.png` в каталоге `0.6.0-vdm-local`. Успешный API36 не заменяет повторную проверку API33–35 и VDM API37.
+Evidence: `api36-fullscreen-build42-qa43.txt`, `build42-qa43-sha.json`, `api36-build42-qa43-qa-drivedeck-fullscreen-proven.png`, `api36-build42-qa43-qa-drivedeck-home-proven.png` in `0.6.0-vdm-local`. The successful API 36 test does not replace retesting API 33–35 and VDM API 37.

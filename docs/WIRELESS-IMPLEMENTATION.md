@@ -1,37 +1,37 @@
-# Беспроводной CarLife в HeadSwap Desktop 0.6.0
+# Wireless CarLife in HeadSwap Desktop 0.6.0
 
-Основа сверена с оригинальным HeadSwap, ревизия `8ab72c8846e7777ac355ae6260ab1ce78cba0af4`, полученная 9 ноября 2026 года. Используется его транспорт CarLife, а источником изображения остаётся рабочий стол HeadSwap Desktop.
+The base was checked against original HeadSwap revision `8ab72c8846e7777ac355ae6260ab1ce78cba0af4`, obtained November 9, 2026. Its CarLife transport is used, while HeadSwap Desktop remains the video source.
 
-## Соединение
+## Connection
 
-- Магнитола подключает шесть отдельных TCP-каналов CarLife. Формат сообщений совпадает с оригиналом. Все каналы одной попытки принимаются с одного адреса, посторонняя подсеть и повторные соединения отклоняются.
-- Bluetooth RFCOMM `carlife` обменивается параметрами Wi-Fi Direct. Альтернативный маршрут использует UDP-маяк в локальной сети и точку доступа магнитолы или телефона.
-- Wi-Fi Direct и точку доступа выбирает предусмотренный магнитолой протокол. Наличие Bluetooth у магнитолы само по себе не означает поддержку беспроводного CarLife.
-- Сохранение Bluetooth-магнитолы через CompanionDeviceManager позволяет запускать ожидание при её подключении. HeadSwap проверяет выбранный адрес, разрешения и действующую активацию рабочего стола. После перезагрузки телефона активацию всё ещё нужно восстановить.
-- Доступ к Bluetooth, устройствам поблизости и локальной сети запрашивается при выборе Wi-Fi. Wi-Fi для ADB-активации остаётся отдельной функцией.
+- The head unit connects six separate CarLife TCP channels. Message format matches the original. All channels of an attempt are accepted from one address; foreign subnets and duplicate connections are rejected.
+- Bluetooth RFCOMM `carlife` exchanges Wi-Fi Direct parameters. An alternative route uses a UDP beacon on the local network and a head unit or phone hotspot.
+- Wi-Fi Direct and hotspot selection follow the head unit's protocol. Bluetooth support alone does not imply wireless CarLife support.
+- Saving the Bluetooth head unit through CompanionDeviceManager enables waiting when it connects. HeadSwap checks the selected address, permissions and active desktop activation. Activation must still be restored after rebooting the phone.
+- Bluetooth, nearby devices and local network permissions are requested when selecting Wi-Fi. Wi-Fi for ADB activation remains separate.
 
-Настройки находятся на главном экране в выборе USB / Wi-Fi / Автоматически и на странице «CarLife по Wi-Fi». Там доступны разрешения, выбор магнитолы и необязательная сохранённая сеть ГУ. SSID и пароль не выводятся в журнал.
+Settings are available on the home screen under USB / Wi-Fi / Automatic and on the CarLife over Wi-Fi page. Permissions, head unit selection and an optional saved head unit network are available there. SSID and password are not logged.
 
-## Общий жизненный цикл
+## Shared lifecycle
 
-Wi-Fi использует тот же виртуальный дисплей, захват звука CarLife, управление музыкой, таймер панели и источники HUD, что и USB. Остановленный сеанс не возобновляется от запоздавшего завершения TCP-подключения. При отмене закрываются и уже принятые сокеты, и ещё открывающаяся попытка. Переподключение сохраняет существующий короткий период восстановления рабочего стола.
+Wi-Fi uses the same virtual display, CarLife audio capture, music control, panel timer and HUD sources as USB. A stopped session does not resume from a delayed TCP connection completion. Cancellation closes both accepted sockets and the still-opening attempt. Reconnection retains the existing short desktop recovery period.
 
-Режим «Автоматически» предпочитает совместимый USB-аксессуар; без него выбирает заранее настроенную беспроводную магнитолу. Если магнитола ещё не настроена, остаётся обычное ожидание USB без запроса Wi-Fi-разрешений. Режим «Wi-Fi» не захватывает USB; прежняя булева настройка мигрирует в USB или Wi-Fi, автоматически новый режим не включается.
+Automatic mode prefers a compatible USB accessory; without one, it selects the previously configured wireless head unit. If none is configured, ordinary USB waiting continues without requesting Wi-Fi permissions. Wi-Fi mode does not claim USB; the former Boolean setting migrates to USB or Wi-Fi without automatically enabling the new mode.
 
-При подключении кабеля во время Wi-Fi-сеанса запрашивается штатное USB-разрешение. Старый TCP6-сеанс закрывается, и только его onClosed разрешает единственный новый USB-сеанс. При отключении USB режим AUTO после debounce может вернуться к настроенной магнитоле. Явная остановка отменяет продолжения. Это новая ветка, требующая аппаратного испытания беспроводного ГУ; один TCP-эмулятор не доказывает USB/P2P-handoff.
+Connecting a cable during a Wi-Fi session requests normal USB permission. The old TCP6 session closes, and only its onClosed permits a single new USB session. After USB disconnection, AUTO can return to the configured head unit following debounce. Explicit stopping cancels continuations. This new branch requires physical wireless head unit testing; a TCP emulator alone does not prove USB/P2P handoff.
 
-Потеря любого Wi-Fi-канала сообщает об утрате вывода до освобождения аудиомаршрута. Явная остановка пользователя обрабатывается отдельно. Счётчики нагрузки обоих транспортов теперь включают кадр, который ещё записывается в USB или TCP, а не только кадры в очереди. Это необходимо для регулирования битрейта при длинной записи ключевого кадра.
+Loss of any Wi-Fi channel reports output loss before releasing the audio route. Explicit user stop is handled separately. Load counters for both transports now include a frame still being written to USB or TCP, not just queued frames. This is required for bitrate regulation during a long keyframe write.
 
-PCM-пакеты с ограниченным сроком ожидания удаляются при истечении срока как перед записью, так и при добавлении новых данных. На каждый аудиоканал допускается не более 64 КиБ и 32 таких ожидающих пакетов; самый старый звук удаляется первым. Уже начатая запись завершается целиком, чтобы не повредить поток. INIT, STOP и другие управляющие сообщения, а также видеокадры эта политика не удаляет. Поэтому остановившийся аудиосокет не накапливает звук бесконечно, даже если видеоканал Wi-Fi продолжает работать.
+PCM packets with a bounded waiting time are dropped on expiry both before writing and when adding new data. Each audio channel permits at most 64 KiB and 32 such pending packets; the oldest audio is dropped first. A write already started completes in full to avoid corrupting the stream. This policy does not remove INIT, STOP, other control messages or video frames. A stalled audio socket therefore cannot accumulate audio indefinitely even if the Wi-Fi video channel continues working.
 
-## Проверки
+## Verification
 
-Модульные транспортные проверки работают с настоящими локальными TCP-сокетами. Они покрывают шесть каналов без USB-заголовка, повреждённый пакет, повторное соединение, чужой адрес, неполное подключение, отмену, разрыв одного канала и уведомление остановки музыки. Дополнительно проверяется учёт кадра во время заблокированной записи и после её ошибки, истечение срока PCM, границы очереди при заблокированном MEDIA и работающем VIDEO, сохранение порядка управляющих сообщений. В интегрированной проверке прошли 27 транспортных тестов и 2 теста ограничений аудиоочереди.
+Transport unit tests use real local TCP sockets. They cover six channels without USB headers, damaged packets, duplicate connections, foreign addresses, incomplete connection, cancellation, loss of one channel and music-stop notification. Further checks cover frame accounting during a blocked write and after write failure, PCM expiry, queue bounds with blocked MEDIA and active VIDEO, and control-message ordering. The integrated check passed 27 transport tests and two audio queue-bound tests.
 
-Результат интегрированной сборки и запуска тестов записывается в общий отчёт 0.6.0. Эти проверки не заменяют испытание Bluetooth, Wi-Fi Direct и повторного подключения на настоящей совместимой магнитоле.
+Integrated build and test results are recorded in the common 0.6.0 report. These checks do not replace Bluetooth, Wi-Fi Direct and reconnection testing on a real compatible head unit.
 
-## Наблюдения по приложенным журналам
+## Observations from supplied logs
 
-Во всех трёх журналах использован USB, а не беспроводной транспорт. В них есть ошибки ввода/вывода USB и системные события отсоединения. Одних этих событий недостаточно, чтобы назвать причиной кабель.
+All three logs use USB, not wireless transport. They contain USB I/O errors and system detach events. Those events alone are insufficient to identify the cable as the cause.
 
-В одном журнале повторяются короткие сеансы длительностью около 8–11 секунд. Перед обрывом передаются крупные кадры порядка 600–800 КБ. Большинство этих обрывов не сопровождается предварительным выключением панели телефона. Это основание проверять время записи кадра, нагрузку транспорта и кодера, а не связывать все обрывы с таймером экрана. Точная причина аппаратных отсоединений остаётся предметом проверки на ГУ.
+One log shows repeated short sessions of approximately 8–11 seconds. Large frames of around 600–800 KB are transmitted before disconnection. Most disconnects are not preceded by phone panel power-off. This supports investigating frame write time, transport load and encoder load rather than attributing all disconnects to the screen timer. The exact cause of physical detachments still requires head unit verification.
