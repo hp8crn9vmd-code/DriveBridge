@@ -1,7 +1,7 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only, fix/functional-localization]
+    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation]
   workflow_dispatch:
 permissions:
   contents: read
@@ -68,9 +68,26 @@ jobs:
       - name: Build APK
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Fetch exact companion fixtures on preparation branch
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        run: |
+          mkdir -p tools/.companion-ci
+          curl -fLsS --retry 3 -o tools/.companion-ci/source.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
+          curl -fLsS --retry 3 -o tools/.companion-ci/signature-patch.json https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/component-drivedeck-334/signature-patch.json
       - name: Run unit tests
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - name: Verify exact locally reconstructed companion
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        run: |
+          echo "7dd473a02eba308c9ba6476b51a0af31206f8bcf08adb8034d309d0af545aba7  tools/.companion-ci/verified.apk" | sha256sum -c
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs tools/.companion-ci/verified.apk
+          rm -rf tools/.companion-ci
+      - name: Additional quality checks
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        working-directory: android
+        run: ./gradlew --no-daemon :desktop-panel-sdk:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:

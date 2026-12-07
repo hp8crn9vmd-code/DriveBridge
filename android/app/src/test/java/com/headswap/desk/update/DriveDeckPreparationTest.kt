@@ -18,6 +18,19 @@ class DriveDeckPreparationTest {
                 .put(JSONObject().put("data", data))).toString().toByteArray()
     private fun reconstruct(p: ByteArray) = DriveDeckPreparation.reconstruct(source, p, sha(source), sha(p), sha(output))
 
+    @Test fun publishedPatchReconstructsExactCompanionWhenFixturesPresent() {
+        var root: java.io.File? = java.io.File(System.getProperty("user.dir")).absoluteFile
+        while (root != null && !java.io.File(root, "tools").isDirectory) root = root.parentFile
+        val dir = java.io.File(requireNotNull(root), "tools/.companion-ci")
+        org.junit.Assume.assumeTrue(dir.isDirectory)
+        val source = java.io.File(dir, "source.apk").readBytes()
+        val patch = java.io.File(dir, "signature-patch.json").readBytes()
+        val result = DriveDeckPreparation.reconstruct(source, patch,
+            "7cde71424f2d70b505033ee2e246101bc31c66f8de67493e533d5593817aa356",
+            "da9b55c18e7b035af5a239a752697a739e6bb91a95abd0bc7da6c8e2a6dc8cf1",
+            "7dd473a02eba308c9ba6476b51a0af31206f8bcf08adb8034d309d0af545aba7")
+        java.io.File(dir, "verified.apk").writeBytes(result)
+    }
     @Test fun exactReconstruction() { assertArrayEquals(output, reconstruct(patch())) }
     @Test fun badSourceAndPatchHashesRejected() {
         val p = patch()
