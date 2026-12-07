@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p runtime-evidence
+helper_pid=''
+panel_token=''
 collect() {
+  if [ -n "$helper_pid" ]; then kill "$helper_pid" 2>/dev/null || true; fi
   adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
@@ -11,6 +14,10 @@ collect() {
     adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-display-failure.txt" > "runtime-evidence/$scene-display-failure.txt" || true
     test -s "runtime-evidence/$scene-display-failure.txt" || rm -f "runtime-evidence/$scene-display-failure.txt"
   done
+  # CI masking only covers console output; sanitize diagnostic files separately.
+  if [ -n "$panel_token" ]; then
+    find runtime-evidence -type f -name '*.txt' -exec sed -i "s/$panel_token/[REDACTED]/g" {} +
+  fi
 }
 trap collect EXIT
 adb shell getprop ro.build.version.sdk | tr -d '\r' | tee runtime-evidence/api.txt
@@ -60,7 +67,8 @@ cmp runtime-evidence/initial-seed.xml runtime-evidence/seed-readback.xml
 echo "Exact initial fixture readback verified"
 # Use the existing authenticated, read-only activation helper on the disposable emulator.
 # Token is ephemeral and must not enter uploaded evidence.
-panel_token=$(openssl rand -hex 32)
+panel_token=$(openssl rand -hex 16)
+[[ "$panel_token" =~ ^[0-9a-f]{32}$ ]]
 echo "::add-mask::$panel_token"
 host_apk=$(adb shell pm path com.headswap.desk | tr -d '\r' | sed -n 's/^package://p' | head -1)
 host_uid=$(adb shell pm list packages -U com.headswap.desk | tr -d '\r' | sed -n 's/^package:com\.headswap\.desk uid:\([0-9]*\)$/\1/p')

@@ -47,6 +47,14 @@ internal object LauncherSplitIntegrationProbe {
                 ShellPanelClient.connect(panelToken)
                 check(ShellPanelClient.isConnected) { "Authenticated display helper unavailable" }
                 result.putBoolean("authenticatedDisplayHelper", true)
+                check(runCatching { ShellPanelClient.verifiesDisplayOwner(0) }.exceptionOrNull() is IllegalArgumentException) {
+                    "Primary display was not rejected locally"
+                }
+                check(!ShellPanelClient.verifiesDisplayOwner(Int.MAX_VALUE)) {
+                    "Nonexistent display was accepted by the helper"
+                }
+                check(ShellPanelClient.isConnected) { "Negative ownership request broke the authenticated channel" }
+                result.putBoolean("ownershipNegativeControlsPassed", true)
             }
             shell(automation, "am force-stop com.android.settings")
             val firstSaved = runScene(test, automation, settings, fixture, seedTime, "initial", result)

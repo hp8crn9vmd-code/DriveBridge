@@ -290,9 +290,6 @@ internal class DelegatedInputGateway(context: Context,
             }
             return
         }
-        if (observed.packageName != null && vdmSession == null) {
-            check(observed.packageName == context.packageName) { "Local display owner package mismatch" }
-        }
         check(observed.uid == expected) {
             "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
         }

@@ -21,7 +21,7 @@ internal object DesktopDisplayIsolation {
         if (valid == false) null else type.getField("displayGroupId").getInt(info)
     }.getOrNull()
 
-    data class OwnerRead(val uid: Int?, val source: String, val packageName: String? = null)
+    data class OwnerRead(val uid: Int?, val source: String)
 
     /** Use framework data only. A blocked reflection path is not a foreign UID. */
     fun readOwner(display: Display): OwnerRead {
