@@ -25,7 +25,7 @@ class ReadinessStepsTest {
     fun unknownSourcesIsOptionalAndManual() {
         val s = Readiness.info(StepId.AA_UNKNOWN)
         assertEquals("aa_unknown", s.id.key)
-        // «Уже сделано» ведёт дальше и ставит ручную отметку; шаг ничего не требует и не блокирует онбординг
+        // Already done advances and sets manual completion; the step requires nothing and does not block onboarding
         assertEquals(R.string.onb_already_done, s.skip)
         assertEquals(R.string.step_aa_unknown_hint, s.hint)
         assertNull(s.extra)
@@ -34,7 +34,7 @@ class ReadinessStepsTest {
 
     @Test
     fun serverStepIsManualWithoutExtra() {
-        // службы спецвозможностей нет: выполненность шага - только ручная отметка «Понятно»
+        // no accessibility service: step completion is manual OK only
         val s = Readiness.info(StepId.AUTOSTART)
         assertEquals(R.string.onb_got_it, s.skip)
         assertEquals(R.string.step_autostart_primary, s.primary)
@@ -57,7 +57,7 @@ class ReadinessStepsTest {
     @Test
     fun extraOnlyOnBackgroundStep() {
         assertEquals(listOf(StepId.BACKGROUND), Readiness.STEPS.filter { it.extra != null }.map { it.id })
-        // шаги 1 и 5 без подсказки
+        // steps 1 and 5 have no hint
         assertNull(Readiness.info(StepId.AA_DEV).hint)
         assertNull(Readiness.info(StepId.BACKGROUND).hint)
     }

@@ -25,12 +25,12 @@ final class ComponentProbe {
             if (current == null || current.applicationInfo == null) throw new IllegalStateException("Install DriveDeck · HeadSwap first");
             File companion = new File(current.applicationInfo.sourceDir);
             File headswap = new File(ctx.getApplicationInfo().sourceDir);
-            rejection("wrong_package", "пакет ru.drivedeck.headswap", result,
+            rejection("wrong_package", "package ru.drivedeck.headswap", result,
                 () -> ComponentPackages.INSTANCE.validate(ctx, dd, headswap));
-            rejection("already_installed", "уже установлена", result,
+            rejection("already_installed", "already installed", result,
                 () -> ComponentPackages.INSTANCE.validate(ctx, dd, companion));
             ComponentAsset mismatch = new ComponentAsset(dd, current.versionName, current.getLongVersionCode(), "", "0".repeat(64), companion.length());
-            rejection("download_integrity", "Контрольная сумма", result, () -> {
+            rejection("download_integrity", "checksum", result, () -> {
                 try (FileInputStream in = new FileInputStream(companion)) { ComponentPackages.INSTANCE.stage(ctx, dd, in, mismatch); }
             });
             DesktopComponent bridge = DesktopComponent.CARBRIDGE;
@@ -39,9 +39,9 @@ final class ComponentProbe {
                 File bridgeApk = new File(bridgeCurrent.applicationInfo.sourceDir);
                 // validate checks pinned publisher, profile metadata, isolated task support and SDK
                 // before reaching the already-installed version guard.
-                rejection("carbridge_publisher_profile", "уже установлена", result,
+                rejection("carbridge_publisher_profile", "already installed", result,
                     () -> ComponentPackages.INSTANCE.validate(ctx, bridge, bridgeApk));
-                rejection("carbridge_wrong_package", "пакет com.example.carbridge.headswap", result,
+                rejection("carbridge_wrong_package", "package com.example.carbridge.headswap", result,
                     () -> ComponentPackages.INSTANCE.validate(ctx, bridge, companion));
             } else result.putString("carbridge_publisher_profile", "not installed; not tested");
             code = Activity.RESULT_OK;
