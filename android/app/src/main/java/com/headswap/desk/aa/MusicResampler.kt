@@ -6,24 +6,24 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Ресэмплер стерео PCM 16 бит LE с 48000 Гц на [outRate] с состоянием между вызовами.
+ * Stateful stereo PCM 16-bit LE resampler from 48000 Hz to [outRate].
  *
- * Рациональное отношение L/M (44100 = 147/160, 32000 = 2/3, 24000 = 1/2, 22050 = 147/320), полифазный FIR:
- * прототип ФНЧ рассчитан на частоте 48000·L Гц, на каждый выходной кадр берётся одна фаза из [TAPS_PER_PHASE]
- * коэффициентов, нули при вставке не считаются. ФНЧ - окно Кайзера ([KAISER_BETA]), срез ([CUTOFF_RATIO] от
- * выходной частоты, по уровню -6 дБ) ниже Найквиста выхода. Коэффициенты считаются один раз в конструкторе,
- * усиление каждой фазы нормировано на 1 (постоянная составляющая проходит без искажения уровня).
- * История фильтра и фаза живут между вызовами, поэтому границы пакетов бесшовны: результат не зависит от того,
- * как вход нарезан на куски. Вход - кадры по 4 байта; неполный хвост (размер не кратен 4) отбрасывается.
- * Для 48000 класс не нужен: AaBridge в этом случае пропускает PCM как есть.
+ * Rational ratio L/M (44100 = 147/160, 32000 = 2/3, 24000 = 1/2, 22050 = 147/320), polyphase FIR:
+ * low-pass prototype designed at 48000·L Hz; each output frame uses one phase of [TAPS_PER_PHASE]
+ * coefficients, excluding inserted zeros. Low-pass filter uses a Kaiser window ([KAISER_BETA]), cutoff ([CUTOFF_RATIO] of
+ * output rate, at -6 dB) below output Nyquist. Coefficients are calculated once in the constructor,
+ * each phase gain normalized to 1 (DC passes without level distortion).
+ * Filter history and phase persist across calls, making packet boundaries seamless: the result does not depend on
+ * how input is chunked. Input consists of four-byte frames; incomplete tails are discarded.
+ * This class is unnecessary at 48000: AaBridge passes PCM through unchanged.
  */
 class MusicResampler(val outRate: Int) {
     private val up: Int                       // L
     private val down: Int                     // M
-    private val coef: FloatArray              // [phase * TAPS_PER_PHASE + j]: вес кадра x[i0 - j]
-    private val hist = ShortArray(HIST * 2)   // последние HIST входных кадров (L, R) предыдущих вызовов
-    private var work = ShortArray(0)          // историю и новый вход кладём подряд; растёт по мере надобности
-    private var pos = 0                       // позиция следующего выхода на сетке 48000·L Гц относительно начала нового входа
+    private val coef: FloatArray              // [phase * TAPS_PER_PHASE + j]: frame weight x[i0 - j]
+    private val hist = ShortArray(HIST * 2)   // last HIST input frames (L, R) from previous calls
+    private var work = ShortArray(0)          // history followed by new input; grows as needed
+    private var pos = 0                       // next output position on the 48000·L Hz grid relative to new input start
 
     init {
         require(outRate in 1 until IN_RATE) { "outRate=$outRate" }
@@ -58,9 +58,9 @@ class MusicResampler(val outRate: Int) {
         var u = pos
         var o = 0
         for (k in 0 until outFrames) {
-            val i0 = u / up                       // последний входной кадр, влияющий на выход
+            val i0 = u / up                       // last input frame affecting output
             val cb = (u - i0 * up) * TAPS_PER_PHASE
-            var base = (HIST + i0) * 2            // свёртка идёт назад по времени
+            var base = (HIST + i0) * 2            // convolution runs backward in time
             var l = 0f
             var r = 0f
             for (j in 0 until TAPS_PER_PHASE) {
@@ -96,10 +96,10 @@ class MusicResampler(val outRate: Int) {
 
         private fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
-        /** Прототип ФНЧ на 48000·L Гц длиной L·TAPS_PER_PHASE, разложенный по L фазам; сумма каждой фазы = 1. */
+        /** Low-pass prototype at 48000·L Hz, length L·TAPS_PER_PHASE, split into L phases; sum of each phase = 1. */
         private fun design(up: Int, outRate: Int): FloatArray {
             val len = up * TAPS_PER_PHASE
-            val fc = CUTOFF_RATIO * outRate / (IN_RATE.toDouble() * up)    // относительно частоты дискретизации прототипа
+            val fc = CUTOFF_RATIO * outRate / (IN_RATE.toDouble() * up)    // relative to prototype sample rate
             val mid = (len - 1) / 2.0
             val h = DoubleArray(len)
             for (j in 0 until len) {

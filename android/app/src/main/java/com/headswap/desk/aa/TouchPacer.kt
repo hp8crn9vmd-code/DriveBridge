@@ -1,12 +1,12 @@
 package com.headswap.desk.aa
 
 /**
- * Сглаживание пачек тача (h425, VW CNS2 Delphi 20082114). ГУ копит MOVE ~196 мс и отдаёт пачкой по 9-14 событий
- * за 5-20 мс: точки целые, время сбито, в AA скролл идёт рывками с частотой ~5 Гц. Первый MOVE пачки уходит сразу,
- * остальные раздаём равномерно на интервал между пачками: k-й - в момент начало + k * интервал / размер пачки. Размер
- * берём у текущей пачки и пересчитываем на каждое её событие: к первой отправке пачка обычно уже вся в очереди, а угадывать
- * по прошлой нельзя - на краях жеста пачки короче. Интервал - среднее по пачкам без пауз пальца. Цена - постоянная
- * задержка следования за пальцем на одну пачку. DOWN / UP / второй палец: сначала досылаем очередь, потом событие как есть.
+ * Touch batch smoothing (h425, VW CNS2 Delphi 20082114). The head unit accumulates MOVE events for about 196 ms and delivers batches of 9–14 events
+ * over 5–20 ms: positions are intact but timing is distorted, causing AA scrolling to stutter at about 5 Hz. Send the first MOVE immediately,
+ * and distribute the rest evenly over the inter-batch interval: event k at start + k * interval / batch size. Use the size
+ * of the current batch, recalculating for every event: usually the whole batch is queued by the first scheduled send, and predicting
+ * from the previous batch fails because gesture endpoints have shorter batches. The interval averages batches without finger pauses. The cost is a constant
+ * one-batch tracking delay. DOWN / UP / second finger: flush the queue first, then send the event unchanged.
  */
 class TouchBurstPacer(
     private val clockMs: () -> Long,
@@ -22,10 +22,10 @@ class TouchBurstPacer(
     private var lastArrival = NEVER
     private var burstStart = NEVER
     private var burstSize = 0
-    private var sent = 0                       // сколько событий текущей пачки уже отправлено
+    private var sent = 0                       // number of current-batch events already sent
     private var interval = DEFAULT_INTERVAL_MS
 
-    /** Сколько пачек разглажено (для лога). */
+    /** Number of smoothed batches (for logging). */
     var bursts = 0
         private set
 
@@ -45,10 +45,10 @@ class TouchBurstPacer(
             if (burstStart != NEVER) {
                 if (burstSize > 1) bursts++
                 val gap = now - burstStart
-                // палец стоял (пачку-другую ГУ не прислала): в среднее не берём
+                // finger paused (head unit skipped a batch or two): exclude from average
                 if (gap <= interval * 3 / 2) interval = ((interval + gap + 1) / 2).coerceIn(MIN_INTERVAL_MS, MAX_INTERVAL_MS)
             }
-            // хвост прошлой пачки не успели раздать: досылаем, чтобы задержка не копилась
+            // previous batch tail was not sent in time: flush it to avoid accumulating delay
             flushLocked()
             burstStart = now
             burstSize = 1
@@ -61,7 +61,7 @@ class TouchBurstPacer(
         armLocked()
     }
 
-    /** Сессия закрыта: очередь и таймер выбрасываем. */
+    /** Session closed: discard queue and timer. */
     fun reset() = synchronized(lock) {
         queue.clear()
         cancelTickLocked()
@@ -69,7 +69,7 @@ class TouchBurstPacer(
         interval = DEFAULT_INTERVAL_MS
     }
 
-    /** Таймер на следующее событие очереди по текущему размеру пачки; новое событие пачки переставляет его раньше. */
+    /** Timer for the next queued event based on current batch size; a new batch event reschedules it earlier. */
     private fun armLocked() {
         cancelTickLocked()
         if (queue.isEmpty()) return
@@ -109,7 +109,7 @@ class TouchBurstPacer(
     }
 
     companion object {
-        // лог h425 22.10 (66 пачек): внутри пачки зазоры 0-4 мс, между пачками от 176 мс, интервал медиана 196 мс, p10-p90 191-199
+        // h425 log Oct 22 (66 batches): intra-batch gaps 0–4 ms, inter-batch gaps from 176 ms, median interval 196 ms, p10–p90 191–199
         const val BURST_GAP_MS = 7L
         const val DEFAULT_INTERVAL_MS = 196L
         const val MIN_INTERVAL_MS = 30L

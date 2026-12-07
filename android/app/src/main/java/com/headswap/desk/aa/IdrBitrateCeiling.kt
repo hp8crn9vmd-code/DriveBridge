@@ -5,11 +5,11 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Битрейт энкодера по размеру ключевых кадров (Hyundai Tucson, Mobis CCNC, h242): на карте с движением IDR от
- * c2.qti.avc.encoder (VBR, 3,84 Мбит/с) рос каждую секунду 200 -> 712 КБ, и после ~600 КБ ГУ уходила в цикл
- * «повтор VIDEO_ENCODER_START -> EIO». IDR больше [limitBytes] - битрейт ×[downFactor] (не ниже [minBps]), и так на
- * каждый такой IDR; [calmCount] IDR подряд меньше [calmBytes] - обратно ×[upFactor] (не выше [maxBps]).
- * Чистая логика: кодек не трогает. Зовётся с нитей энкодеров (транскодер и заглушка), поэтому синхронизирована.
+ * Encoder bitrate based on keyframe size (Hyundai Tucson, Mobis CCNC, h242): on a moving map, IDR from
+ * c2.qti.avc.encoder (VBR, 3.84 Mbps) grew each second from 200 to 712 KB, and beyond about 600 KB the head unit entered a loop
+ * of repeated VIDEO_ENCODER_START followed by EIO. IDR exceeding [limitBytes] reduces bitrate by ×[downFactor] (not below [minBps]) for
+ * each such IDR; [calmCount] consecutive IDRs below [calmBytes] increase it by ×[upFactor] (not above [maxBps]).
+ * Pure logic: does not access the codec. Called from encoder threads (transcoder and placeholder), so synchronized.
  */
 class IdrBitrateCeiling(
     private val maxBps: Int,
@@ -20,17 +20,17 @@ class IdrBitrateCeiling(
     private val downFactor: Double = DOWN_FACTOR,
     private val upFactor: Double = UP_FACTOR,
 ) {
-    /** Текущий целевой битрейт, бит/с. */
+    /** Current target bitrate, bits/s. */
     @Volatile var current = maxBps
         private set
 
     private var calm = 0
 
-    /** IDR выше лимита, а битрейт уже на полу: сколько таких подряд (для одной строки лога, не на каждый кадр). */
+    /** Consecutive IDRs exceeding the limit while bitrate is at its floor (for one log line, not per frame). */
     var stuckAtFloor = 0
         private set
 
-    /** Очередной IDR размером [size] байт. Возвращает новый битрейт, если он изменился, иначе null. */
+    /** Next IDR of [size] bytes. Returns new bitrate if changed, otherwise null. */
     @Synchronized
     fun onKeyFrame(size: Int): Int? {
         if (size > limitBytes) {

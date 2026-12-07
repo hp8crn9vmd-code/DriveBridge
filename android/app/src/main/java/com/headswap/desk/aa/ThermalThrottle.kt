@@ -1,11 +1,11 @@
 package com.headswap.desk.aa
 
-/** Источник нагрева телефона (на устройстве - PhoneThermal поверх PowerManager; в JVM-тестах - заглушка). */
+/** Phone thermal source (PhoneThermal over PowerManager on device; stub in JVM tests). */
 interface ThermalSource {
     /** PowerManager.THERMAL_STATUS_* (0 = NONE). */
     fun status(): Int
 
-    /** Прогноз getThermalHeadroom на 10 с (1.0 = SEVERE), NaN = недоступен. */
+    /** 10-second getThermalHeadroom forecast (1.0 = SEVERE), NaN = unavailable. */
     fun headroom(): Float
 
     object NONE : ThermalSource {
@@ -15,8 +15,8 @@ interface ThermalSource {
 }
 
 /**
- * Ступень разгрузки перекодирования по нагреву телефона. [fpsCap] - потолок частоты энкодера (null = без ограничения),
- * [bitrateFraction] - доля потолка битрейта режима.
+ * Transcoding load reduction level based on phone temperature. [fpsCap] is the encoder frame-rate ceiling (null = unlimited),
+ * [bitrateFraction] is the fraction of the mode's bitrate ceiling.
  */
 enum class ThermalLevel(val fpsCap: Int?, val bitrateFraction: Double) {
     NORMAL(null, 1.0),
@@ -25,18 +25,18 @@ enum class ThermalLevel(val fpsCap: Int?, val bitrateFraction: Double) {
 }
 
 /**
- * Разгрузка перекодирования по нагреву (жалобы: телефон перегревается в поездке). Вход - статус PowerManager
- * (getCurrentThermalStatus: 0 NONE .. 6 SHUTDOWN) и прогноз getThermalHeadroom (1.0 = SEVERE, NaN = неизвестно).
- * MODERATE или прогноз >= [WARM_HEADROOM] - [ThermalLevel.WARM], SEVERE и выше - [ThermalLevel.HOT].
- * Вниз (сильнее разгрузка) - сразу; обратно - по одной ступени и только если ниже уже [RELAX_MS] подряд,
- * чтобы частота не прыгала туда-сюда на границе статуса. Чистая логика: время приходит параметром. [update] - с одной нити.
+ * Thermal transcoding load reduction (reports of phone overheating during trips). Input is PowerManager status
+ * (getCurrentThermalStatus: 0 NONE .. 6 SHUTDOWN) and getThermalHeadroom forecast (1.0 = SEVERE, NaN = unknown).
+ * MODERATE or forecast >= [WARM_HEADROOM] selects [ThermalLevel.WARM]; SEVERE and above selects [ThermalLevel.HOT].
+ * Reduce load immediately; restore one level at a time only after the lower state persists for [RELAX_MS],
+ * to prevent frame-rate oscillation at status boundaries. Pure logic: time is a parameter. [update] runs on one thread.
  */
 class ThermalThrottle(private val relaxMs: Long = RELAX_MS) {
-    /** Читается с любой нити ([capFps] из обработки FRAME_RATE_CHANGE и создания транскодера). */
+    /** Readable from any thread ([capFps] during FRAME_RATE_CHANGE handling and transcoder creation). */
     @Volatile var level = ThermalLevel.NORMAL
         private set
 
-    /** Самая сильная ступень за сессию и время на ней/выше NORMAL - для резюме. */
+    /** Highest level in session and time at that level/above NORMAL, for summary. */
     var maxLevel = ThermalLevel.NORMAL
         private set
     var throttledMs = 0L
@@ -45,7 +45,7 @@ class ThermalThrottle(private val relaxMs: Long = RELAX_MS) {
     private var lowerSinceMs = NEVER
     private var lastMs = NEVER
 
-    /** Ступень по одному замеру, без гистерезиса. */
+    /** Level from a single measurement without hysteresis. */
     fun levelFor(status: Int, headroom: Float): ThermalLevel = when {
         status >= STATUS_SEVERE -> ThermalLevel.HOT
         status == STATUS_MODERATE -> ThermalLevel.WARM
@@ -53,7 +53,7 @@ class ThermalThrottle(private val relaxMs: Long = RELAX_MS) {
         else -> ThermalLevel.NORMAL
     }
 
-    /** Очередной замер. Возвращает новую ступень, если она сменилась, иначе null. */
+    /** Next measurement. Returns new level if changed, otherwise null. */
     fun update(nowMs: Long, status: Int, headroom: Float): ThermalLevel? {
         if (lastMs != NEVER && level != ThermalLevel.NORMAL) throttledMs += maxOf(nowMs - lastMs, 0L)
         lastMs = nowMs
@@ -71,22 +71,22 @@ class ThermalThrottle(private val relaxMs: Long = RELAX_MS) {
         if (lowerSinceMs == NEVER) lowerSinceMs = nowMs
         if (nowMs - lowerSinceMs < relaxMs) return null
         level = ThermalLevel.values()[level.ordinal - 1]
-        lowerSinceMs = if (want < level) nowMs else NEVER      // до want ещё ступень: снова ждать relaxMs
+        lowerSinceMs = if (want < level) nowMs else NEVER      // another level remains before want: wait relaxMs again
         return level
     }
 
-    /** Частота с учётом нагрева: не выше потолка ступени. */
+    /** Thermally adjusted frame rate: no higher than level ceiling. */
     fun capFps(fps: Int): Int = level.fpsCap?.let { minOf(fps, it) } ?: fps
 
-    /** Потолок битрейта с учётом нагрева. */
+    /** Thermally adjusted bitrate ceiling. */
     fun capBitrate(ceilingBps: Int): Int = (ceilingBps * level.bitrateFraction).toInt()
 
     companion object {
-        /** Значения PowerManager.THERMAL_STATUS_*. */
+        /** PowerManager.THERMAL_STATUS_* values. */
         const val STATUS_MODERATE = 2
         const val STATUS_SEVERE = 3
 
-        /** Прогноз на 10 с: столько от порога SEVERE - уже разгружаемся, не дожидаясь MODERATE. */
+        /** 10-second forecast: at this fraction of SEVERE threshold, reduce load without waiting for MODERATE. */
         const val WARM_HEADROOM = 0.85f
         const val RELAX_MS = 60_000L
         private const val NEVER = Long.MIN_VALUE
