@@ -257,7 +257,7 @@ class AaBridgeCoreTest {
         now += AaBridgeCore.SPS_CROP_KICK_MS + 10_000
         core.tick()
         assertEquals("повторный кадр h529 был на первом старте сессии, после второго START его нет", 2, peer.keyframes)
-        assertEquals(0, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(0, logs.count { it.contains("repeat keyframe") })
     }
 
     @Test
@@ -278,7 +278,7 @@ class AaBridgeCoreTest {
         now += AaBridgeCore.SPS_CROP_KICK_MS + 10_000
         core.tick()
         assertEquals("повторного кадра после PAUSE/START нет", 2, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(1, logs.count { it.contains("repeat keyframe") })
     }
 
     @Test
@@ -305,7 +305,7 @@ class AaBridgeCoreTest {
         now += 10_000
         core.tick()
         assertEquals("ровно один", 3, peer.keyframes)
-        assertEquals(2, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(2, logs.count { it.contains("repeat keyframe") })
     }
 
     /** Passthrough, IDR ушёл в now=0, затем P-кадры; peer подключён. */
@@ -459,15 +459,15 @@ class AaBridgeCoreTest {
         now = AaBridgeCore.SPS_CROP_KICK_MS - 1
         core.tick()
         assertEquals("раньше 2000 мс повторного кадра нет", 0, peer.keyframes)
-        assertTrue(logs.none { it.contains("повторный ключевой кадр") })
+        assertTrue(logs.none { it.contains("repeat keyframe") })
         now = AaBridgeCore.SPS_CROP_KICK_MS
         core.tick()
         assertEquals(1, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(1, logs.count { it.contains("repeat keyframe") })
         now += 10_000
         core.tick()
         assertEquals("одноразовый", 1, peer.keyframes)
-        assertEquals(1, logs.count { it.contains("повторный ключевой кадр") })
+        assertEquals(1, logs.count { it.contains("repeat keyframe") })
     }
 
     @Test
