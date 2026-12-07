@@ -1,7 +1,7 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy]
+    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy, fix/ci-runtime-recovery]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,7 +69,7 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Fetch exact companion fixtures on preparation branch
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy' || github.ref == 'refs/heads/fix/ci-runtime-recovery'
         run: |
           mkdir -p tools/.companion-ci
           curl -fLsS --retry 3 -o tools/.companion-ci/source.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
@@ -78,27 +78,42 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Verify exact locally reconstructed companion
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy' || github.ref == 'refs/heads/fix/ci-runtime-recovery'
         run: |
           echo "7dd473a02eba308c9ba6476b51a0af31206f8bcf08adb8034d309d0af545aba7  tools/.companion-ci/verified.apk" | sha256sum -c
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs tools/.companion-ci/verified.apk
-          # The production APK is verified above, unchanged. For instrumentation only,
-          # derive a separate companion signed by the same ephemeral debug key as the host.
-          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ]; then
-            mkdir -p android/app/build/ci-fixtures
-            "$APKSIGNER" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
-              --ks-pass pass:android --key-pass pass:android \
-              --out android/app/build/ci-fixtures/debug-companion.apk tools/.companion-ci/verified.apk
-            HOST_SIGNER=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep '^Signer #1 certificate SHA-256 digest:')
-            FIXTURE_SIGNER=$("$APKSIGNER" verify --print-certs android/app/build/ci-fixtures/debug-companion.apk | grep '^Signer #1 certificate SHA-256 digest:')
-            test -n "$HOST_SIGNER" && test "$HOST_SIGNER" = "$FIXTURE_SIGNER"
-          fi
+          # Preserve the exact verified release fixture until the runtime APKs are prepared.
+          mkdir -p android/app/build/ci-fixtures
+          cp tools/.companion-ci/verified.apk android/app/build/ci-fixtures/verified-production.apk
           rm -rf tools/.companion-ci
       - name: Additional quality checks
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy' || github.ref == 'refs/heads/fix/ci-runtime-recovery'
         working-directory: android
         run: ./gradlew --no-daemon :desktop-panel-sdk:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+      - name: Prepare consistently signed runtime fixtures
+        if: github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/ci-runtime-recovery'
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          KEY="$RUNNER_TEMP/runtime-fixture.jks"
+          trap 'rm -f "$KEY"' EXIT
+          keytool -genkeypair -noprompt -keystore "$KEY" -storepass android -keypass android -alias runtimefixture -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Android Debug,O=DriveBridge CI"
+          DIR=android/app/build/ci-fixtures
+          sign_fixture() {
+            "$APKSIGNER" sign --ks "$KEY" --ks-key-alias runtimefixture --ks-pass pass:android --key-pass pass:android --out "$2" "$1"
+            "$APKSIGNER" verify --print-certs "$2" > "$2.certs.txt"
+          }
+          sign_fixture android/app/build/outputs/apk/debug/app-debug.apk "$DIR/runtime-host.apk"
+          sign_fixture android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$DIR/runtime-test.apk"
+          sign_fixture "$DIR/verified-production.apk" "$DIR/debug-companion.apk"
+          for name in runtime-host runtime-test debug-companion; do
+            sed -nE 's/^.*certificate SHA-256 digest: ([[:xdigit:]]+).*$/\1/p' "$DIR/$name.apk.certs.txt" | sort -u > "$DIR/$name.signer"
+            test "$(wc -l < "$DIR/$name.signer")" -eq 1
+          done
+          cmp "$DIR/runtime-host.signer" "$DIR/runtime-test.signer"
+          cmp "$DIR/runtime-host.signer" "$DIR/debug-companion.signer"
+          rm -f "$DIR/verified-production.apk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -106,14 +121,17 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/androidTest/debug/*.apk
+            android/app/build/ci-fixtures/runtime-host.apk
+            android/app/build/ci-fixtures/runtime-test.apk
             android/app/build/ci-fixtures/debug-companion.apk
+            android/app/build/ci-fixtures/*.signer
             android/app/build/test-results/testDebugUnitTest/**/*.xml
 
   runtime-compatibility:
-    if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless'
+    if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/ci-runtime-recovery'
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -124,12 +142,20 @@ jobs:
         with:
           name: localization-verification
           path: runtime-apks
-      - name: Enable KVM access
+      - name: Detect available emulator acceleration
+        id: acceleration
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+          mkdir -p runtime-evidence
+          if [ -c /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+          fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"
+            echo "KVM" | tee runtime-evidence/acceleration.txt
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"
+            echo "Software emulation; timing results are not comparable to hardware acceleration" | tee runtime-evidence/acceleration.txt
+          fi
       - name: Check emulator image availability
         run: |
           mkdir -p runtime-evidence
@@ -151,11 +177,15 @@ jobs:
           test "$(cat runtime-evidence/device-api.txt)" = "$1"
           APP=$(find runtime-apks -type f -name 'app-debug.apk' -print -quit)
           TEST=$(find runtime-apks -type f -name 'app-debug-androidTest.apk' -print -quit)
+          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ] || [ "$GITHUB_REF" = "refs/heads/fix/ci-runtime-recovery" ]; then
+            APP=$(find runtime-apks -type f -name 'runtime-host.apk' -print -quit)
+            TEST=$(find runtime-apks -type f -name 'runtime-test.apk' -print -quit)
+          fi
           test -n "$APP" && test -n "$TEST"
           adb install "$APP"
           adb install -t "$TEST"
           probes=(branding activation-flow wireless-opt-out av-playout surface-timing)
-          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ]; then
+          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ] || [ "$GITHUB_REF" = "refs/heads/fix/ci-runtime-recovery" ]; then
             COMPANION=$(find runtime-apks -type f -name 'debug-companion.apk' -print -quit)
             test -n "$COMPANION"
             adb install "$COMPANION"
@@ -167,7 +197,7 @@ jobs:
             adb shell am force-stop com.headswap.desk
             adb shell am force-stop com.headswap.desk.test
             log="runtime-evidence/$probe.txt"
-            if timeout 180s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee "$log" &&
+            if timeout 240s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee "$log" &&
                grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log" &&
                ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' "$log"; then
               echo "$probe PASS" | tee -a runtime-evidence/results.txt
@@ -187,6 +217,8 @@ jobs:
           target: google_apis
           arch: x86_64
           channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           script: bash run-runtime-probes.sh ${{ matrix.api }}
