@@ -42,9 +42,9 @@ class TransportTest {
         WLog.sink = { wl += it }
     }
 
-    // ---------------- StreamTransport: то, что уходит в USB, не меняется ни на байт ----------------
+    // ---------------- StreamTransport: USB output remains byte-for-byte unchanged ----------------
 
-    /** Пишет каждый write() отдельной записью, flush отмечает отдельно. */
+    /** Records each write() separately and tracks flush independently. */
     private class RecordingOut : OutputStream() {
         val calls = Collections.synchronizedList(ArrayList<ByteArray>())
         @Volatile var flushes = 0
@@ -86,9 +86,9 @@ class TransportTest {
         t.send(Ch.MEDIA, media)
         assertTrue(written.await(5, TimeUnit.SECONDS))
         val expected = Wire.writeSequence(Ch.CMD, cmd) + Wire.writeSequence(Ch.VIDEO, video) + Wire.writeSequence(Ch.MEDIA, media)
-        assertEquals("число write()", expected.size, out.calls.size)
+        assertEquals("write() count", expected.size, out.calls.size)
         for (i in expected.indices) assertArrayEquals("write #$i", expected[i], out.calls[i])
-        assertEquals("flush на сообщение", 3, out.flushes)
+        assertEquals("flush per message", 3, out.flushes)
         assertEquals(0L, t.queuedVideoBytes)
         assertEquals(0, t.queuedVideoFrames)
         t.close()
@@ -338,7 +338,7 @@ class TransportTest {
 
     @Test
     fun streamDropQueuedRemovesOnlyMatchingMediaData() {
-        // писатель не запущен: всё лежит в очереди. h425: из неё уходит только MEDIA_DATA, остальное на месте
+        // writer not started: everything remains queued. h425: remove only MEDIA_DATA, retain everything else
         val out = RecordingOut()
         val t = StreamTransport(BlockingIn(), out, TransportCaps.USB_AOA, "test", clock = clock)
         val data = Wire.dataInner(0x00030006, 1, ByteArray(4096))
@@ -417,17 +417,17 @@ class TransportTest {
         val ver = Wire.cmdInner(Msg.HU_PROTOCOL_VERSION, byteArrayOf(8, 2, 16, 0))
         val hb = Wire.dataInner(Msg.VIDEO_HEARTBEAT, 0, null)
         val wire = Wire.outerHeader(Ch.CMD, ver.size) + ver + Wire.outerHeader(Ch.VIDEO, hb.size) + hb
-        for (b in wire) pout.write(b.toInt())   // по байту: границы чтения не важны
+        for (b in wire) pout.write(b.toInt())   // one byte at a time: read boundaries do not matter
         pout.close()
         assertTrue(closedLatch.await(5, TimeUnit.SECONDS))
-        assertEquals("EOF чтения (ГУ отключилось)", reason.get())
+        assertEquals("Read EOF (head unit disconnected)", reason.get())
         assertEquals(2, got.size)
         assertEquals(Ch.CMD, got[0].first)
         assertArrayEquals(ver, got[0].second)
         assertEquals(Ch.VIDEO, got[1].first)
         assertEquals(wire.size.toLong(), t.rxBytes)
         t.close()
-        assertTrue("close() закрывает дескриптор", fdClosed)
+        assertTrue("close() closes descriptor", fdClosed)
     }
 
     @Test
@@ -442,9 +442,9 @@ class TransportTest {
         assertEquals(0, calls)
     }
 
-    // ---------------- InnerCodec: inner без внешнего заголовка ----------------
+    // ---------------- InnerCodec: inner without outer header ----------------
 
-    /** Отдаёт по одному байту за read: проверка сборки заголовка и тела из кусков. */
+    /** Returns one byte per read: verify header and body assembly from chunks. */
     private class Trickle(private val b: ByteArray) : InputStream() {
         private var p = 0
         override fun read(): Int = if (p < b.size) b[p++].toInt() and 0xFF else -1
@@ -480,7 +480,7 @@ class TransportTest {
 
     @Test
     fun codecRejectsForeignType() {
-        // CMD-тип на TOUCH-сокете: заголовок чужого канала = разрыв, а не резинк
+        // CMD type on TOUCH socket: wrong-channel header causes disconnection, not resync
         val wrong = Wire.cmdInner(Msg.HU_INFO, byteArrayOf(1, 2))
         try {
             readInners(Ch.TOUCH, ByteArrayInputStream(wrong))
@@ -492,7 +492,7 @@ class TransportTest {
 
     @Test
     fun codecSkipsHeartbeatOnCmd() {
-        // h129, VW CNS3 Tiguan L Pro: 0x20002 с длиной 0 в CMD-сокете, CMD-кадр 8 байт
+        // h129, VW CNS3 Tiguan L Pro: 0x20002 with zero length on CMD socket, eight-byte CMD frame
         val hb = Wire.cmdInner(Msg.VIDEO_HEARTBEAT, null)
         val a = Wire.cmdInner(0x0001800F, ByteArray(12) { 3 })
         val b = Wire.cmdInner(Msg.VIDEO_ENCODER_START, null)
@@ -501,7 +501,7 @@ class TransportTest {
         for (s in listOf<InputStream>(ByteArrayInputStream(wire), Trickle(wire))) {
             assertEquals(want, readInners(Ch.CMD, BufferedInputStream(s)).map { it.toList() })
         }
-        // 12-байтный видео-heartbeat [0][тип][метка] в CMD-сокете: хвост метки пропущен, поток не сбит
+        // 12-byte video heartbeat [0][type][timestamp] on CMD socket: skip timestamp tail, stream remains synchronized
         val hb12 = ByteArray(12)
         Wire.putU32(hb12, 4, Msg.VIDEO_HEARTBEAT)
         Wire.putU32(hb12, 8, 0x12345678)
@@ -518,7 +518,7 @@ class TransportTest {
             readInners(Ch.CMD, ByteArrayInputStream(bad))
             fail()
         } catch (e: BadInnerHeader) {
-            assertTrue(e.message!!.contains("каналу CMD"))
+            assertTrue(e.message!!.contains("channel CMD"))
             assertFalse(e.message!!.contains("00 04")) // A malformed buffer can be raw audio.
         }
     }
@@ -532,7 +532,7 @@ class TransportTest {
             readInners(Ch.VIDEO, ByteArrayInputStream(h))
             fail()
         } catch (e: BadInnerHeader) {
-            assertTrue(e.message!!.contains("длина"))
+            assertTrue(e.message!!.contains("length"))
         }
         Wire.putU32(h, 0, -5)
         try {
@@ -555,7 +555,7 @@ class TransportTest {
         }
     }
 
-    // ---------------- Tcp6Listener + MultiSocketTransport на loopback ----------------
+    // ---------------- Tcp6Listener + MultiSocketTransport on loopback ----------------
 
     private val zeroPorts = Tcp6Ports.DEFAULT.mapValues { 0 }
 
@@ -590,7 +590,7 @@ class TransportTest {
         try {
             val ver = Wire.cmdInner(Msg.HU_PROTOCOL_VERSION, byteArrayOf(8, 2, 16, 0))
             val touch = Wire.cmdInner(Msg.TOUCH_ACTION, byteArrayOf(8, 0, 16, 10, 24, 20))
-            hu.send(Ch.VIDEO, Wire.dataInner(Msg.VIDEO_HEARTBEAT, 0, null))   // вычитывается и не доходит до протокола
+            hu.send(Ch.VIDEO, Wire.dataInner(Msg.VIDEO_HEARTBEAT, 0, null))   // read without forwarding to protocol
             hu.send(Ch.CMD, ver)
             hu.send(Ch.TOUCH, touch)
             assertTrue(two.await(5, TimeUnit.SECONDS))
@@ -605,8 +605,8 @@ class TransportTest {
             val frame = Wire.dataInner(Msg.VIDEO_DATA, 3, ByteArray(70_000) { it.toByte() })
             t.send(Ch.CMD, match)
             t.send(Ch.VIDEO, frame)
-            assertArrayEquals("CMD-сокет: голый inner", match, hu.readExactly(Ch.CMD, match.size))
-            assertArrayEquals("VIDEO-сокет: голый inner", frame, hu.readExactly(Ch.VIDEO, frame.size))
+            assertArrayEquals("CMD socket: raw inner", match, hu.readExactly(Ch.CMD, match.size))
+            assertArrayEquals("VIDEO socket: raw inner", frame, hu.readExactly(Ch.VIDEO, frame.size))
         } finally {
             t.close()
             hu.close()
@@ -621,9 +621,9 @@ class TransportTest {
             val dup = Socket()
             dup.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), l.boundPort(Ch.CMD)), 2000)
             dup.soTimeout = 3000
-            assertEquals("второй CMD закрыт сразу", -1, try { dup.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
+            assertEquals("second CMD closed immediately", -1, try { dup.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
             dup.close()
-            // первый CMD жив
+            // first CMD remains alive
             t.send(Ch.CMD, Wire.cmdInner(Msg.FOREGROUND, null))
             assertEquals(8, hu.readExactly(Ch.CMD, 8).size)
             assertTrue(wl.any { it.startsWith("WL tcp reject") && "why=dup" in it })
@@ -642,16 +642,16 @@ class TransportTest {
         t.start({ _, _ -> }, { _, _ -> }, { calls++; reason.set(it); done.countDown() })
         try {
             hu.socks.getValue(Ch.TOUCH).close()
-            assertTrue("сессия не зависла", done.await(5, TimeUnit.SECONDS))
+            assertTrue("session did not hang", done.await(5, TimeUnit.SECONDS))
             assertTrue(reason.get(), reason.get().startsWith("tcp6 TOUCH("))
             assertTrue("wireless output loss is visible before teardown", t.outputEndpointLost)
-            // остальные сокеты транспорт закрыл сам
+            // transport closed remaining sockets itself
             val cmd = hu.socks.getValue(Ch.CMD)
             cmd.soTimeout = 3000
             assertEquals(-1, try { cmd.getInputStream().read() } catch (_: java.net.SocketException) { -1 })
             t.close()
             Thread.sleep(100)
-            assertEquals("onClosed ровно один раз", 1, calls)
+            assertEquals("onClosed exactly once", 1, calls)
             assertTrue(wl.any { it.startsWith("WL tcp close by=link chan=TOUCH") })
         } finally {
             hu.close()
@@ -785,9 +785,9 @@ class TransportTest {
         val done = CountDownLatch(1)
         t.start({ _, _ -> }, { _, _ -> }, { reason.set(it); done.countDown() })
         try {
-            hu.send(Ch.MEDIA, Wire.dataInner(Msg.VIDEO_DATA, 0, ByteArray(4)))   // тип видео на MEDIA-сокете
+            hu.send(Ch.MEDIA, Wire.dataInner(Msg.VIDEO_DATA, 0, ByteArray(4)))   // video type on MEDIA socket
             assertTrue(done.await(5, TimeUnit.SECONDS))
-            assertTrue(reason.get(), reason.get().startsWith("tcp6 MEDIA(") && "плохой заголовок" in reason.get())
+            assertTrue(reason.get(), reason.get().startsWith("tcp6 MEDIA(") && "invalid header" in reason.get())
         } finally {
             t.close()
             hu.close()
@@ -812,7 +812,7 @@ class TransportTest {
 
     @Test
     fun tcp6PeerFilterRejectsForeignSubnet() {
-        // ветка B: пускаем только адреса из подсетей маяка; loopback сюда не входит
+        // branch B: allow only beacon subnet addresses; loopback is excluded
         val l = Tcp6Listener(InetAddress.getLoopbackAddress(), zeroPorts, dataPort = null, clock = clock, peerOk = { false }).open()
         val s = Socket()
         try {
@@ -834,15 +834,15 @@ class TransportTest {
             "WL tcp accept chan=CMD port=7240 peer=192.168.43.2 ready=1/6 t=15",
             WLog.format("tcp", "accept", 15, listOf("chan" to "CMD", "port" to 7240, "peer" to "192.168.43.2", "ready" to "1/6")),
         )
-        assertEquals("WL link end why=\"EOF чтения (ГУ отключилось)\" x=- t=0",
-            WLog.format("link", "end", 0, listOf("why" to "EOF чтения (ГУ отключилось)", "x" to null)))
+        assertEquals("WL link end why=\"Read EOF (head unit disconnected)\" x=- t=0",
+            WLog.format("link", "end", 0, listOf("why" to "Read EOF (head unit disconnected)", "x" to null)))
         assertEquals("AA:BB:CC:xx:xx:xx", WLog.maskMac("AA:BB:CC:DD:EE:FF"))
         assertEquals("?", WLog.maskMac("garbage"))
     }
 
     @Test
     fun wlogHasNoHexDumps() {
-        // транспортные WL-строки не содержат байтов рукопожатия: ни одной последовательности из 4+ hex-пар
+        // transport WL lines contain no handshake bytes: no sequence of 4+ hex pairs
         tcp6RoundTripWithoutOuterHeader()
         val hex = Regex("""(\b[0-9a-fA-F]{2}\s){4,}""")
         for (line in wl) assertTrue(line, !hex.containsMatchIn(line))
