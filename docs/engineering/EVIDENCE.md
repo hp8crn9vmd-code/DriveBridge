@@ -38,3 +38,18 @@ Do not overwrite historical results. Append corrections linked to the original e
 - Blockers: paired result pending; dependency-license audit and runtime widget gesture verification remain open. No physical-vehicle or Android 12 claims. Next: inspect candidate CI and fix any failure, record exact evidence before merging.
 
 This entry records candidate creation and static parity, not a passed runtime test. Append the eventual CI result separately.
+
+## EV-009 — Static dependency and attribution review
+
+
+## DB-P01 dependency audit — 2026-12-07
+
+**IN_PROGRESS.** Static review of exact pinned candidates found GPL v3 repository licenses, bundled scrcpy/Kadb Apache-2.0 notices, Shizuku MIT notice and two OFL font licenses. Direct dependency and binary inventory documented. Stale SDK attribution corrected on an isolated Launcher audit branch, preserving original copyright and GPL terms; no change to the candidate under test.
+
+- [Audit report](https://github.com/hp8crn9vmd-code/DriveBridge/blob/6d9afb55c8ac83bb1fdd70f15d68c19615a3298f/docs/engineering/DB-P01_DEPENDENCY_AUDIT.md)
+- [Pinned runtime dependency audit](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47895278938) — in progress; resolves both releaseRuntimeClasspath graphs, extracts POM declarations and checks the bundled scrcpy checksum. Not a completed legal review.
+- [Launcher attribution correction](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/commit/9b1fb545bd6e9554428d0c223bd9d614abf01388) — documentation/comment only, separate branch.
+- [Joint baseline](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47894596669) — host build step passed, independent Launcher build in progress at last check; paired runtime result pending.
+- Remaining: review resolved transitive licenses, build/test dependencies and asset provenance; supply-chain verification gap (no verification-metadata.xml or wrapper distribution SHA-256 in candidates); verify runtime widget gestures; reconcile audit changes after baseline result. No merge, release or full acceptance. Next: inspect both CI results and resolve failures or missing metadata.
+
+No completed runtime or transitive license result is asserted.
