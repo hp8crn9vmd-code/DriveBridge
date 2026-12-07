@@ -25,7 +25,7 @@
     "p2p_join_timeout": "в группу ГУ не вошли|failed to join head unit group within",
     "p2p_group_lost": "группа ГУ распалась|head unit group lost",
     "low_memory": "EXIT прошлое завершение .*(LOW_MEMORY|SIGNALED status=9|описание=(ScreenOffCPU|OneKeyClean))|EXIT previous termination .*(LOW_MEMORY|SIGNALED status=9|description=(ScreenOffCPU|OneKeyClean))",
-    "codec_fail": "configure уровня \\d не прошёл|ошибка транскодера",
+    "codec_fail": "configure уровня \\d не прошёл|ошибка транскодера|configure level \\d failed|transcoder error",
     "abort": "Software caused connection abort",
     "no_route": "No route to host",
     "hu_closed_sock": "EOF \\(ГУ закрыла сокет\\)|EOF \\(head unit closed socket\\)",

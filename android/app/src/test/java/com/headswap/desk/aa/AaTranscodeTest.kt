@@ -188,7 +188,7 @@ class AaTranscodeCoreTest {
         assertEquals(sent, link.sent.size)
         core.onEncoderFrame(encIdr, true)
         assertArrayEquals(encCfg + encIdr, link.sent.last())
-        assertTrue(logs.any { it.contains("AA не жду") })
+        assertTrue(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -200,7 +200,7 @@ class AaTranscodeCoreTest {
         core.onCarlifeStart()
         core.onFrame(aaP, 3)
         assertEquals(fed, tr.frames.size)
-        assertFalse(logs.any { it.contains("AA не жду") })
+        assertFalse(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -211,7 +211,7 @@ class AaTranscodeCoreTest {
         core.onCarlifeStart()
         core.onFrame(aaP, 3)                                   // USB: as before, decoder waits for AA IDR
         assertEquals(fed, tr.frames.size)
-        assertFalse(logs.any { it.contains("AA не жду") })
+        assertFalse(logs.any { it.contains("not waiting for AA") })
     }
 
     @Test
@@ -244,7 +244,7 @@ class AaTranscodeCoreTest {
         assertEquals(1280 to 640, info.visibleW to info.visibleH)
         assertArrayEquals(p, link.sent[1])
         assertArrayEquals(first, link.sent[2])
-        assertTrue(logs.toString(), logs.any { it.contains("SPS-кроп") && it.contains("1280x640") })
+        assertTrue(logs.toString(), logs.any { it.contains("SPS crop") && it.contains("1280x640") })
     }
 
     @Test
@@ -281,7 +281,7 @@ class AaTranscodeCoreTest {
         core.onCodecConfig(aaCfg)
         core.onFrame(aaIdr, 1)
         assertArrayEquals(aaCfg + aaIdr, link.sent[0])
-        assertTrue(logs.any { it.contains("откат на passthrough") })
+        assertTrue(logs.any { it.contains("fallback to passthrough") })
     }
 
     @Test
@@ -292,7 +292,7 @@ class AaTranscodeCoreTest {
         assertEquals(0, tr.frames.size)
         core.onFrame(aaIdr, 2)
         assertEquals(1, tr.frames.size)
-        assertArrayEquals(aaCfg + aaIdr, tr.frames[0])         // IDR с SPS/PPS
+        assertArrayEquals(aaCfg + aaIdr, tr.frames[0])         // IDR with SPS/PPS
         core.onFrame(aaP, 3)
         assertArrayEquals(aaP, tr.frames[1])
         assertEquals(0, link.sent.size)                        // only encoder output reaches CarLife
@@ -444,7 +444,7 @@ class AaTranscodeCoreTest {
         core.onFrame(aaIdr, 1)
         assertNotNull(core.desktopVideoError)
         assertTrue(link.sent.isEmpty())
-        assertFalse(logs.any { it.contains("откат на passthrough") })
+        assertFalse(logs.any { it.contains("fallback to passthrough") })
     }
 
     @Test
@@ -484,7 +484,7 @@ class AaTranscodeCoreTest {
         core.tick()
         now = 7000
         core.tick()
-        assertTrue(logs.any { it.contains("видео[перекодирование]") && it.contains("fps") })
+        assertTrue(logs.any { it.contains("video[transcoding]") && it.contains("fps") })
         core.transcodeEnabled = false
     }
 
@@ -499,7 +499,7 @@ class AaTranscodeCoreTest {
         core.tick()
         now = 9000                                             // static screen, no frames
         core.tick()
-        assertTrue(logs.any { it.contains("видео[passthrough]") && it.contains("простой AA") })
+        assertTrue(logs.any { it.contains("video[passthrough]") && it.contains("AA idle") })
         assertEquals("send nothing while idle", 1, link.sent.size)
     }
 

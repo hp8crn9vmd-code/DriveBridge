@@ -617,7 +617,7 @@ class AaBridgeCore(
         }
         if (resume) {
             lastKeyframeRequest = NEVER
-            log("BRIDGE CarLife START после PAUSE (воздух): декодер жив, сразу IDR энкодера, AA не жду", true)
+            log("BRIDGE CarLife START after PAUSE (wireless): decoder alive, immediate encoder IDR, not waiting for AA", true)
             startTranscoder()
             outputEnabled = true
             if (!warm) meta.onCarlifeStart()
@@ -1079,10 +1079,10 @@ class AaBridgeCore(
             if (r.after.visibleW != g.outW || r.after.visibleH != g.outH) {
                 throw SpsCrop.SpsException("видимая часть ${r.after.visibleW}x${r.after.visibleH}, ГУ ждёт ${g.outW}x${g.outH}")
             }
-            log("BRIDGE SPS-кроп$who: ${r.before} -> ${r.after}, ${sps.size} -> ${r.sps.size} Б", true)
+            log("BRIDGE SPS crop$who: ${r.before} -> ${r.after}, ${sps.size} -> ${r.sps.size} bytes", true)
             r.sps
         } catch (e: SpsCrop.SpsException) {
-            log("BRIDGE SPS-кроп$who не применён (${e.message}), SPS ${sps.joinToString("") { "%02x".format(it) }} уходит как есть", true)
+            log("BRIDGE SPS crop$who not applied (${e.message}), sending SPS ${sps.joinToString("") { "%02x".format(it) }} unchanged", true)
             null
         }
     }
@@ -2521,7 +2521,7 @@ class AaBridgeCore(
                     stopDesktopVideo("Не удалось создать энкодер CarLife")
                     return
                 }
-                log("BRIDGE !!!!!! транскодер не поднялся (MediaCodec), откат на passthrough", true)
+                log("BRIDGE !!!!!! transcoder failed to start (MediaCodec), fallback to passthrough", true)
                 val g = videoMode
                 if (g is CustomVideoMode) {
                     // TODO: откат на R720 пересозданием хоста; пока ГУ ждёт кадр out, а получит кадр подложки AA с полями
@@ -2855,7 +2855,7 @@ class AaBridgeCore(
             stopDesktopVideo("Ошибка энкодера CarLife: $msg")
             return
         }
-        log("BRIDGE !!!!!! ошибка транскодера: $msg. Откат на passthrough", true)
+        log("BRIDGE !!!!!! transcoder error: $msg. Fallback to passthrough", true)
         stopTranscoderAsync()
         gotIdr = false
         waitSince = clockMs()
@@ -2902,7 +2902,7 @@ class AaBridgeCore(
         val fps = (sent - lastStatsSent) / sec
         val aaFps = (aaFrames - lastStatsAaFrames) / sec
         val t = transcoder
-        val idle = if (lastAaFrameAt > 0 && now - lastAaFrameAt > 1000) " простой AA ${(now - lastAaFrameAt) / 1000.0} с" else ""
+        val idle = if (lastAaFrameAt > 0 && now - lastAaFrameAt > 1000) " AA idle ${(now - lastAaFrameAt) / 1000.0} s" else ""
         val target = if (t != null) "цель ${t.targetFps} fps" else "fps не регулируется"
         val idrReq = overflowIdrRequests - lastStatsIdrRequests
         val ls = link.videoStats()
@@ -2910,9 +2910,9 @@ class AaBridgeCore(
             "; канал: ${if (t != null) "энкодер ${t.currentBitrate / 1000} кбит/с, " else ""}слив %.0f КиБ/с, бэклог ${ls.backlogMs} мс, очередь ${ls.queueFrames} кадр/${ls.queueBytes / 1024} КБ, запросов IDR из-за переполнения $idrReq за окно"
                 .format(ls.drainBytesPerSec / 1024)
         val summary = if (desktopSurfaceEnabled)
-            "BRIDGE видео[Surface, одно кодирование]: выход в CarLife %.1f fps ($target), отброшено энкодер/гейт $encDropped/$dropped".format(fps)
+            "BRIDGE video[Surface, single encode]: CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped".format(fps)
         else
-            "BRIDGE видео[${if (t != null) "перекодирование" else "passthrough"}]: AA вход %.1f fps, выход в CarLife %.1f fps ($target), отброшено энкодер/гейт $encDropped/$dropped$idle".format(aaFps, fps)
+            "BRIDGE video[${if (t != null) "transcoding" else "passthrough"}]: AA input %.1f fps, CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped$idle".format(aaFps, fps)
         log(summary + channel + (if (t != null) "; ${t.statsLine()}" else ""), true)
         lastStatsAt = now
         lastStatsSent = sent
