@@ -11,9 +11,9 @@ import android.os.Handler
 import android.os.Looper
 
 /**
- * Диагностика звука телефона в логе (префикс AUDIO): выходные устройства (A2DP/SCO/USB...) и активные плееры.
- * Без разрешений: BLUETOOTH_CONNECT не нужен, видны только аудио-маршруты. Нужна, чтобы понять, кто и куда играет
- * при автоплее по BT (Mazda CX-5).
+ * Phone audio diagnostics in the log (AUDIO prefix): output devices (A2DP/SCO/USB...) and active players.
+ * No permissions: BLUETOOTH_CONNECT is unnecessary; only audio routes are visible. Helps identify playback sources and destinations
+ * during Bluetooth autoplay (Mazda CX-5).
  */
 class AudioDiag {
     private var am: AudioManager? = null
@@ -22,11 +22,11 @@ class AudioDiag {
 
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) {
-            for (d in added) if (d.isSink) AppLog.i("AUDIO выход добавлен: ${describe(d)}", ui = false)
+            for (d in added) if (d.isSink) AppLog.i("AUDIO output added: ${describe(d)}", ui = false)
         }
 
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) {
-            for (d in removed) if (d.isSink) AppLog.i("AUDIO выход убран: ${describe(d)}", ui = false)
+            for (d in removed) if (d.isSink) AppLog.i("AUDIO output removed: ${describe(d)}", ui = false)
         }
     }
 
@@ -39,7 +39,7 @@ class AudioDiag {
         val m = context.applicationContext.getSystemService(AudioManager::class.java) ?: return
         am = m
         lastPlayers = null
-        AppLog.i("AUDIO выходы: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "нет" }}", ui = false)
+        AppLog.i("AUDIO outputs: ${m.getDevices(AudioManager.GET_DEVICES_OUTPUTS).joinToString { describe(it) }.ifEmpty { "none" }}", ui = false)
         m.registerAudioDeviceCallback(deviceCallback, main)
         m.registerAudioPlaybackCallback(playbackCallback, main)
         logPlayers(m.activePlaybackConfigurations)
@@ -54,22 +54,22 @@ class AudioDiag {
 
     @Suppress("DEPRECATION")
     private fun logPlayers(configs: List<AudioPlaybackConfiguration>) {
-        val summary = if (configs.isEmpty()) "нет" else configs.joinToString("; ") { c ->
+        val summary = if (configs.isEmpty()) "none" else configs.joinToString("; ") { c ->
             val a = c.audioAttributes
-            val dev = if (Build.VERSION.SDK_INT >= 34) c.audioDeviceInfo?.let { ", выход ${typeName(it.type)}" } ?: ", выход ?" else ""
+            val dev = if (Build.VERSION.SDK_INT >= 34) c.audioDeviceInfo?.let { ", output ${typeName(it.type)}" } ?: ", output ?" else ""
             "usage=${usageName(a.usage)} content=${contentName(a.contentType)}$dev"
         }
         if (summary == lastPlayers) return
         lastPlayers = summary
-        AppLog.i("AUDIO плееры (${configs.size}): $summary", ui = false)
+        AppLog.i("AUDIO players (${configs.size}): $summary", ui = false)
     }
 
     private fun describe(d: AudioDeviceInfo): String = "${typeName(d.type)} '${d.productName}'"
 
     private fun typeName(type: Int): String = when (type) {
-        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "встроенный динамик"
-        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "разговорный динамик"
-        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "проводные наушники"
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "built-in speaker"
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "earpiece"
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "wired headphones"
         AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "A2DP"
         AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "SCO"
         AudioDeviceInfo.TYPE_BLE_HEADSET -> "BLE headset"
@@ -79,8 +79,8 @@ class AudioDiag {
         AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB accessory"
         AudioDeviceInfo.TYPE_USB_HEADSET -> "USB headset"
         AudioDeviceInfo.TYPE_HDMI -> "HDMI"
-        AudioDeviceInfo.TYPE_TELEPHONY -> "телефония"
-        else -> "тип $type"
+        AudioDeviceInfo.TYPE_TELEPHONY -> "telephony"
+        else -> "type $type"
     }
 
     private fun usageName(usage: Int): String = when (usage) {

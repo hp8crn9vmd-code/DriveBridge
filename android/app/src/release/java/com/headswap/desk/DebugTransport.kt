@@ -3,7 +3,7 @@ package com.headswap.desk
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 
-/** В release TCP-транспорта нет: мост работает только с USB-аксессуаром. */
+/** Release has no debug TCP transport: bridge uses the USB accessory. */
 object DebugTransport {
     fun port(intent: Intent?): Int? = null
 

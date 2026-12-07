@@ -11,8 +11,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Лог в три места: logcat (тег HeadSwapDesk), файл HeadSwapDesk-<timestamp>.log в getExternalFilesDir(null)
- * и кольцо последних строк для экрана. Подробности (hexdump) идут только в logcat и файл.
+ * Log to three destinations: logcat (HeadSwapDesk tag), HeadSwapDesk-<timestamp>.log in getExternalFilesDir(null)
+ * and a ring buffer of recent lines for the screen. Details (hexdump) go only to logcat and file.
  */
 object AppLog {
     const val TAG = "HeadSwapDesk"
@@ -35,15 +35,15 @@ object AppLog {
             out = FileOutputStream(f, true)
             file = f
         } catch (e: Exception) {
-            Log.e(TAG, "не открыть файл лога $f", e)
+            Log.e(TAG, "could not open log file $f", e)
         }
-        i("лог: ${f.absolutePath}")
+        i("log: ${f.absolutePath}")
         i("$TAG ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE}), " +
             "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}")
         CrashLog.install(ctx)
     }
 
-    /** Строка для всех приёмников (экран тоже, если ui=true). */
+    /** Line for all destinations (including screen if ui=true). */
     @Synchronized
     fun i(line: String, ui: Boolean = true) {
         Log.i(TAG, line)
@@ -54,7 +54,7 @@ object AppLog {
         }
     }
 
-    /** Подробности: только logcat и файл. */
+    /** Details: logcat and file only. */
     @Synchronized
     fun detail(text: String) {
         for (l in text.split('\n')) Log.d(TAG, l)
@@ -73,7 +73,7 @@ object AppLog {
     @Synchronized
     fun lastLines(): List<String> = ring.toList()
 
-    /** Очистить строки на экране (файл лога не трогаем). */
+    /** Clear screen lines without changing the log file. */
     @Synchronized
     fun clearRing() = ring.clear()
 
