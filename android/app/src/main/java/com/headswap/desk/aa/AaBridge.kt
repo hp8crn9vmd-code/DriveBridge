@@ -2069,7 +2069,7 @@ class AaBridgeCore(
      */
     private fun spliceKickNeeded(now: Long): Boolean {
         if (spliceLastSentAt != NEVER && spliceLastSentAt > spsCropKickBase) {
-            log("BRIDGE повторный ключевой кадр от AA не нужен: свой IDR уже ушёл", true)
+            log("BRIDGE повторный ключевой кадр from AA not needed: local IDR already sent", true)
             spsCropKickAt = NEVER
             return false
         }
@@ -2141,11 +2141,11 @@ class AaBridgeCore(
             d = refDecoderFactory?.invoke(this)
             if (d == null) {
                 refDecoderFailed = true
-                log("BRIDGE свой IDR: декодера опорных картинок нет, вставка выключена", true)
+                log("BRIDGE local IDR: reference picture decoder unavailable, insertion disabled", true)
             } else {
                 refDecoder = d
                 aaConfig?.let { d.feedConfig(it) }
-                log("BRIDGE свой IDR: включён, раз в ${spliceMs} мс (passthrough)", true)
+                log("BRIDGE local IDR: enabled, every ${spliceMs} ms (passthrough)", true)
             }
         }
         d?.feed(b, sp.seq)
@@ -2177,7 +2177,7 @@ class AaBridgeCore(
         if (gotIdr && now - lastIdrSentMs < spliceMs) return false
         val why = sp.blocker()
         if (why != null) {
-            if (why != spliceBlockLogged) log("BRIDGE свой IDR невозможен: $why", true)
+            if (why != spliceBlockLogged) log("BRIDGE local IDR unavailable: $why", true)
             spliceBlockLogged = why
             spliceNotBefore = now + SPLICE_RETRY_MS
             return false
@@ -2195,14 +2195,14 @@ class AaBridgeCore(
         if (spliceDropped.isNotEmpty() && now - spliceDroppedAt > SPLICE_QUIET_MS) spliceFlushDropped()
         val seq = splicePendingSeq
         if (seq != 0L && !spliceBuilding && refPicSeq != seq && now - splicePendingAt > SPLICE_WAIT_MS) {
-            log("BRIDGE свой IDR: картинка #$seq не пришла из декодера за $SPLICE_WAIT_MS мс, пропускаю", true)
+            log("BRIDGE local IDR: picture #$seq did not arrive from decoder within $SPLICE_WAIT_MS ms, skipping", true)
             spliceStats.noPicture++
             spliceNotBefore = now + SPLICE_RETRY_MS
             spliceCancel(null)
             if (++spliceMisses >= SPLICE_MAX_MISSES) {
                 spliceBackoffs++
-                log("BRIDGE свой IDR: картинка из декодера не пришла $spliceMisses раз подряд, пауза $SPLICE_BACKOFF_MS мс, потом снова " +
-                    "(пауз за сессию $spliceBackoffs)", true)
+                log("BRIDGE local IDR: decoder picture missing $spliceMisses times in a row, pause $SPLICE_BACKOFF_MS ms, then retry " +
+                    "(pauses this session $spliceBackoffs)", true)
                 spliceMisses = 0
                 spliceBackoffUntil = now + SPLICE_BACKOFF_MS
                 spliceNotBefore = spliceBackoffUntil
@@ -2237,7 +2237,7 @@ class AaBridgeCore(
             return
         }
         if (now - refLagSince < SPLICE_STALL_MS) return
-        log("BRIDGE свой IDR: декодер встал ${now - refLagSince} мс, перезапускаю", true)
+        log("BRIDGE local IDR: decoder stalled for ${now - refLagSince} ms, restarting", true)
         refDecoder?.stop()
         refDecoder = null                       // refDecoderFailed не трогаем: фабрика вернёт null - тогда он станет true, как при старте
         refPicSeq = 0
@@ -2261,7 +2261,7 @@ class AaBridgeCore(
     private fun spliceDisable(why: String) {
         if (spliceDisabled != null) return
         spliceDisabled = why
-        log("BRIDGE свой IDR: !!!!!! выключен до конца AA-сессии: $why", true)
+        log("BRIDGE local IDR: !!!!!! disabled until AA session ends: $why", true)
         refDecoder?.stop()
         refDecoder = null
         refDecoderFailed = true
@@ -2305,7 +2305,7 @@ class AaBridgeCore(
             val r = try {
                 b.build(job, pic)
             } catch (e: RuntimeException) {
-                log("BRIDGE свой IDR: !!!!!! сборка упала: ${e.javaClass.simpleName}: ${e.message}", true)
+                log("BRIDGE local IDR: !!!!!! build failed: ${e.javaClass.simpleName}: ${e.message}", true)
                 null
             }
             spliceComplete(job, r, clockMs() - t0)
@@ -2348,7 +2348,7 @@ class AaBridgeCore(
         val glued = cfg != null && sp.spliced % 2 == 0L
         val payload = if (glued) spsCrop(AnnexB.glue(cfg!!, r.nal)) else r.nal
         if (!link.sendVideo(payload)) {
-            log("BRIDGE свой IDR ${payload.size} Б не принят CarLife (очередь/закрыто)", true)
+            log("BRIDGE local IDR ${payload.size} bytes rejected by CarLife (queue/closed)", true)
             return
         }
         sp.commit(job)
@@ -2365,10 +2365,10 @@ class AaBridgeCore(
         idrSent++
         lastIdrSentMs = now
         if (recovered || sp.spliced <= 5 || sp.spliced % 30 == 0L) {
-            log("BRIDGE свой IDR #${sp.spliced}${if (recovered) " (ГУ была без IDR)" else ""}: ${payload.size} Б, " +
+            log("BRIDGE local IDR #${sp.spliced}${if (recovered) " (head unit had no IDR)" else ""}: ${payload.size} bytes, " +
                 (if (r.qp < 0) "без потерь (PCM ${r.pcm})" else "QP ${r.qp}") + ", сборка $buildMs мс, " +
-                (if (spliceHold) "кадры AA ждали ${now - splicePendingAt} мс" else "в фоне") + ", ${if (glued) "с SPS/PPS" else "голый"}" +
-                (if (!replaced) "" else if (dropped == 0) ", вместо кадра AA" else ", вместо ${dropped + 1} кадров AA"), true)
+                (if (spliceHold) "AA frames waited ${now - splicePendingAt} ms" else "in background") + ", ${if (glued) "with SPS/PPS" else "bare"}" +
+                (if (!replaced) "" else if (dropped == 0) ", in place of AA frame" else ", in place of ${dropped + 1} AA frames"), true)
         }
     }
 
@@ -2378,7 +2378,7 @@ class AaBridgeCore(
             spliceFlushDropped()
             return
         }
-        if (why != null) log("BRIDGE свой IDR отменён: $why", false)
+        if (why != null) log("BRIDGE local IDR canceled: $why", false)
         splicePendingSeq = 0
         spliceHold = false
         spliceFlushDropped()
@@ -2453,10 +2453,10 @@ class AaBridgeCore(
             if (now - since < SPLICE_STATS_MS) return
             val sec = (now - since) / 1000.0
             if (aa + own > 0 && transcoder == null) {
-                log("BRIDGE поток в ГУ за ${sec.toInt()} с: кадров AA $aa (${"%.1f".format(aa / sec)} fps), своих IDR $own " +
-                    "(вместо кадра AA $replaced, лишних ${own - replaced}, лишних за сессию $extraTotal)" +
-                    (if (spliceDrop > 0) "; выброшено кадров AA $dropped (за сессию $droppedTotal), выброс отменён $dropUndone раз" else "") +
-                    (if (holds > 0) "; кадры AA ждали IDR ср ${holdSum / holds} мс, макс $holdMax мс, в пачке до $heldMax" else "") +
+                log("BRIDGE head unit stream over ${sec.toInt()} s: AA frames $aa (${"%.1f".format(aa / sec)} fps), local IDRs $own " +
+                    "(in place of AA frame $replaced, extra ${own - replaced}, extra this session $extraTotal)" +
+                    (if (spliceDrop > 0) "; dropped AA frames $dropped (this session $droppedTotal), drop undone $dropUndone times" else "") +
+                    (if (holds > 0) "; AA frames waited for IDR avg ${holdSum / holds} ms, max $holdMax ms, batch up to $heldMax" else "") +
                     "; модель ГУ ${guModel.fps} fps без пропусков: задержка сейчас ${guModel.delayMs(now)} мс, макс ${guModel.maxMs} мс", true)
             }
             aa = 0; own = 0; replaced = 0; holds = 0; holdSum = 0; holdMax = 0; heldMax = 0; dropped = 0; dropUndone = 0
@@ -2493,7 +2493,7 @@ class AaBridgeCore(
             if (since == NEVER) since = now
             if (now - since < SPLICE_STATS_MS) return
             if (sent + stale + big + holdTimeout + noPicture > 0) {
-                log("BRIDGE свой IDR за ${(now - since) / 1000} с: ушло $sent, устарел (AA прислал кадр) $stale, больше $SPLICE_MAX_BYTES Б $big, " +
+                log("BRIDGE local IDR over ${(now - since) / 1000} s: sent $sent, stale (AA sent a frame) $stale, above $SPLICE_MAX_BYTES bytes $big, " +
                     "держали кадры дольше $SPLICE_HOLD_MAX_MS мс $holdTimeout, без картинки $noPicture; сборка " +
                     (if (builds > 0) "ср ${buildSum / builds} мс, макс $buildMax мс" else "-") + (if (qp != null) ", QP $qp" else ""), true)
             }

@@ -1716,7 +1716,7 @@ class AaBridgeIntegrationTest {
         // сервер в этом процессе ещё не работал: после первого отказа сразу просим включить
         assertEquals(listOf(AaBridgeCore.TEXT_CONNECTING, AaBridgeCore.TEXT_START_SERVER), link.texts.toList())
         assertEquals(AaBridgeCore.Source.PLACEHOLDER, core.activeSource)
-        assertEquals("в логе одна запись про недоступность", 1, logs.count { it.contains("BRIDGE сервер ГУ Android Auto недоступен") })
+        assertEquals("one unavailable-server log entry", 1, logs.count { it.contains("BRIDGE Android Auto head unit server unavailable") })
         val stopped = CountDownLatch(1)
         connector.stop { stopped.countDown() }
         assertTrue(stopped.await(10, TimeUnit.SECONDS))

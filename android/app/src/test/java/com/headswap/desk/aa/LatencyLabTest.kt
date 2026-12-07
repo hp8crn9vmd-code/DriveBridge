@@ -128,9 +128,9 @@ class IdrSpliceDropTest {
         assertEquals(listOf(7, 8, 5), SpliceAssets.nalTypes(link.sent[5]))
         assertEquals(listOf(1, 1), SpliceAssets.nalTypes(link.sent[6]))
         assertFalse(aus[6].contentEquals(link.sent[6]))         // frame_num offset relative to IDR
-        assertTrue(logs.toString(), logs.any { it.contains("свой IDR #1") && it.contains("вместо кадра AA") })
+        assertTrue(logs.toString(), logs.any { it.contains("local IDR #1") && it.contains("in place of AA frame") })
         now = 31_000; core.tick()
-        assertTrue(logs.toString(), logs.any { it.contains("своих IDR 1 (вместо кадра AA 1, лишних 0") })
+        assertTrue(logs.toString(), logs.any { it.contains("local IDRs 1 (in place of AA frame 1, extra 0") })
         assertTrue(logs.toString(), logs.any { it.contains("BRIDGE SPS AA: profile 66") })
     }
 
@@ -174,9 +174,9 @@ class IdrSpliceDropTest {
         assertEquals(7, link.sent.size)                         // 8 AA frames, 7 at HU: IDR replaces frames 6 and 7
         assertEquals(listOf(7, 8, 5), SpliceAssets.nalTypes(link.sent[5]))
         assertEquals(listOf(1, 1), SpliceAssets.nalTypes(link.sent[6]))
-        assertTrue(logs.toString(), logs.any { it.contains("свой IDR #1") && it.contains("вместо 2 кадров AA") })
+        assertTrue(logs.toString(), logs.any { it.contains("local IDR #1") && it.contains("in place of 2 AA frames") })
         now = 31_000; core.tick()
-        assertTrue(logs.toString(), logs.any { it.contains("выброшено кадров AA 1 (за сессию 1), выброс отменён 0") })
+        assertTrue(logs.toString(), logs.any { it.contains("dropped AA frames 1 (this session 1), drop undone 0") })
     }
 
     /** Drop started, then AA goes silent: send dropped frame unchanged. */
