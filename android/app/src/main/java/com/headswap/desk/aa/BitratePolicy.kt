@@ -5,24 +5,24 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Параметры [BitratePolicy] под транспорт. [USB] - прежнее поведение (кабель: старт с потолка, вниз до 0.8 слива,
- * вверх +10% раз в 10 с). [WIFI] - воздух (план Э3, 5.3): старт с 0.75 потолка, вниз не меньше чем ×0.7,
- * вверх +20% раз в 5 с после 10 с затишья, выше старта - только после 60 с без спадов.
+ * Transport-specific [BitratePolicy] parameters. [USB] retains previous behavior (cable: start at ceiling, decrease to 0.8 of drain rate,
+ * increase by 10% every 10 seconds). [WIFI] is wireless (plan E3, 5.3): start at 0.75 of ceiling, decrease by at least a ×0.7 step,
+ * increase by 20% every five seconds after ten seconds of calm; exceed startup rate only after 60 seconds without decreases.
  */
 data class BitrateProfile(
     val name: String,
-    /** Старт сессии: доля потолка. */
+    /** Session start: fraction of ceiling. */
     val startFraction: Double,
-    /** Шаг вниз не меньше: цель не выше current * downStep (1.0 = только по сливу). */
+    /** Minimum decrease step: target no higher than current * downStep (1.0 = drain rate only). */
     val downStep: Double,
-    /** Вниз и без измеренного слива (только шагом [downStep]). */
+    /** Decrease even without measured drain rate (using [downStep] alone). */
     val downWithoutDrain: Boolean,
     val upFactor: Double,
-    /** Затишье после спада, прежде чем подниматься. */
+    /** Calm period after decrease before increasing. */
     val upWaitMs: Long,
-    /** Между ступенями подъёма. */
+    /** Interval between increase steps. */
     val upIntervalMs: Long,
-    /** Выше стартового битрейта - только после стольких мс без спадов (с начала сессии или последнего спада). */
+    /** Exceed startup bitrate only after this many ms without decreases (since session start or last decrease). */
     val aboveStartAfterMs: Long,
 ) {
     companion object {
@@ -32,37 +32,37 @@ data class BitrateProfile(
 }
 
 /**
- * Целевой битрейт энкодера по состоянию видео-очереди CarLife: ГУ принимает видео с ограниченной скоростью
- * (Kia Seltos ~210 КиБ/с), энкодер на 6 Мбит/с забивает очередь и задержка растёт до секунд. Вниз - до 0.8 скорости слива,
- * вверх - ступенями после затишья (см. [BitrateProfile]). Чистая логика: время приходит параметром, кодек не трогает.
- * [update] зовётся с одной нити, [lowerCeiling] - с любой; [current] читается с любой.
+ * Encoder target bitrate based on CarLife video queue: the head unit accepts video at a limited rate
+ * (Kia Seltos ~210 KiB/s); a 6 Mbps encoder fills the queue and latency grows to seconds. Decrease to 0.8 of drain rate,
+ * increase in steps after calm (see [BitrateProfile]). Pure logic: time is a parameter; no codec access.
+ * [update] runs on one thread, [lowerCeiling] on any thread; [current] is readable from any thread.
  */
 class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: BitrateProfile = BitrateProfile.USB) {
     val floorBps = min(floorBps, ceilingBps)
 
-    /** Потолок, бит/с. Только вниз и на лету - [lowerCeiling] (ГУ с лимитом на размер кадра). */
+    /** Ceiling in bits/s. Live decreases only via [lowerCeiling] (head unit frame size limit). */
     @Volatile var ceilingBps = ceilingBps
         private set
 
     /**
-     * Потолок по нагреву телефона, бит/с (Int.MAX_VALUE = нет). В отличие от [ceilingBps] возвращается обратно, когда
-     * телефон остыл: подъём дальше идёт обычными ступенями.
+     * Phone thermal ceiling in bits/s (Int.MAX_VALUE = none). Unlike [ceilingBps], it is restored when
+     * the phone cools; subsequent increases use normal steps.
      */
     @Volatile var thermalCapBps = Int.MAX_VALUE
         private set
 
-    /** Битрейт старта сессии: потолок (USB) или его доля (воздух). */
+    /** Session startup bitrate: ceiling (USB) or fraction of it (wireless). */
     val startBps = max(this.floorBps, (ceilingBps * profile.startFraction).toInt())
 
-    /** Текущая цель, бит/с. */
+    /** Current target, bits/s. */
     @Volatile var current = startBps
         private set
 
-    /** Бэклог после сглаживания, мс (для лога и тестов). */
+    /** Smoothed backlog, ms (for logs and tests). */
     var smoothedMs = 0.0
         private set
 
-    /** Описание последнего изменения (для одной строки лога у вызывающего). */
+    /** Description of last change (for one caller log line). */
     var lastReason = ""
         private set
 
@@ -80,9 +80,9 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
     private var cleanSinceMs = NEVER
 
     /**
-     * Очередной замер: бэклог очереди (мс) и скорость слива (байт/с, 0 = ещё не измерена). Возвращает новый битрейт,
-     * если он изменился, иначе null. Бэклог сглаживается EWMA по времени (tau 1 с), поэтому одиночный IDR на 160 КБ
-     * не даёт отката, а результат не зависит от частоты вызовов.
+     * Next measurement: queue backlog (ms) and drain rate (bytes/s, 0 = not measured). Returns new bitrate
+     * if changed, otherwise null. Backlog uses time-based EWMA (tau one second), so a single 160 KB IDR
+     * does not trigger reduction and results are independent of call frequency.
      */
     @Synchronized
     fun update(nowMs: Long, backlogMs: Double, drainBytesPerSec: Double): Int? {
@@ -106,7 +106,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             if (profile.downStep < 1.0) target = min(target, (current * profile.downStep).toInt())
             target = max(floorBps, target)
             if (target < current) {
-                lastReason = "бэклог %.0f мс (сглаженный) > %d мс, слив %.0f КиБ/с".format(smoothedMs, DOWN_BACKLOG_MS, drainBytesPerSec / 1024)
+                lastReason = "backlog %.0f ms (smoothed) > %d ms, drain %.0f KiB/s".format(smoothedMs, DOWN_BACKLOG_MS, drainBytesPerSec / 1024)
                 current = target
                 lastDownMs = nowMs
                 cleanSinceMs = nowMs
@@ -123,7 +123,7 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
             val cap = if (nowMs - cleanSinceMs >= profile.aboveStartAfterMs) limit else min(startBps, limit)
             if (current >= cap) return null
             val target = min(cap, max(current + 1, (current * profile.upFactor).toInt()))
-            lastReason = "бэклог < %d мс уже %d с".format(UP_BACKLOG_MS, (nowMs - calmSinceMs) / 1000)
+            lastReason = "backlog < %d ms for %d s".format(UP_BACKLOG_MS, (nowMs - calmSinceMs) / 1000)
             current = target
             upNotBeforeMs = nowMs + profile.upIntervalMs
             ups++
@@ -133,8 +133,8 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
     }
 
     /**
-     * Опустить потолок (не ниже [floorBps]); выше текущего он не поднимается. Если [current] выше нового потолка, он
-     * срезается до него. true = потолок изменился (вызывающий сверяет [current] и применяет к энкодеру).
+     * Lower ceiling (not below [floorBps]); never raise it. If [current] exceeds new ceiling, it
+     * is clipped to it. True means ceiling changed (caller checks [current] and applies it to encoder).
      */
     @Synchronized
     fun lowerCeiling(newCeilingBps: Int): Boolean {
@@ -143,22 +143,22 @@ class BitratePolicy(ceilingBps: Int, floorBps: Int = FLOOR_BPS, val profile: Bit
         ceilingBps = c
         if (current > c) {
             current = c
-            lastReason = "потолок снижен до %d кбит/с".format(c / 1000)
+            lastReason = "ceiling lowered to %d kbps".format(c / 1000)
             if (c < minBps) minBps = c
         }
         return true
     }
 
     /**
-     * Потолок по нагреву (не ниже [floorBps]; Int.MAX_VALUE снимает его). [current] выше потолка срезается сразу.
-     * true = [current] изменился (вызывающий применяет его к энкодеру).
+     * Thermal ceiling (not below [floorBps]; Int.MAX_VALUE removes it). Clip [current] immediately if above ceiling.
+     * True means [current] changed (caller applies it to encoder).
      */
     @Synchronized
     fun setThermalCap(capBps: Int): Boolean {
         thermalCapBps = if (capBps == Int.MAX_VALUE) capBps else max(floorBps, capBps)
         if (current <= thermalCapBps) return false
         current = thermalCapBps
-        lastReason = "нагрев, потолок %d кбит/с".format(thermalCapBps / 1000)
+        lastReason = "thermal ceiling %d kbps".format(thermalCapBps / 1000)
         if (current < minBps) minBps = current
         return true
     }

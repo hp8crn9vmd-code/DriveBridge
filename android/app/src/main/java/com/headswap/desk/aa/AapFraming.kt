@@ -3,9 +3,9 @@ package com.headswap.desk.aa
 import java.io.ByteArrayOutputStream
 
 /**
- * Кадры AAP (порт pc-headunit/aap/framing.py):
- *   [chan][flags][len BE16] ; FIRST без LAST: ещё [total BE32] ; тело = TLS-record (после handshake)
- *   или [type BE16][data] (до него). Чистая JVM-логика.
+ * AAP frames (port of pc-headunit/aap/framing.py):
+ *   [chan][flags][len BE16] ; FIRST without LAST: additional [total BE32] ; body = TLS record (after handshake)
+ *   or [type BE16][data] (before handshake). Pure JVM logic.
  */
 object AapFraming {
     const val FLAG_FIRST = 0x01
@@ -22,22 +22,22 @@ object AapFraming {
 
     const val CHANNEL_CONTROL = 0
 
-    /** Один TLS-record несёт до 16384 байт plaintext; сообщение больше режется на кадры такого размера. */
+    /** One TLS record carries up to 16384 plaintext bytes; split larger messages into frames of that size. */
     const val MAX_FRAGMENT = 0x4000
     const val MAX_BODY = 0xFFFF
 
-    /** FIRST-кадр, который не LAST, несёт 4-байтный total. */
+    /** A FIRST frame that is not LAST carries a four-byte total. */
     fun hasTotalSize(flags: Int) = (flags and (FLAG_FIRST or FLAG_LAST)) == FLAG_FIRST
 
     fun buildFrame(chan: Int, flags: Int, body: ByteArray, total: Int? = null): ByteArray {
-        require(body.size <= MAX_BODY) { "тело кадра ${body.size} Б не лезет в 16 бит" }
+        require(body.size <= MAX_BODY) { "frame body of ${body.size} bytes exceeds 16 bits" }
         val out = ByteArrayOutputStream(body.size + 8)
         out.write(chan)
         out.write(flags)
         out.write(body.size ushr 8)
         out.write(body.size and 0xFF)
         if (hasTotalSize(flags)) {
-            requireNotNull(total) { "FIRST-фрагменту нужен total" }
+            requireNotNull(total) { "FIRST fragment requires total" }
             out.write(total ushr 24)
             out.write(total ushr 16)
             out.write(total ushr 8)
@@ -47,7 +47,7 @@ object AapFraming {
         return out.toByteArray()
     }
 
-    /** Нешифрованное сообщение: [chan][flags][len = 2 + data][type BE16][data]. */
+    /** Unencrypted message: [chan][flags][len = 2 + data][type BE16][data]. */
     fun buildPlain(chan: Int, msgType: Int, data: ByteArray = ByteArray(0), flags: Int = FLAGS_PLAIN_BULK): ByteArray =
         buildFrame(chan, flags, typed(msgType, data))
 
@@ -59,7 +59,7 @@ object AapFraming {
         return b
     }
 
-    /** headunit-revived AapMessage.flags(): control-типы 1..26 на не-control канале получают 0x04. */
+    /** headunit-revived AapMessage.flags(): control types 1..26 on a non-control channel get 0x04. */
     fun controlFlagNeeded(chan: Int, msgType: Int) = chan != CHANNEL_CONTROL && msgType in 1..26
 
     fun messageFlags(chan: Int, msgType: Int) =
@@ -68,8 +68,8 @@ object AapFraming {
     class Fragment(val flags: Int, val chunk: ByteArray, val total: Int?)
 
     /**
-     * Кадры одного сообщения. Влезает - один bulk-кадр (total null). Иначе FIRST (0x09, с total),
-     * MIDDLE (0x08)* и LAST (0x0a). Каждый chunk шифруется отдельно, по порядку.
+     * Frames for one message. If it fits, use one bulk frame (total null). Otherwise FIRST (0x09, with total),
+     * MIDDLE (0x08)* and LAST (0x0a). Encrypt each chunk separately, in order.
      */
     fun splitMessage(plaintext: ByteArray, chan: Int, msgType: Int, maxFragment: Int = MAX_FRAGMENT): List<Fragment> {
         if (plaintext.size <= maxFragment) return listOf(Fragment(messageFlags(chan, msgType), plaintext, null))
@@ -95,7 +95,7 @@ object AapFraming {
         val encrypted get() = (flags and FLAG_ENCRYPTED) != 0
     }
 
-    /** Поток байт -> кадры. TCP границ не даёт, feed() принимает любые куски. */
+    /** Byte stream to frames. TCP provides no boundaries; feed() accepts arbitrary chunks. */
     class Parser {
         private var buf = ByteArray(0)
         private var len = 0
@@ -131,10 +131,10 @@ object AapFraming {
     }
 
     /**
-     * Склейка расшифрованных тел FIRST/MIDDLE/LAST в целые сообщения, по каналам. push() возвращает
-     * целый plaintext ([type BE16][payload]) или null, пока серия открыта. Нарушения порядка идут в warn:
-     * одинокий MIDDLE/LAST отбрасывается, FIRST поверх открытой серии заменяет её, несовпадение
-     * размера с total возвращается как есть.
+     * Reassemble decrypted FIRST/MIDDLE/LAST bodies into messages per channel. push() returns
+     * complete plaintext ([type BE16][payload]) or null while a sequence is open. Ordering violations go to warn:
+     * a lone MIDDLE/LAST is dropped, FIRST replaces an open sequence, and a mismatch
+     * with total returns the assembled data unchanged.
      */
     class Reassembler(private val warn: (String) -> Unit = {}) {
         private val runs = HashMap<Int, ByteArrayOutputStream>()
@@ -145,20 +145,20 @@ object AapFraming {
             val last = (flags and FLAG_LAST) != 0
             if (first && last) {
                 if (runs.containsKey(chan)) {
-                    warn("ch$chan: bulk-кадр при открытой серии фрагментов, серия сброшена")
+                    warn("ch$chan: bulk frame during open fragment sequence; sequence reset")
                     drop(chan)
                 }
                 return plaintext
             }
             if (first) {
-                if (runs.containsKey(chan)) warn("ch$chan: FIRST при открытой серии, старая сброшена")
+                if (runs.containsKey(chan)) warn("ch$chan: FIRST during open sequence; previous sequence reset")
                 runs[chan] = ByteArrayOutputStream().also { it.write(plaintext) }
                 totals[chan] = total
                 return null
             }
             val run = runs[chan]
             if (run == null) {
-                warn("ch$chan: ${if (last) "LAST" else "MIDDLE"} без FIRST, отброшен")
+                warn("ch$chan: ${if (last) "LAST" else "MIDDLE"} without FIRST, dropped")
                 return null
             }
             run.write(plaintext)
@@ -166,7 +166,7 @@ object AapFraming {
             val declared = totals[chan]
             drop(chan)
             val res = run.toByteArray()
-            if (declared != null && declared != res.size) warn("ch$chan: склеено ${res.size} Б, а FIRST заявил $declared Б")
+            if (declared != null && declared != res.size) warn("ch$chan: assembled ${res.size} bytes, but FIRST declared $declared bytes")
             return res
         }
 

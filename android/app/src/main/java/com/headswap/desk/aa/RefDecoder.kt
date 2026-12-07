@@ -11,12 +11,12 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * AA H.264 -> MediaCodec без Surface -> YUV в память. Кадры идут в декодер в исходном виде (до правки frame_num).
- * Потерянный кадр (очередь полна, ошибка кодека) ломает опорную картинку, поэтому после потери до следующего IDR от AA
- * ничего не подаётся и не отдаётся. Картинка нужна кодированного размера: строки за кропом SPS тоже опорные, а декодер
- * (Qualcomm, AA 1920x1080 = 1088 строк с кропом 8) отдаёт только видимые. Поэтому декодер получает SPS без кропа, и в
- * CODEC_CONFIG, и внутри IDR от AA. Не вышло скопировать кадр целиком - вставка невозможна: мосту один раз
- * [RefPictureSink.onRefUnavailable], декодер останавливается.
+ * AA H.264 -> MediaCodec without Surface -> YUV in memory. Frames enter decoder unchanged (before frame_num edits).
+ * A lost frame (full queue or codec error) corrupts the reference picture, so until the next AA IDR after loss
+ * nothing enters or leaves the decoder. The picture must have coded dimensions: rows outside SPS crop are also references, but the decoder
+ * (Qualcomm, AA 1920x1080 = 1088 rows with crop 8) outputs visible rows only. Thus decoder receives uncropped SPS in both
+ * CODEC_CONFIG and AA IDR. If full frame cannot be copied, insertion is impossible: notify bridge once through
+ * [RefPictureSink.onRefUnavailable], then stop decoder.
  */
 class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> Unit) : RefPictureDecoder {
     private sealed class Item {
@@ -28,7 +28,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     private val queue = LinkedBlockingQueue<Item>(QUEUE)
     @Volatile private var running = true
 
-    // только нить декодера
+    // decoder thread only
     private var codec: MediaCodec? = null
     private var codecCfg: ByteArray? = null
     private var sps: ByteArray? = null
@@ -41,16 +41,16 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
     private var formatLogged = false
 
     init {
-        Thread({ loop() }, "aa-ref-dec").start()      // после полей: нить читает их сразу
+        Thread({ loop() }, "aa-ref-dec").start()      // after fields: thread reads them immediately
     }
 
     override fun feedConfig(annexB: ByteArray) {
-        if (!queue.offer(Item.Config(annexB))) lose("очередь полна на CODEC_CONFIG")
+        if (!queue.offer(Item.Config(annexB))) lose("queue full on CODEC_CONFIG")
     }
 
     override fun feed(annexB: ByteArray, seq: Long) {
         if (!running) return
-        if (!queue.offer(Item.Frame(annexB, seq))) lose("очередь полна (декодер не успевает)")
+        if (!queue.offer(Item.Frame(annexB, seq))) lose("queue full (decoder cannot keep up)")
     }
 
     override fun stop() {
@@ -59,11 +59,11 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         queue.offer(Item.Stop)
     }
 
-    /** С чужой нити: очередь чистится, нить декодера увидит Lost и будет ждать IDR. */
+    /** From another thread: clear queue; decoder thread sees Lost and waits for IDR. */
     private fun lose(why: String) {
         queue.clear()
         queue.offer(Item.Frame(LOST, -1))
-        log("свой IDR: декодер опорных картинок потерял кадр ($why), жду IDR от AA")
+        log("custom IDR: reference decoder lost frame ($why), waiting for AA IDR")
     }
 
     private fun loop() {
@@ -79,7 +79,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
                 drain(info)
             }
         } catch (e: Exception) {
-            log("свой IDR: !!!!!! нить декодера: ${e.javaClass.simpleName}: ${e.message}")
+            log("custom IDR: !!!!!! decoder thread: ${e.javaClass.simpleName}: ${e.message}")
         } finally {
             release()
         }
@@ -111,8 +111,8 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             needIdr = false
         }
         val c = codec ?: return
-        // Декодер иногда замирает на десятки-сотни мс (realme h588). Сброс до IDR от AA - это до минуты без своего IDR,
-        // поэтому ждём буфер, разгружая выход; кадры AA тем временем копятся в очереди
+        // Decoder sometimes stalls for tens or hundreds of ms (realme h588). Reset until AA IDR means up to a minute without custom IDR,
+        // so wait for buffer while draining output; AA frames accumulate in queue meanwhile
         val t0 = System.nanoTime()
         var idx = c.dequeueInputBuffer(INPUT_WAIT_US)
         while (idx < 0 && running && System.nanoTime() - t0 < INPUT_GIVEUP_NS) {
@@ -122,15 +122,15 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         val waitedMs = (System.nanoTime() - t0) / 1_000_000
         if (idx < 0) {
             needIdr = true
-            log("свой IDR: нет входного буфера декодера $waitedMs мс, жду IDR от AA")
+            log("custom IDR: no decoder input buffer for $waitedMs ms, waiting for AA IDR")
             return
         }
-        if (waitedMs >= INPUT_SLOW_LOG_MS) log("свой IDR: входной буфер декодера ждали $waitedMs мс")
+        if (waitedMs >= INPUT_SLOW_LOG_MS) log("custom IDR: waited $waitedMs ms for decoder input buffer")
         val buf = c.getInputBuffer(idx)!!
         if (data.size > buf.capacity()) {
             c.queueInputBuffer(idx, 0, 0, 0, 0)
             needIdr = true
-            log("свой IDR: кадр ${data.size} Б больше входного буфера ${buf.capacity()} Б, жду IDR от AA")
+            log("custom IDR: frame ${data.size} bytes exceeds input buffer ${buf.capacity()} bytes, waiting for AA IDR")
             return
         }
         buf.clear()
@@ -138,12 +138,12 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         c.queueInputBuffer(idx, 0, data.size, f.seq, 0)
     }
 
-    /** SPS в кадре или конфиге - без кропа (P-кадры AA SPS не несут). Не разобрался - как есть: копия кадра тогда не выйдет. */
+    /** Remove crop from SPS in frame or configuration (AA P frames carry no SPS). On parse failure leave unchanged; frame copying will then fail. */
     private fun uncropped(au: ByteArray): ByteArray = SpsCrop.mapSps(AnnexB.normalize(au)) { sps ->
         try {
             SpsCrop.uncrop(sps)
         } catch (e: SpsCrop.SpsException) {
-            log("свой IDR: кроп из SPS не снят (${e.message})")
+            log("custom IDR: SPS crop not removed (${e.message})")
             sps
         }
     }
@@ -154,7 +154,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         val info = try {
             IdrSplice.parseSps(nal)
         } catch (e: RuntimeException) {
-            log("свой IDR: SPS не разобран (${e.message})")
+            log("custom IDR: SPS not parsed (${e.message})")
             return false
         }
         codedW = info.codedW
@@ -166,8 +166,8 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             f.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 1024 * 1024)
             if (Build.VERSION.SDK_INT >= 30) f.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
-            // Qualcomm без них держит последний кадр до следующего входа (realme h588): на статичном экране AA молчит, картинки нет.
-            // Чужой декодер незнакомые ключи пропускает
+            // Without these, Qualcomm retains last frame until next input (realme h588): on a static screen AA is silent, so no picture.
+            // Other decoders ignore unknown keys
             for (k in QTI_LOW_LATENCY) f.setInteger(k, 1)
             val c = MediaCodec.createDecoderByType(MIME)
             try {
@@ -181,15 +181,15 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             formatLogged = false
             val vendor = if (Build.VERSION.SDK_INT >= 31) {
                 try {
-                    c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("нет") }.joinToString()
+                    c.supportedVendorParameters.filter { it in QTI_LOW_LATENCY }.ifEmpty { listOf("none") }.joinToString()
                 } catch (_: Exception) {
                     "?"
                 }
             } else "?"
-            log("свой IDR: декодер опорных картинок ${c.name} ${codedW}x$codedH, низкая задержка Qualcomm: $vendor")
+            log("custom IDR: reference decoder ${c.name} ${codedW}x$codedH, Qualcomm low latency: $vendor")
             true
         } catch (e: Exception) {
-            log("свой IDR: !!!!!! декодер не создан: ${e.javaClass.simpleName}: ${e.message}")
+            log("custom IDR: !!!!!! decoder creation failed: ${e.javaClass.simpleName}: ${e.message}")
             false
         }
     }
@@ -199,7 +199,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         while (true) {
             val idx = c.dequeueOutputBuffer(info, 0)
             if (idx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                if (!formatLogged) log("свой IDR: формат вывода декодера ${c.outputFormat}")
+                if (!formatLogged) log("custom IDR: decoder output format ${c.outputFormat}")
                 formatLogged = true
                 continue
             }
@@ -217,7 +217,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         }
     }
 
-    /** Image YUV_420_888 -> I420 кодированного размера; null - в буфере меньше строк, чем в кодированном кадре. */
+    /** Image YUV_420_888 -> coded-size I420; null if buffer has fewer rows than coded frame. */
     private fun copy(img: Image): IdrSplice.Picture? {
         val p = pic?.takeIf { it.width == codedW && it.height == codedH }
             ?: IdrSplice.Picture(codedW, codedH, ByteArray(codedW * codedH), ByteArray(codedW * codedH / 4), ByteArray(codedW * codedH / 4)).also { pic = it }
@@ -227,10 +227,10 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
             copyPlane(pl[1], codedW / 2, codedH / 2, p.u) &&
             copyPlane(pl[2], codedW / 2, codedH / 2, p.v)
         if (!ok) {
-            // вставка до конца AA-сессии невозможна: мост перестаёт ждать картинки, декодер больше не нужен
+            // insertion impossible for rest of AA session: bridge stops waiting for pictures; decoder no longer needed
             failed = true
             running = false
-            sink.onRefUnavailable("вывод декодера ${img.width}x${img.height} (format ${img.format}) не покрывает кодированный кадр ${codedW}x$codedH")
+            sink.onRefUnavailable("decoder output ${img.width}x${img.height} (format ${img.format}) does not cover coded frame ${codedW}x$codedH")
             return null
         }
         return p
@@ -275,7 +275,7 @@ class RefDecoder(private val sink: RefPictureSink, private val log: (String) -> 
         private val QTI_LOW_LATENCY = listOf("vendor.qti-ext-dec-low-latency.enable", "vendor.qti-ext-dec-picture-order.enable")
         private const val QUEUE = 120
         private const val INPUT_WAIT_US = 50_000L
-        private const val INPUT_GIVEUP_NS = 2_000_000_000L   // дольше - очередь (120 кадров, ~4 с) всё равно переполнится
+        private const val INPUT_GIVEUP_NS = 2_000_000_000L   // longer wait would overflow queue (120 frames, ~4 seconds) anyway
         private const val INPUT_SLOW_LOG_MS = 200L
         private val LOST = ByteArray(0)
     }
