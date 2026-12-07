@@ -8,7 +8,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** Цикл коннектора: повтор при недоступном сервере ГУ и растущие паузы после голых EOF (h224). */
+/** Connector loop: retry when head unit server is unavailable, increasing delays after bare EOF (h224). */
 class AaConnectorLoopTest {
     private val events = CopyOnWriteArrayList<String>()
     private val logs = CopyOnWriteArrayList<String>()
@@ -40,7 +40,7 @@ class AaConnectorLoopTest {
         waitFor { events.count { it == "session" } >= 3 }
         c.stop()
         assertTrue(events.toString(), events.count { it == "session" } >= 3)
-        assertTrue(logs.toString(), logs.count { it.contains("недоступен (connection refused)") } == 1)
+        assertTrue(logs.toString(), logs.count { it.contains("unavailable (connection refused)") } == 1)
     }
 
     @Test
@@ -49,23 +49,23 @@ class AaConnectorLoopTest {
         val c = connector(refused) { throw java.net.ConnectException("Connection refused") }
         c.start()
         waitFor { events.count { it == "session" } >= 3 && refused.refusedForMs > 0 }
-        assertTrue("отказ засчитан", refused.refusedForMs > 0)
+        assertTrue("refusal counted", refused.refusedForMs > 0)
         c.stop()
         waitFor { refused.refusedForMs == 0L }
-        assertEquals("после остановки коннектора серия обнуляется", 0L, refused.refusedForMs)
+        assertEquals("series resets after connector stops", 0L, refused.refusedForMs)
 
         events.clear()
         val other = ServerFailures()
         val c2 = connector(other) { throw IOException("EPERM") }
         c2.start()
         waitFor { events.count { it == "session" } >= 3 }
-        assertEquals("не ECONNREFUSED отказом не считаем", 0L, other.refusedForMs)
+        assertEquals("errors other than ECONNREFUSED do not count as refusals", 0L, other.refusedForMs)
         c2.stop()
     }
 
     @Test
     fun bareEofKeepsReconnectingWithGrowingPauses() {
-        // «сервер» принимает и сразу закрывает: connect+EOF без сессии (h224). Счётчик растёт, переподключение идёт.
+        // server accepts and immediately closes: connect+EOF without session (h224). Counter increases and reconnection proceeds.
         val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
         server.use {
             Thread {
@@ -82,7 +82,7 @@ class AaConnectorLoopTest {
             c.stop()
             assertTrue(events.toString(), c.bareEofs >= 3)
             assertTrue(events.toString(), events.count { it == "session" } >= 3)
-            assertTrue(logs.toString(), logs.none { it.contains("автозапуск") })
+            assertTrue(logs.toString(), logs.none { it.contains("автозапуск") || it.contains("autostart", ignoreCase = true) })
         }
     }
 }

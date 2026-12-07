@@ -2714,7 +2714,7 @@ class AaBridgeCore(
                 log("DEX geometry stage=carlife-encoder-sps coded=${info.codedW}x${info.codedH} visible=${info.visibleW}x${info.visibleH} " +
                     "expected=${videoMode.outW}x${videoMode.outH} crop=${info.left},${info.right},${info.top},${info.bottom} matches=$matches", true)
                 if (!matches) {
-                    stopDesktopVideo("Энкодер CarLife выдал ${info.visibleW}×${info.visibleH} вместо ${videoMode.outW}×${videoMode.outH}")
+                    stopDesktopVideo("CarLife encoder produced ${info.visibleW}×${info.visibleH} instead of ${videoMode.outW}×${videoMode.outH}")
                     return
                 }
                 if (desktopSurfaceEnabled) desktopSurfaceCsdVerified = true
@@ -3226,7 +3226,7 @@ class AaConnector(
             if (failures.needsStart()) core.showStatus(AaBridgeCore.TEXT_START_SERVER)
             if (!s.connected) {
                 if (!unavailableLogged) {
-                    log("BRIDGE сервер ГУ Android Auto недоступен (connection refused), повторяю каждые ${retryMs / 1000.0} с", true)
+                    log("BRIDGE Android Auto head unit server unavailable (connection refused), retrying every ${retryMs / 1000.0} s", true)
                     unavailableLogged = true
                 }
                 AaState.status = "bridge: waiting for AA head unit server"
