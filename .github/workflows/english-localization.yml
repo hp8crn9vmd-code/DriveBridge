@@ -94,4 +94,85 @@ jobs:
           name: localization-verification
           path: |
             android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/androidTest/debug/*.apk
             android/app/build/test-results/testDebugUnitTest/**/*.xml
+
+  runtime-compatibility:
+    if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        api: [33, 34, 35, 36, 37]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: localization-verification
+          path: runtime-apks
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Check emulator image availability
+        run: |
+          mkdir -p runtime-evidence
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          "$SDKM" --list --channel=3 > runtime-evidence/sdk-packages.txt
+          IMAGE="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          if ! grep -Fq "$IMAGE " runtime-evidence/sdk-packages.txt; then
+            echo "NOT TESTED: exact emulator image unavailable: $IMAGE" | tee runtime-evidence/unavailable.txt
+            exit 1
+          fi
+      - name: Prepare runtime checks
+        run: |
+          cat > run-runtime-probes.sh <<'BASH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          mkdir -p runtime-evidence
+          adb shell getprop ro.build.version.sdk | tr -d '\r' | tee runtime-evidence/device-api.txt
+          adb shell getprop ro.build.fingerprint > runtime-evidence/device-build.txt
+          test "$(cat runtime-evidence/device-api.txt)" = "$1"
+          APP=$(find runtime-apks -type f -name 'app-debug.apk' -print -quit)
+          TEST=$(find runtime-apks -type f -name 'app-debug-androidTest.apk' -print -quit)
+          test -n "$APP" && test -n "$TEST"
+          adb install "$APP"
+          adb install -t "$TEST"
+          failed=0
+          for probe in branding activation-flow wireless-opt-out av-playout surface-timing; do
+            adb shell am force-stop com.headswap.desk
+            adb shell am force-stop com.headswap.desk.test
+            log="runtime-evidence/$probe.txt"
+            if timeout 180s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee "$log" &&
+               grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$log" &&
+               ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' "$log"; then
+              echo "$probe PASS" | tee -a runtime-evidence/results.txt
+            else
+              echo "$probe FAIL" | tee -a runtime-evidence/results.txt
+              failed=1
+            fi
+          done
+          adb logcat -d -t 3000 > runtime-evidence/logcat.txt || true
+          cat runtime-evidence/results.txt >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+          BASH
+      - name: Execute Android runtime probes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash run-runtime-probes.sh ${{ matrix.api }}
+      - name: Save runtime evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runtime-api-${{ matrix.api }}
+          path: runtime-evidence/
