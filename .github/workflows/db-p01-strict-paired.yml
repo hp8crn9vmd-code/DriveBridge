@@ -71,7 +71,10 @@ jobs:
               raise SystemExit("No host release APK to inspect")
           required = ["dex/NOTICE.txt", "dex/KADB-LICENSE.txt", "dex/SCRCPY-LICENSE.txt",
                       "dex/SHIZUKU-API-LICENSE.txt", "dex/SPAKE2-JAVA-LICENSE.txt",
-                      "dex/BOUNCY-CASTLE-LICENSE.txt", "licenses/Golos-Text-OFL.txt",
+                      "dex/BOUNCY-CASTLE-LICENSE.txt", "dex/COROUTINES-LICENSE.txt",
+                      "dex/JSPECIFY-LICENSE.txt", "dex/HIDDENAPIBYPASS-LICENSE.txt",
+                      "dex/CURVE25519-ELISABETH-LICENSE.txt", "dex/ED25519-ELISABETH-LICENSE.txt",
+                      "licenses/Golos-Text-OFL.txt",
                       "licenses/JetBrains-Mono-OFL.txt"]
           for apk in apks:
               with zipfile.ZipFile(apk) as archive:
