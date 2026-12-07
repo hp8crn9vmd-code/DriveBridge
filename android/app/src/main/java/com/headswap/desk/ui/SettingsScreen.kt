@@ -59,7 +59,7 @@ import com.headswap.desk.update.UpdatePrefs
 import com.headswap.desk.update.Updater
 import java.text.NumberFormat
 
-/** Шапка «назад + заголовок» и прокручиваемое тело. */
+/** Header with Back and title, followed by scrollable content. */
 fun scaffold(ctx: Context, title: String, onBack: () -> Unit, body: View): LinearLayout = ctx.vbox().apply {
     val header = ctx.hbox(4).apply {
         pad(ctx, 4, 8, 8, 0)
@@ -74,30 +74,30 @@ fun scaffold(ctx: Context, title: String, onBack: () -> Unit, body: View): Linea
     }, lp(MATCH, 0, 1f))
 }
 
-/** Разделы настроек: на главном экране по строке на каждый, внутри — свой экран (SettingsSectionScreen). */
+/** Settings sections: one row per section on main screen, each opening its own screen (SettingsSectionScreen). */
 enum class SettingsSection(val key: String, val titleRes: Int, val iconRes: Int) {
     APPEARANCE("appearance", R.string.set_sec_appearance, R.drawable.ic_palette),
     VIDEO("video", R.string.set_video, R.drawable.ic_video),
     SOUND("sound", R.string.set_sec_sound, R.drawable.ic_mic),
 
-    /** Эквалайзер: вход из «Звук и микрофон», на главном экране своей строки нет. */
+    /** Equalizer: accessed from Sound and microphone, without its own main-screen row. */
     EQ("eq", R.string.eq_title, R.drawable.ic_equalizer),
     HEADUNIT("headunit", R.string.set_sec_headunit, R.drawable.ic_car),
 
-    /** Каталог чужих AA-приложений (Fermata Auto, ParkedTube, AABrowser) и предупреждение про видео в движении. */
+    /** Third-party AA app catalog (Fermata Auto, ParkedTube, AABrowser) and driving video warning. */
     APPS("apps", R.string.set_sec_apps, R.drawable.ic_open),
 
-    /** Беспровод: только в сборке с BuildConfig.WIRELESS_BETA. */
+    /** Wireless: only in builds with BuildConfig.WIRELESS_BETA. */
     WIRELESS("wireless", R.string.wl_title, R.drawable.ic_wifi),
     UPDATES("updates", R.string.upd_title, R.drawable.ic_download);
 
     companion object {
-        /** Разделы этой сборки: без беты беспровода его нет ни в меню, ни по ключу. */
+        /** Sections in this build: without wireless beta it is absent both from the menu and by key. */
         fun shown(): List<SettingsSection> = values().filter { it != WIRELESS || BuildConfig.WIRELESS_BETA }
 
         fun byKey(key: String?): SettingsSection? = shown().firstOrNull { it.key == key }
 
-        /** Строки главного экрана настроек: подразделы (EQ) открываются из своих разделов. */
+        /** Main settings rows: subsections (EQ) open from their parent sections. */
         fun menu(): List<SettingsSection> = shown().filter { it != EQ }
     }
 }
@@ -131,7 +131,7 @@ private fun Context.eqPresetName(p: EqPreset): String = getString(EQ_PRESETS.fir
 private fun Context.micMissing(aa: AaPrefs): Boolean =
     aa.micMode != MicMode.CAR && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
 
-/** Строка состояния обновлений и её цвет: одна и та же на главном экране и в разделе «Обновления». */
+/** Update status row and color: shared by main screen and Updates section. */
 private fun Context.updateStatus(): Pair<String, Int> {
     val rel = Updater.available(this)
     val err = Updater.error
@@ -144,7 +144,7 @@ private fun Context.updateStatus(): Pair<String, Int> {
     }
 }
 
-/** Главный экран настроек: разделы с текущими значениями, помощь, версия. */
+/** Main settings screen: sections with current values, help and version. */
 class SettingsScreen(host: MainActivity) : Screen(host) {
     private val aa = AaPrefs(ctx)
     private val summaries = HashMap<SettingsSection, TextView>()
@@ -221,7 +221,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
         }
     }
 
-    /** Подписи под разделами: текущие значения, а при проблеме — её описание цветом предупреждения. */
+    /** Section subtitles: current values, or problem description in warning color. */
     private fun refreshSummaries() {
         val c = ctx
         fun set(s: SettingsSection, text: String, color: Int = R.color.on2) {
@@ -262,9 +262,9 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
     }
 
     /**
-     * «Поддержать Егора»: контурная пилюля под версией, открывает страницу поддержки на сайте
-     * (реквизиты там, в приложении их нет). URL по языку: ru — СБП на /headswap/support/,
-     * остальные — PayPal на /headswap/en/#donate (R.string.set_support_url).
+     * Support Yegor: outlined pill below version, opens support page on website
+     * (payment details are there, not in app). URL by language: ru uses SBP at /headswap/support/,
+     * others use PayPal at /headswap/en/#donate (R.string.set_support_url).
      */
     private fun supportButton(): View {
         val c = ctx
@@ -281,7 +281,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
                 try {
                     c.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(c.getString(R.string.set_support_url))))
                 } catch (e: Exception) {
-                    AppLog.e("поддержка: браузер не открылся: ${e.message}")
+                    AppLog.e("support: browser failed to open: ${e.message}")
                 }
             }
         }
@@ -303,7 +303,7 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
     }
 }
 
-/** Переключатель из нескольких кнопок в рамке; выбранная залита pric и помечена «✓». */
+/** Segmented control in a border; selected button filled with pric and marked with a check. */
 private class Segmented(val ctx: Context, private val labels: List<String>, sp: Float, val onPick: (Int) -> Unit) {
     private val buttons = ArrayList<TextView>()
     val view: LinearLayout = ctx.hbox().apply {
@@ -335,7 +335,7 @@ private class Segmented(val ctx: Context, private val labels: List<String>, sp: 
         }
     }
 
-    /** Недоступный переключатель затемнён, нажатия не проходят (клик висит на каждой кнопке, не на рамке). */
+    /** Unavailable control is dimmed and ignores taps (click listener belongs to each button, not border). */
     fun setEnabled(on: Boolean) {
         view.alpha = if (on) 1f else 0.45f
         for (b in buttons) {
@@ -345,7 +345,7 @@ private class Segmented(val ctx: Context, private val labels: List<String>, sp: 
     }
 }
 
-/** Один раздел настроек (язык и тема, видео, звук, ГУ, обновления). */
+/** One settings section (language and theme, video, audio, head unit, updates). */
 class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : Screen(host) {
     private val aa = AaPrefs(ctx)
     private val langRows = LinkedHashMap<String, RadioRow>()
@@ -380,7 +380,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     private var eqUsbNote: TextView? = null
     private var eqEntrySub: TextView? = null
     private var eqEntryRow: View? = null
-    /** Списки «Установлено на телефоне» и «Рекомендуем»: пересобираются при каждом возврате на экран. */
+    /** Installed on phone and Recommended lists: rebuild whenever screen is revisited. */
     private var appsHost: LinearLayout? = null
     private var updStatus: TextView? = null
     private var updButton: TextView? = null
@@ -398,7 +398,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     private var wlCwPass: EditText? = null
     private var wlCwResult: TextView? = null
     private var wlCwForget: View? = null
-    /** Запрос сети машины из «Сохранить и проверить»; null - проверки нет. */
+    /** Car network request from Save and check; null means no check. */
     private var wlCwCheck: CarNetwork? = null
     private val cwHandler = Handler(Looper.getMainLooper())
     private val body: LinearLayout = ctx.vbox(6).apply { pad(ctx, 16, 4, 16, 16) }
@@ -419,7 +419,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     override fun onShow() {
-        if (section == SettingsSection.VIDEO) refreshVideoMode()      // своё разрешение могли поменять в разделе для разработчиков
+        if (section == SettingsSection.VIDEO) refreshVideoMode()      // custom resolution may have changed in developer section
         refreshMic()
         refreshEq()
         refreshEqEntry()
@@ -448,14 +448,14 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
         if (wlAwaitingCarPermission) {
             wlAwaitingCarPermission = false
-            CarPairing.start(host)      // без разрешения выбор всё равно возможен, refreshWireless предупредит
+            CarPairing.start(host)      // selection remains possible without permission; refreshWireless warns
         }
         refreshWireless()
     }
 
     override fun onActivityResultDone() = refreshWireless()
 
-    /** Беспровод (бета): пояснение, старт, выбор машины для автостарта по Bluetooth, отчёт. */
+    /** Wireless beta: explanation, start, car selection for Bluetooth autostart and report. */
     private fun wirelessCard(): View {
         val c = ctx
         val card = c.vbox(8).apply {
@@ -466,10 +466,10 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         wlStatus = c.text("", 15f, 500).also { card.addView(it, lp(MATCH, WRAP)) }
         wlNoPermission = c.text(c.getString(R.string.wl_no_permission), 13f, 400, c.clr(R.color.warn)).apply { visibility = View.GONE }
             .also { card.addView(it, lp(MATCH, WRAP)) }
-        // высота кнопок задаётся явно (как на других экранах): pill с WRAP сжимается до высоты текста
+        // set button height explicitly (as on other screens): WRAP pill shrinks to text height
         card.addView(c.primaryButton(c.getString(R.string.wl_start), heightDp = 60, sp = 17f).apply { setOnClickListener { onWirelessStart() } },
             lp(MATCH, c.dp(60)).apply { topMargin = c.dp(4) })
-        // выбор машины: дальше при её Bluetooth-подключении ожидание по Wi-Fi стартует само
+        // car selection: later its Bluetooth connection starts Wi-Fi waiting automatically
         wlCarLine = c.text("", 15f, 500).also { card.addView(it, lp(MATCH, WRAP).apply { topMargin = c.dp(8) }) }
         card.addView(c.text(c.getString(R.string.wl_car_note), 13f, 400, c.clr(R.color.on2)), lp(MATCH, WRAP))
         wlCarWarn = c.text("", 13f, 400, c.clr(R.color.warn)).apply { visibility = View.GONE }.also { card.addView(it, lp(MATCH, WRAP)) }
@@ -478,7 +478,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         wlCarForget = c.outlineButton(c.getString(R.string.wl_car_forget), heightDp = 56, sp = 16f).apply {
             setOnClickListener { CarPairing.forget(c); refreshWireless() }
         }.also { card.addView(it, lp(MATCH, c.dp(56))) }
-        // Wi-Fi машины: телефон входит в её точку доступа сам (WifiNetworkSpecifier), интернет остаётся на основной сети
+        // Car Wi-Fi: phone joins its hotspot itself (WifiNetworkSpecifier); internet remains on primary network
         val cw = CarWifi(c)
         wlCwLine = c.text("", 15f, 500).also { card.addView(it, lp(MATCH, WRAP).apply { topMargin = c.dp(8) }) }
         card.addView(c.text(c.getString(R.string.wl_cw_note), 13f, 400, c.clr(R.color.on2)), lp(MATCH, WRAP))
@@ -507,7 +507,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         val carText = c.getString(R.string.wl_car_line, if (car.isSet) car.btName ?: car.btMac ?: "" else c.getString(R.string.wl_car_none))
         wlCarLine?.let { if (it.text.toString() != carText) it.text = carText }
         wlCarForget?.visibility = if (car.isSet) View.VISIBLE else View.GONE
-        // без BLUETOOTH_CONNECT (31+) система не доставляет ACL выбранной машины: триггер молчит
+        // without BLUETOOTH_CONNECT (31+) system does not deliver selected car ACL: trigger remains silent
         val warn = when {
             !CarPairing.available(c) -> c.getString(R.string.wl_car_unavailable)
             car.isSet && !carBtGranted() -> c.getString(R.string.wl_car_no_permission)
@@ -517,7 +517,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             if (it.text.toString() != warn) it.text = warn
             it.visibility = if (warn.isEmpty()) View.GONE else View.VISIBLE
         }
-        val cw = CarWifi(c)      // SSID на экране показываем, в логи и отчёт он не уходит
+        val cw = CarWifi(c)      // show SSID on screen, never include it in logs or report
         val cwText = c.getString(R.string.wl_cw_line, if (cw.isSet) c.getString(R.string.wl_cw_set, cw.ssid) else c.getString(R.string.wl_cw_none))
         wlCwLine?.let { if (it.text.toString() != cwText) it.text = cwText }
         wlCwForget?.visibility = if (cw.isSet) View.VISIBLE else View.GONE
@@ -534,7 +534,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         isSingleLine = true
         inputType = InputType.TYPE_CLASS_TEXT or
             if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        typeface = ctx.sans(400)      // setInputType для пароля сам ставит моноширинный
+        typeface = ctx.sans(400)      // password setInputType sets monospace itself
     }
 
     private fun showCwResult(text: String, color: Int = R.color.on2) {
@@ -546,8 +546,8 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     /**
-     * «Сохранить и проверить»: запрос сети машины с переднего плана, чтобы человек увидел и одобрил системный диалог (из фона
-     * его не показать). Это только одобрение/проверка: через 5 с после входа запрос снимаем, дальше его держит сервис.
+     * Save and check: request car network in foreground so user can see and approve system dialog (from background
+     * it cannot be shown). Approval/check only: release request five seconds after joining; service retains it thereafter.
      */
     private fun onCarWifiSave() {
         val ssid = wlCwSsid?.text?.toString().orEmpty()
@@ -599,7 +599,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     private fun carBtGranted() =
         Build.VERSION.SDK_INT < 31 || ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
-    /** На Android 12+ перед выбором просим BLUETOOTH_CONNECT (имя устройства, доставка ACL); отказ выбор не блокирует. */
+    /** On Android 12+, request BLUETOOTH_CONNECT before selection (device name, ACL delivery); denial does not block selection. */
     private fun onCarPick() {
         if (!carBtGranted()) {
             wlAwaitingCarPermission = true
@@ -610,19 +610,19 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     /**
-     * На Android 17+ без ACCESS_LOCAL_NETWORK LAN режется молча: сначала спрашиваем, старт - в onPermissionResult.
-     * BLUETOOTH_CONNECT (Android 12+) и «Устройства поблизости» (Wi-Fi Direct) - для ветки A, без них беспровод всё равно стартует.
+     * On Android 17+, LAN is silently blocked without ACCESS_LOCAL_NETWORK: request first, start in onPermissionResult.
+     * BLUETOOTH_CONNECT (Android 12+) and Nearby devices (Wi-Fi Direct) are for branch A; wireless still starts without them.
      */
     private fun onWirelessStart() {
         wlNoPermission?.visibility = View.GONE
         val ask = ArrayList<String>()
         if (Build.VERSION.SDK_INT >= 37 && NetProbe.localNetworkGranted(ctx) != "granted") ask += Manifest.permission.ACCESS_LOCAL_NETWORK
         if (!carBtGranted()) ask += Manifest.permission.BLUETOOTH_CONNECT
-        // ветка A: вход в Wi-Fi Direct-группу ГУ; без него беспровод стартует, но только веткой B
+        // branch A: join head unit Wi-Fi Direct group; without it, wireless starts only through branch B
         val p2p = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.NEARBY_WIFI_DEVICES else Manifest.permission.ACCESS_FINE_LOCATION
         if (ctx.checkSelfPermission(p2p) != PackageManager.PERMISSION_GRANTED) {
             ask += p2p
-            // Android 12 молча отклоняет FINE без COARSE в том же запросе
+            // Android 12 silently rejects FINE without COARSE in same request
             if (p2p == Manifest.permission.ACCESS_FINE_LOCATION) ask += Manifest.permission.ACCESS_COARSE_LOCATION
         }
         if (ask.isNotEmpty()) {
@@ -634,31 +634,32 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     private fun startWireless() {
-        AppLog.i("кнопка «Ждать машину по Wi-Fi»")
+        AppLog.i("Wait for car over Wi-Fi button")
         ctx.startForegroundService(Intent(ctx, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
     }
 
     private companion object {
-        /** Тот же код, что MainActivity.REQ_LOCAL_NETWORK: результат попадает в её лог. */
+        /** Same code as MainActivity.REQ_LOCAL_NETWORK: result reaches its log. */
         const val REQ_LOCAL_NETWORK = 37
-        /** BLUETOOTH_CONNECT перед выбором машины (38 занят диалогом CDM, CarPairing.REQ_CAR_PAIR). */
+        /** BLUETOOTH_CONNECT before car selection (38 reserved for CDM dialog, CarPairing.REQ_CAR_PAIR). */
         const val REQ_CAR_BT = 39
-        /** READ_PHONE_STATE при включении «Сообщать ГУ о звонках»; тот же код, что MainActivity.REQ_PHONE_STATE (лог результата). */
+        /** READ_PHONE_STATE when enabling Report calls to head unit; same code as MainActivity.REQ_PHONE_STATE (result logging). */
         const val REQ_PHONE_STATE = 40
-        /** Проверка Wi-Fi машины из настроек: сколько ждём одобрения и входа, и сколько держим сеть после входа. */
+        /** Car Wi-Fi check from settings: time to wait for approval and join, and how long to retain network after join. */
         const val CW_CHECK_TIMEOUT_MS = 60_000L
         const val CW_CHECK_HOLD_MS = 5_000L
-        /** Группы выпадающего списка разрешений; WIDE_836 отдельной строкой нет (это WIDE_976 в passthrough). */
+        /** Resolution dropdown groups; WIDE_836 has no separate row (it is WIDE_976 in passthrough). */
         val RES_STANDARD = listOf(VideoMode.R800, VideoMode.R1024, VideoMode.R720, VideoMode.R1080)
         val RES_WIDE = listOf(VideoMode.WIDE, VideoMode.WIDE_MID, VideoMode.WIDE_HD, VideoMode.WIDE_640, VideoMode.WIDE_2_1, VideoMode.WIDE_976)
-        /** Слова названия машины, которые в списке разрешений не нужны: годы, двигатель, гибрид, рестайлинг. */
+        /** Car-name words not needed in resolution list: years, engine, hybrid and facelift. */
+        // Recognize legacy Russian vehicle names as well as English names.
         val CAR_NAME_NOISE = Regex("""(?i)(19|20)\d\d([–-](19|20)?\d\d)?|\d\.\dT|гибрид|hybrid|дорестайл|рестайлинг|restyling|facelift|pre-facelift""")
     }
 
     private fun note(text: String, color: Int = R.color.on2): TextView =
         ctx.text(text, 13f, 400, ctx.clr(color)).also { body.addView(it, lp(WRAP, WRAP).margins(ctx, 8, 2, 8, 0)) }
 
-    // --- язык и тема ---
+    // --- language and theme ---
 
     private fun buildAppearance() {
         val c = ctx
@@ -683,7 +684,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         if (AppLocale.get(ctx) == tag) return
         AppLocale.set(ctx, tag)
         refreshLang()
-        if (AppLocale.needsRecreate) host.recreate()      // на 33+ activity пересоздаёт система
+        if (AppLocale.needsRecreate) host.recreate()      // on API 33+, system recreates activity
     }
 
     private fun refreshLang() {
@@ -695,7 +696,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         if (AppTheme.get(ctx) == mode) return
         AppTheme.set(ctx, mode)
         refreshTheme()
-        host.recreate()      // тема и цвета читаются при создании activity
+        host.recreate()      // theme and colors are read on activity creation
     }
 
     private fun refreshTheme() {
@@ -703,7 +704,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         for ((mode, row) in themeRows) row.setSelected(cur == mode)
     }
 
-    // --- видео ---
+    // --- video ---
 
     private fun buildVideo() {
         val c = ctx
@@ -744,8 +745,8 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     /**
-     * Описание режима под переключателем: суть серым, плюс цветом ok, минус цветом warn. Оба блока лежат друг на друге,
-     * невидимый INVISIBLE: высота всегда по большему, ниже ничего не прыгает при переключении.
+     * Mode description below toggle: summary in gray, advantage in ok color, drawback in warn color. Both blocks overlap,
+     * hidden block is INVISIBLE: height matches larger block, preventing layout jumps on switching.
      */
     private fun modeDescription(): View {
         val c = ctx
@@ -765,18 +766,18 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     private fun setVideoMode(m: VideoMode) {
-        if (blocked(m)) return      // кроп: перекодирование или SPS-кроп (h529)
+        if (blocked(m)) return      // crop: transcoding or SPS crop (h529)
         aa.videoMode = m
         refreshVideoMode()
     }
 
-    /** Режим недоступен без перекодирования: в passthrough он схлопнулся бы в 1280×720 (кроп с масштабом SPS-кропом не сделать). */
+    /** Mode unavailable without transcoding: passthrough would fall back to 1280×720 (SPS cropping cannot scale). */
     private fun blocked(m: VideoMode): Boolean = m != VideoMode.R720 && m.effective(aa.transcode) == VideoMode.R720
 
-    /** Строка списка, которой показывается режим: WIDE_836 отдельно не показывается, это WIDE_976 в passthrough. */
+    /** List row representing mode: WIDE_836 is not shown separately, it is WIDE_976 in passthrough. */
     private fun rowOf(m: VideoMode): VideoMode = if (m == VideoMode.WIDE_836) VideoMode.WIDE_976 else m
 
-    /** Разрешение строки: в passthrough WIDE_976 показывает 1920×836; недоступная строка - своё, а не 1280×720. */
+    /** Row resolution: WIDE_976 in passthrough shows 1920×836; unavailable row shows its own resolution, not 1280×720. */
     private fun rowLabel(m: VideoMode): String = (if (blocked(m)) m else m.effective(aa.transcode)).outLabel
 
     private fun ratioOf(m: VideoMode): String = when (m) {
@@ -790,8 +791,8 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
     }
 
     /**
-     * Машины из «Мой автомобиль» с этим режимом: «Honda CR-V…, Vezel… · Volkswagen Bora…, Golf…» (бренд - первое слово названия).
-     * Режим по умолчанию (1280×720) стоит у всех машин без особого экрана, их не перечисляем. null = машин нет.
+     * Cars from My car with this mode: Honda CR-V…, Vezel… · Volkswagen Bora…, Golf… (brand is first word of name).
+     * Default mode (1280×720) applies to all cars without special screens; omit them. Null means no cars.
      */
     private fun carsFor(m: VideoMode): String? {
         if (m == VideoMode.DEFAULT) return null
@@ -800,17 +801,17 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         return names.distinct().joinToString(", ")
     }
 
-    /** Марка и модель без годов, поколений, рестайлов и двигателя: «Honda CR-V, 6 поколение, дорестайл» -> «Honda CR-V». */
+    /** Make and model without years, generations, facelifts or engine: Honda CR-V, 6th generation, pre-facelift -> Honda CR-V. */
     private fun shortCarName(title: String): String =
         title.substringBefore(',').substringBefore('(')
             .split(' ').filter { it.isNotEmpty() && !CAR_NAME_NOISE.matches(it) }
             .joinToString(" ")
             .replaceFirst("Volkswagen ", "VW ")
 
-    /** Подпись режима: машины, для которых он задан, иначе короткое описание. */
+    /** Mode subtitle: cars for which it is set, otherwise short description. */
     private fun subOf(m: VideoMode): String = carsFor(m) ?: ctx.getString(m.subRes)
 
-    /** Поле «Разрешение видео»: текущее разрешение, пропорция, машины; по нажатию - выпадающий список под полем. */
+    /** Video resolution field: current resolution, aspect ratio and cars; tap opens dropdown below field. */
     private fun resolutionField(): View {
         val c = ctx
         val value = c.text("", 20f, 600)
@@ -848,14 +849,14 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         return field
     }
 
-    /** Открытый список: рамка pri и шеврон вверх. */
+    /** Open list: pri border and upward chevron. */
     private fun setResFieldOpen(open: Boolean) {
         val c = ctx
         resField?.background = c.rippleBg(c.shape(c.clr(R.color.surf), 20, if (open) c.clr(R.color.pri) else 0, 1.5f), 20)
         resChevron?.rotation = if (open) -90f else 90f
     }
 
-    /** Выпадающий список разрешений под полем, шириной поля; не влезает по высоте - прокрутка. */
+    /** Resolution dropdown below field, same width as field; scroll if height is insufficient. */
     private fun showResPopup() {
         val anchor = resField ?: return
         if (resPopup != null) return
@@ -874,7 +875,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             clipToOutline = true
             addView(ScrollView(c).apply { addView(list) }, lp(MATCH, 0, 1f))
         }
-        // высота: весь список или место под полем (не меньше 280 dp: тогда PopupWindow сам прокрутит экран к полю)
+        // height: full list or space below field (at least 280 dp: PopupWindow then scrolls screen to field)
         content.measure(View.MeasureSpec.makeMeasureSpec(anchor.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val loc = IntArray(2)
         anchor.getLocationOnScreen(loc)
@@ -897,7 +898,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         pw.showAsDropDown(anchor, 0, gap)
     }
 
-    /** Строка списка: разрешение и пропорция слева, машины или описание справа; недоступная в режиме - затемнена и не нажимается. */
+    /** List row: resolution and aspect ratio on left, cars or description on right; unavailable rows are dimmed and untappable. */
     private fun resRow(m: VideoMode, selected: Boolean): View {
         val c = ctx
         val blocked = blocked(m)
@@ -909,7 +910,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             background = c.rippleBg(if (selected) c.shape(c.clr(R.color.pric), 12) else null, 12)
             alpha = if (blocked) 0.45f else 1f
             isClickable = true
-            // силуэт экрана в пропорции режима, под ним пропорция цифрой
+            // screen silhouette in mode aspect ratio, numeric ratio below
             val label = rowLabel(m)
             val (w, h) = label.split('×').map { it.trim().toIntOrNull() ?: 1 }.let { it[0] to it.getOrElse(1) { 1 } }
             addView(c.vbox(3).apply {
@@ -934,11 +935,11 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
     }
 
-    /** Поле показывает режим, который реально применится (без перекодирования недоступный - 1280×720, в prefs выбор остаётся). */
+    /** Field shows actual applied mode (without transcoding unavailable mode becomes 1280×720; preference retains selection). */
     private fun refreshVideoMode() {
         val shown = aa.videoMode.effective(aa.transcode)
         val row = rowOf(shown)
-        // своё разрешение из раздела для разработчиков перекрывает выбор (без перекодирования оно само уходит в R720)
+        // developer custom resolution overrides selection (without transcoding it falls back to R720)
         val custom = aa.videoGeometry.effective(aa.transcode) as? CustomVideoMode
         customResNote?.apply {
             visibility = if (custom != null) View.VISIBLE else View.GONE
@@ -948,10 +949,10 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         resRatio?.text = ratioOf(row)
         resSub?.text = subOf(row)
         resField?.alpha = if (custom != null) 0.6f else 1f
-        refreshDensity()      // «авто» зависит от режима
+        refreshDensity()      // auto depends on mode
     }
 
-    /** «Авто  −  значение  +»: 11 вариантов (авто и 100..280 через 20) не влезают в Segmented, поэтому степпер. */
+    /** Auto − value +: eleven options (auto and 100..280 in steps of 20) do not fit Segmented, so use a stepper. */
     private fun densityCard(): View {
         val c = ctx
         fun stepButton(label: String, desc: String, up: Boolean) = c.text(label, 24f, 500, c.clr(R.color.acc)).apply {
@@ -992,7 +993,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         return row
     }
 
-    /** density режима, который реально применится (с учётом passthrough). */
+    /** Density of actual applied mode (accounting for passthrough). */
     private fun autoDensity(): Int = aa.videoGeometry.effective(aa.transcode).density
 
     private fun setDensity(v: Int) {
@@ -1025,7 +1026,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         refreshFps()
     }
 
-    /** В прямом пробросе частоту задаёт AA: переключатель затемнён и не нажимается, выбор в prefs остаётся. */
+    /** In passthrough AA controls frame rate: toggle is dimmed and untappable; selection remains in preferences. */
     private fun refreshFps() {
         val direct = !aa.transcode
         fpsSeg?.setSelected(FpsSetting.entries.filter { it != FpsSetting.FPS60 }.indexOf(aa.fpsSetting).coerceAtLeast(0))
@@ -1033,7 +1034,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         fpsNote?.text = ctx.getString(if (direct) R.string.set_fps_direct else aa.fpsSetting.subRes)
     }
 
-    // --- звук и микрофон ---
+    // --- audio and microphone ---
 
     private fun buildSound() {
         val c = ctx
@@ -1066,7 +1067,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         body.addView(callsRow!!.view, lp(MATCH, WRAP).margins(c, 0, 12, 0, 0))
     }
 
-    /** Включение просит READ_PHONE_STATE (API 31+); результат - в onPermissionResult. */
+    /** Enabling requests READ_PHONE_STATE (API 31+); result in onPermissionResult. */
     private fun onCallsToggle(on: Boolean) {
         aa.callsToHu = on
         if (!on || callsPermissionGranted()) return
@@ -1078,17 +1079,17 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         Build.VERSION.SDK_INT < CallStateSource.PERMISSION_SDK ||
             ctx.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
 
-    /** Отказ в «Телефон»: флажок возвращаем в выкл. */
+    /** Phone permission denied: restore toggle to off. */
     private fun onCallsPermissionResult() {
         if (!callsAwaitingPermission) return
         callsAwaitingPermission = false
         if (callsPermissionGranted()) return
-        AppLog.i("звонки: READ_PHONE_STATE отказано, флажок «Сообщать ГУ о звонках» выключен")
+        AppLog.i("calls: READ_PHONE_STATE denied, Report calls to head unit disabled")
         aa.callsToHu = false
         callsRow?.setChecked(false)
     }
 
-    /** Строка «Эквалайзер · пресет ›» под «Звук по USB»: открывает экран EQ; без звука по USB затемнена. */
+    /** Equalizer · preset row below USB audio: opens EQ screen; dimmed when USB audio is disabled. */
     private fun eqEntry(): View {
         val c = ctx
         val sub = c.text("", 14f, 400, c.clr(R.color.on2))
@@ -1140,13 +1141,13 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         note.visibility = if (missing) View.VISIBLE else View.GONE
     }
 
-    // --- эквалайзер ---
+    // --- equalizer ---
 
     private fun buildEq() {
         val c = ctx
         eqUsbNote = note(c.getString(R.string.eq_usb_only), R.color.warn)
         body.addView(c.sectionTitle(c.getString(R.string.eq_presets)))
-        // каждая кнопка отдельная пилюля, по две в ряд
+        // each button is a separate pill, two per row
         val grid = c.vbox(8)
         for (row in EQ_PRESETS.chunked(2)) {
             val line = c.hbox(8)
@@ -1190,7 +1191,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         refreshEq()
     }
 
-    /** Строка «подпись | слайдер | значение в дБ»; onChange только от пальца. */
+    /** Row with label, slider and dB value; onChange only on user touch. */
     private fun eqSliderRow(label: String, min: Int, max: Int, onChange: (Int) -> Unit): Triple<View, SeekBar, TextView> {
         val c = ctx
         val value = c.text("", 14f, 500, c.clr(R.color.on2)).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
@@ -1226,7 +1227,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
 
     private fun dbLabel(v: Int): String = ctx.getString(R.string.eq_db, if (v > 0) "+$v" else if (v < 0) "−${-v}" else "0")
 
-    /** Любое движение слайдера = «Свой»; его значения запоминаются отдельно. */
+    /** Any slider movement selects Custom; its values are retained separately. */
     private fun applyCustomEq(s: EqSettings) {
         aa.eq = s
         aa.eqCustom = s
@@ -1269,7 +1270,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         usbNote.visibility = if (aa.usbAudio) View.GONE else View.VISIBLE
     }
 
-    // --- головное устройство ---
+    // --- head unit ---
 
     private fun buildHeadunit() {
         val c = ctx
@@ -1330,7 +1331,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         return card
     }
 
-    // --- приложения для магнитолы ---
+    // --- head unit apps ---
 
     private fun buildApps() {
         val c = ctx
@@ -1362,7 +1363,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
     }
 
-    /** Найденное на телефоне: иконка и имя самого приложения, описание из каталога (если есть), подпись про «Неизвестные источники». */
+    /** Installed app: its icon and name, catalog description if available, and Unknown sources subtitle. */
     private fun installedAppRow(pkg: String, label: CharSequence, icon: Drawable?, catalog: HuApp?): View {
         val c = ctx
         val canOpen = HuApps.launchIntent(c, pkg) != null
@@ -1380,7 +1381,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
     }
 
-    /** Запись каталога, которой на телефоне нет: описание, требование, «Скачать». */
+    /** Catalog entry not installed on phone: description, requirement and Download. */
     private fun recommendedAppRow(app: HuApp): View {
         val c = ctx
         val unsupported = HuApps.status(c, app).unsupported
@@ -1400,7 +1401,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
     }
 
-    /** Поиск по PackageManager: зовётся при каждом возврате на экран (после браузера и установщика). */
+    /** PackageManager search: called whenever returning to screen (after browser or installer). */
     private fun refreshApps() {
         val host = appsHost ?: return
         val c = ctx
@@ -1420,7 +1421,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         if (rows.isEmpty()) {
             host.addView(c.text(c.getString(R.string.apps_installed_empty), 14f, 400, c.clr(R.color.on2)).apply { lineHeight = c.dp(20) })
         } else {
-            // одна подпись на всю секцию: в списке только приложения не из Play
+            // one subtitle for whole section: list only includes non-Play apps
             host.addView(c.text(c.getString(R.string.apps_installed_note), 13f, 400, c.clr(R.color.on2)).apply { lineHeight = c.dp(18) },
                 lp(MATCH, WRAP).apply { bottomMargin = c.dp(8) })
             val card = c.card()
@@ -1443,7 +1444,7 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
         }
     }
 
-    /** Один раз за установку: видео на ходу не блокируем, ответственность на водителе. */
+    /** Once per installation: video while driving is not blocked; driver is responsible. */
     private fun maybeShowAppsWarning() {
         if (aa.appsWarningShown) return
         aa.appsWarningShown = true
@@ -1454,9 +1455,9 @@ class SettingsSectionScreen(host: MainActivity, val section: SettingsSection) : 
             .show()
     }
 
-    // --- обновления ---
+    // --- updates ---
 
-    /** Переключатель проверки + строка состояния с кнопкой «Проверить» / «Обновить» (как карточка автозапуска). */
+    /** Update check toggle and status row with Check/Update button (like autostart card). */
     private fun updateCard(): View {
         val c = ctx
         val prefs = UpdatePrefs(c)
