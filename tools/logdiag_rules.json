@@ -28,9 +28,9 @@
     "codec_fail": "configure уровня \\d не прошёл|ошибка транскодера",
     "abort": "Software caused connection abort",
     "no_route": "No route to host",
-    "hu_closed_sock": "EOF \\(ГУ закрыла сокет\\)",
+    "hu_closed_sock": "EOF \\(ГУ закрыла сокет\\)|EOF \\(head unit closed socket\\)",
     "iface_down": "WL net iface-down",
-    "stream_desync": "РАССИНХРОН потока",
+    "stream_desync": "РАССИНХРОН потока|STREAM DESYNCHRONIZED",
     "pause": "VIDEO_ENCODER_PAUSE",
     "eio": "EIO \\(I/O error\\)|ENODEV"
   },
