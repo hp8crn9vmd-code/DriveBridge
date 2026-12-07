@@ -9,7 +9,7 @@ import com.headswap.desk.ui.LogShare
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Обвязка LogDiag для приложения: правила из assets, логи из LogShare, работа в фоне, результат на главном потоке. */
+/** Application wrapper for LogDiag: rules from assets, logs from LogShare, background execution and results on the main thread. */
 object DiagRunner {
     private const val RULES_ASSET = "logdiag_rules.json"
     private const val MAX_LOGS = 5
@@ -21,7 +21,7 @@ object DiagRunner {
         val main = Handler(Looper.getMainLooper())
         Thread({
             val r = runCatching { analyze(app) }
-            r.exceptionOrNull()?.let { AppLog.e("диагностика подключения не удалась", it) }
+            r.exceptionOrNull()?.let { AppLog.e("Connection diagnosis failed", it) }
             main.post { onDone(r) }
         }, "logdiag").start()
     }
@@ -35,11 +35,10 @@ object DiagRunner {
             null
         }
         val env = LogDiag.Env(ver, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
-        val en = ctx.resources.configuration.locales[0].language != "ru"
-        return LogDiag.run(logs, env, rules, en)
+        return LogDiag.run(logs, env, rules, en = true)
     }
 
-    /** Файл целиком или последние MAX_FILE_BYTES: без неполной первой строки, с пометкой в начале (как в zip отчёта). */
+    /** Entire file or last MAX_FILE_BYTES: omit the partial first line and add a truncation marker (as in the report ZIP). */
     private fun readTail(f: File): String = RandomAccessFile(f, "r").use { raf ->
         val len = raf.length()
         val cut = len > MAX_FILE_BYTES

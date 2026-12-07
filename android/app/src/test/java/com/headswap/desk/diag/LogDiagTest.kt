@@ -9,12 +9,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Те же кейсы, что гоняет tools/test_logdiag.py (TestCases): Python и Android обязаны давать одинаковый ответ. */
+/** Same cases as tools/test_logdiag.py (TestCases): Python and Android must produce identical results. */
 class LogDiagTest {
     private val toolsDir: File = run {
         var d: File? = File(System.getProperty("user.dir")!!).absoluteFile
         while (d != null && !File(d, "tools/logdiag_cases/cases.json").isFile) d = d.parentFile
-        File(requireNotNull(d) { "не найден tools/logdiag_cases от ${System.getProperty("user.dir")}" }, "tools")
+        File(requireNotNull(d) { "tools/logdiag_cases not found from ${System.getProperty("user.dir")}" }, "tools")
     }
     private val casesDir = File(toolsDir, "logdiag_cases")
     private val rules = LogDiag.parseRules(File(toolsDir, "logdiag_rules.json").readText(Charsets.UTF_8))
@@ -56,18 +56,18 @@ class LogDiagTest {
             val top = if (case.isNull("top")) null else case.getString("top")
             assertEquals(causes.toString(), top, causes.firstOrNull())
         }
-        for (id in strs(case.optJSONArray("has"))) assertTrue("нет $id в $causes", id in causes)
-        for (id in strs(case.optJSONArray("not"))) assertFalse("лишний $id в $causes", id in causes)
-        for (id in strs(case.optJSONArray("notes"))) assertTrue("нет заметки $id в $notes", id in notes)
+        for (id in strs(case.optJSONArray("has"))) assertTrue("missing $id in $causes", id in causes)
+        for (id in strs(case.optJSONArray("not"))) assertFalse("unexpected $id in $causes", id in causes)
+        for (id in strs(case.optJSONArray("notes"))) assertTrue("missing note $id in $notes", id in notes)
         val facts = case.optJSONObject("facts")
         if (facts != null) {
             for (k in facts.keys()) {
                 val want = facts.get(k).takeIf { it != JSONObject.NULL }
                 val got = r.facts[k]
                 if (want is Number && got is Number) {
-                    assertEquals("факт $k", want.toDouble(), got.toDouble(), 0.0)
+                    assertEquals("fact $k", want.toDouble(), got.toDouble(), 0.0)
                 } else {
-                    assertEquals("факт $k", want, got)
+                    assertEquals("fact $k", want, got)
                 }
             }
         }
@@ -77,8 +77,8 @@ class LogDiagTest {
     fun rulesHaveEnglish() {
         assertTrue(rules.rules.isNotEmpty())
         for (r in rules.rules) {
-            assertTrue("${r.id}: нет title_en", !r.titleEn.isNullOrEmpty())
-            assertTrue("${r.id}: нет advice_en", !r.adviceEn.isNullOrEmpty())
+            assertTrue("${r.id}: missing title_en", !r.titleEn.isNullOrEmpty())
+            assertTrue("${r.id}: missing advice_en", !r.adviceEn.isNullOrEmpty())
         }
     }
 
@@ -89,21 +89,22 @@ class LogDiagTest {
             val c = LogDiag.top(r.causes).first { it.id == "vw_pause_eio" }
             assertEquals("update", c.steps.first().action)
             assertTrue(c.steps.first().text.contains("2.4.0"))
-            assertEquals(en, c.steps.first().text.startsWith("Update"))
-            assertTrue("после update должен остаться совет", c.steps.size >= 2)
+            assertTrue(c.steps.first().text.startsWith("Update"))
+            assertTrue("advice must remain after the update step", c.steps.size >= 2)
         }
     }
 
     @Test
     fun englishTitle() {
-        val ru = runCase("aa_server_off.log", "2.4.4", en = false)
+        val legacy = runCase("aa_server_off.log", "2.4.4", en = false)
         val en = runCase("aa_server_off.log", "2.4.4", en = true)
-        val ruTop = LogDiag.top(ru.causes).firstOrNull()
+        val legacyTop = LogDiag.top(legacy.causes).firstOrNull()
         val enTop = LogDiag.top(en.causes).firstOrNull()
-        assertNotNull(ruTop)
+        assertNotNull(legacyTop)
         assertNotNull(enTop)
         assertEquals("aa_server_off", enTop!!.id)
         assertEquals(rules.rules.first { it.id == "aa_server_off" }.titleEn, enTop.title)
-        assertTrue("заголовок не английский: ${enTop.title}", enTop.title != ruTop!!.title && enTop.title.none { it in 'а'..'я' || it in 'А'..'Я' })
+        assertEquals(enTop.title, legacyTop!!.title)
+        assertTrue("Title is not English: ${enTop.title}", enTop.title.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.CYRILLIC })
     }
 }

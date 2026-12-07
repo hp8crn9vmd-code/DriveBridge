@@ -4,8 +4,8 @@ import android.content.Context
 import com.headswap.desk.AppLog
 
 /**
- * Отметки «Помогло / Не помогло» под советами диагноза. Хранятся на телефоне (id причины -> «helped|not_helped|время мс»)
- * и пишутся строкой в лог приложения: с отправленным логом разработчик видит, какие советы работают.
+ * Helped / Did not help feedback below diagnostic advice. Stored on the phone (cause ID -> helped|not_helped|time in ms)
+ * and written to the application log so the developer can see which advice works in a submitted log.
  */
 object DiagFeedback {
     private const val PREFS = "diag_feedback"

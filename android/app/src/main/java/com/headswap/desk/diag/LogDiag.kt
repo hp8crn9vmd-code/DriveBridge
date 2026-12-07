@@ -5,10 +5,10 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 /**
- * Диагноз подключения по логу приложения: 1-3 вероятные причины и совет пользователю.
- * Kotlin-порт tools/logdiag.py (+ нужной части tools/logdigest.py), правила общие:
- * tools/logdiag_rules.json (в сборку копируется в assets). Поведение сверяется общими
- * кейсами tools/logdiag_cases/ (LogDiagTest и tools/test_logdiag.py). Чистая логика без Android.
+ * Connection diagnosis from the application log: 1–3 probable causes and user advice.
+ * Kotlin port of tools/logdiag.py (and the relevant part of tools/logdigest.py), using shared rules:
+ * tools/logdiag_rules.json (copied into assets at build time). Behavior is verified using shared
+ * cases in tools/logdiag_cases/ (LogDiagTest and tools/test_logdiag.py). Pure logic without Android.
  */
 object LogDiag {
     const val SHOW = 3
@@ -16,7 +16,7 @@ object LogDiag {
 
     class Cond(val fact: String, val op: String, val value: Any?)
 
-    /** Шаг решения в правиле: текст ru/en и необязательное действие-кнопка (open_aa, video, ... см. DiagActions). */
+    /** Solution step in a rule: text and optional button action (open_aa, video, ... see DiagActions). */
     class RuleStep(val text: String, val textEn: String?, val action: String?)
 
     class Rule(
@@ -43,7 +43,7 @@ object LogDiag {
 
     class Rules(val latest: String, val markers: Map<String, Regex>, val rules: List<Rule>)
 
-    /** Шаг для показа: текст на нужном языке и действие (null = без кнопки). */
+    /** Display step: text and action (null = no button). */
     class Step(val text: String, val action: String?)
 
     class Cause(
@@ -60,7 +60,7 @@ object LogDiag {
         val isNote get() = category == "note"
     }
 
-    /** Окружение из device.txt (в приложении — из PackageInfo и Build). */
+    /** Environment from device.txt (from PackageInfo and Build in the app). */
     class Env(val version: String?, val device: String? = null, val android: String? = null, val sdk: Int? = null)
 
     class Marker {
@@ -73,7 +73,7 @@ object LogDiag {
 
     class Result(val facts: Map<String, Any?>, val causes: List<Cause>)
 
-    // ------------------------------------------------------------ правила
+    // ------------------------------------------------------------ rules
 
     fun parseRules(json: String): Rules {
         val o = JSONObject(json)
@@ -125,7 +125,7 @@ object LogDiag {
         return Cond(c.getString(0), c.getString(1), if (v == JSONObject.NULL) null else v)
     }
 
-    // ------------------------------------------------------------ разбор лога
+    // ------------------------------------------------------------ log parsing
 
     private val TS_RE = Regex("""^(\d\d):(\d\d):(\d\d)\.(\d{3}) (.*)$""")
     private val STAMP_RE = Regex("""(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)""")
@@ -141,7 +141,7 @@ object LogDiag {
     private val EIO_REASON_RE = Regex("EIO|ENODEV")
     private const val DAY = 86_400_000L
 
-    /** Время строки -> мс с датой из имени файла и переходом через полночь (как Clock в logdigest.py). */
+    /** Line time in ms, using the filename date and midnight rollover (like Clock in logdigest.py). */
     private class Clock(name: String) {
         private val stamp: Long?
         private var base: Long
@@ -269,7 +269,7 @@ object LogDiag {
             }
         }
 
-        /** true, если началось РЕЗЮМЕ (следующие строки с отступом - его поля). */
+        /** True when a session summary starts (subsequent indented lines are its fields). */
         private fun line(t: Long, body: String): Boolean {
             if (body.startsWith("AA ")) { aaLine(t, body); return false }
             if (body.startsWith("== ")) {
@@ -344,7 +344,7 @@ object LogDiag {
         }
     }
 
-    /** logs: (имя файла, текст) в хронологическом порядке. */
+    /** logs: (filename, text) in chronological order. */
     fun facts(logs: List<Pair<String, String>>, env: Env, rules: Rules): Pair<Map<String, Any?>, Map<String, Marker>> {
         val dg = Digest(rules.markers)
         for ((name, text) in logs) dg.feed(name, text)
@@ -382,13 +382,13 @@ object LogDiag {
 
     private fun near(a: List<Long>, b: List<Long>, ms: Long) = a.count { x -> b.any { kotlin.math.abs(x - it) <= ms } }
 
-    // ------------------------------------------------------------ правила по фактам
+    // ------------------------------------------------------------ fact-based rules
 
     private val VER_RE = Regex("""(\d+)\.(\d+)(?:\.(\d+))?""")
 
     fun vtuple(v: String?): List<Int>? {
         val m = VER_RE.find(v ?: return null) ?: return null
-        if (m.range.first != 0) return null  // как re.match: версия с начала строки
+        if (m.range.first != 0) return null  // like re.match: version starts at the beginning of the string
         return m.groupValues.drop(1).map { it.toIntOrNull() ?: 0 }
     }
 
@@ -423,7 +423,7 @@ object LogDiag {
                 "<=" -> a <= b
                 ">" -> a > b
                 "<" -> a < b
-                else -> throw IllegalArgumentException("неизвестный оператор ${c.op}")
+                else -> throw IllegalArgumentException("unknown operator ${c.op}")
             }
         }
         return when (c.op) {
@@ -447,11 +447,10 @@ object LogDiag {
             r.fixedIn?.let { fixed ->
                 val fv = vtuple(fixed)
                 if (myVer != null && fv != null && cmpVer(myVer, fv) >= 0) continue
-                // без шагов в правиле сам совет становится вторым шагом, иначе экран показал бы только «обновитесь»
+                // if a rule has no steps, use the advice as the second step so the screen does not show only an update instruction
                 if (steps.isEmpty()) steps = listOf(Step(advice, null))
-                steps = listOf(Step(if (en) "Update Headswap to $fixed or newer" else "Обновите Headswap до $fixed или новее", "update")) + steps
-                advice = (if (en) "Update Headswap to $fixed or newer (latest ${rules.latest}): this is fixed there. "
-                else "Обновите Headswap до $fixed или новее (последняя ${rules.latest}): там это исправлено. ") + advice
+                steps = listOf(Step("Update Headswap to $fixed or newer", "update")) + steps
+                advice = "Update Headswap to $fixed or newer (latest ${rules.latest}): this is fixed there. " + advice
             }
             val evidence = r.evidence.mapNotNull { k ->
                 found[k]?.takeIf { it.n > 0 }?.let { e -> "${e.first}" + if (e.n > 1) "  (×${e.n})" else "" }
@@ -478,6 +477,6 @@ object LogDiag {
         return Result(f, diagnose(f, found, rules, en))
     }
 
-    /** Причины для показа (без заметок, не ниже порога, не больше SHOW). */
+    /** Causes to display (exclude notes, apply threshold, limit to SHOW). */
     fun top(causes: List<Cause>): List<Cause> = causes.filter { !it.isNote && it.score >= MIN_SCORE }.take(SHOW)
 }

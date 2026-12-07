@@ -13,7 +13,7 @@ import com.headswap.desk.ui.Readiness
 import com.headswap.desk.ui.SettingsSection
 import com.headswap.desk.update.Updater
 
-/** Кнопки-действия под шагами диагноза (поле action в logdiag_rules.json) -> готовый код приложения. */
+/** Action buttons below diagnostic steps (action field in logdiag_rules.json) map to application code. */
 object DiagActions {
     private val LABELS = mapOf(
         "open_aa" to R.string.diag_act_open_aa,
@@ -30,7 +30,7 @@ object DiagActions {
         "share_log" to R.string.diag_act_share_log,
     )
 
-    /** Подпись кнопки; null = действие неизвестно, кнопку не показываем. */
+    /** Button label; null means unknown action, so hide the button. */
     fun label(action: String?): Int? = LABELS[action]
 
     fun run(host: MainActivity, action: String) {
@@ -55,7 +55,7 @@ object DiagActions {
         }
     }
 
-    /** Настройки точки доступа (раздел модема), нет такого экрана на прошивке - беспроводные сети. */
+    /** Hotspot settings (tethering); fall back to wireless settings if unavailable in the firmware. */
     private fun hotspot(ctx: Context) {
         try {
             ctx.startActivity(
