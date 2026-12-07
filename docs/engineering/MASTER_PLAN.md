@@ -1,0 +1,145 @@
+# DriveBridge & DriveBridge Launcher — Master Engineering Plan
+
+**Program:** DB-P01–DB-P14 | **Revision:** 1.0 | **Established:** 2026-12-07 | **Status:** Active
+
+[Host master tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) · [Launcher master tracker](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/2)
+
+## 01 — Mission and evidence baseline
+
+Build an independent, interoperable Android projection host and car launcher that outperform HSD and DriveDeck in real user experience, responsiveness, resource efficiency, stability, recovery and verified compatibility. Superiority is a measured outcome, not a marketing assumption. Preserve the working transport and authentication architecture, the original author credits, licenses, package identities and signing continuity.
+
+Scope: DriveBridge Core and DriveBridge Launcher remain separate applications with an exact shared versioned SDK. Initial target is USB CarLife; optional supported wireless paths remain compatible. Honda e:NS1 receiver allocation is a separate investigation. No claim of OEM full-screen, physical vehicle compatibility, or driving safety certification is made by emulator success. Current work excludes mandatory Android 12 compatibility and physical vehicle trials at this stage; any later road release requires appropriate vehicle/OEM validation.
+
+Verified candidates are recorded in [EVIDENCE.md](EVIDENCE.md). Integration of the feature branches into a new verified baseline is still pending. Published stable releases remain available for rollback.
+
+## 02 — Priority and architectural ownership
+
+Order of decisions: (1) safety and OEM priority; (2) reliability; (3) user experience; (4) performance; (5) efficiency; (6) compatibility; (7) intelligent adaptation. Never improve one metric by silently regressing a higher-priority property.
+
+| Layer | Owner and responsibility |
+|---|---|
+| DriveBridge Core | USB/CarLife protocol, supported authentication, session and capability discovery, display/surface composition, input, audio, application task placement, power, resources, recovery and diagnostics. |
+| Shared SDK | Exact common contract, capability negotiation, authenticated session/UID/parent ownership, revisioned requests, observed state, backward compatibility and explicit fallback. |
+| DriveBridge Launcher | Home, dock, app catalog, smart workspaces, widget editor, profiles, gestures, voice/search entry points, visual system and real settings. |
+| Head unit | Receiver-provided geometry, transport and OEM functions; OEM overlays/reverse camera retain priority. |
+
+Do not duplicate host engines in Launcher. Treat asynchronous request acceptance as queued, not applied. Preserve legacy transaction IDs and use additive capability flags. Only advertise an implemented capability; check actual authorization and session ownership. Use stale-revision rejection and fail closed.
+
+## 03 — Connection and compatibility
+
+Develop Connection, Protocol, Authentication, Capability Discovery, Screen Identity, Smart Configuration, Transport and Session engines. Use actual receiver negotiation for resolution, FPS, input, audio and available features. Separate advertised, verified and unsupported capabilities; select safe automatic defaults with observable manual overrides. Keep supported authentication paths and licensing documented. Avoid unsupported credentials or bypasses. Support portrait, landscape, square, split and ultrawide viewports. Distinguish the owned projection from the physical display and vehicle allocation.
+
+## 04 — Display and video
+
+Display Engine: native negotiated resolution; adaptive DPI; dynamic viewport; multi-window; bounded surface lifecycle and compatible resource pooling; correct coordinate mapping; OEM priority. Minimize owned displays and avoid unnecessary relaunch/recreation. A display lease is not proof of an independent Android task or released process memory.
+
+Video Engine: one final hardware encode where supported; adaptive FPS/bitrate; frame pacing; encoder scheduler; low-latency queues; frame integrity; separate capture, composition, encoding, queue, transport and receiver measurements. Preserve quality, no stale frames, and bounded backpressure. Idle FPS may be low intentionally: static home 4–10, static reading 10–15, scrolling/moving map/resize 25–30 FPS, parked video up to the negotiated supported ceiling. These are provisional targets, not mandatory duplicate-frame rates. Measure active-motion scenarios separately.
+
+## 05 — Smart Application Manager
+
+Observe real app/task identity and state (not running, launching, visible, background, suspended where supported, failed, recovered). Maintain per-app lifecycle, instance/task management, compatibility, warm start, priority, continuity, recovery and performance profiling. Separate request, task placement, first rendered frame and usable interaction. Preserve navigation/media/calls when switching. Support Gemini as an ordinary installed app and approved assistant/voice entry point; do not intercept private functions or assume a background always-listening microphone. Multiple independent instances, internal app state and process suspension are subject to Android/app capabilities and permissions; report unsupported explicitly.
+
+## 06 — Memory, resource and thermal management
+
+Implement Memory Monitor, Memory Pressure Manager, Resource Registry, Surface Pool, Bitmap Cache, Buffer Pool, Leak Detection, Thermal Governor, CPU Monitor and Resource Budget. Measure PSS/RSS (never sum these), Java/native/graphics allocations where available, CPU/GPU load, available system memory, active displays, buffer sizes and thermal/power state. Record unknown when access is unavailable. Bound cache size, use ownership-safe leases, release unused surfaces/encoders/buffers and verify teardown. Profile foreground, background, multi-app, resize and reconnect. Keep navigation and media active where needed. Under pressure release owned disposable resources first, then reduce nonessential work; let Android manage unrelated processes. No arbitrary process kills, hidden memory hacks or claims of zero leaks from a short test.
+
+## 07 — Input, audio, calls and voice
+
+Input Engine: multi-touch, gestures, drag/drop, accurate coordinate transforms across viewports, wheel/hard keys where supported, explicit IME ownership, accessible keyboard and safe focus routing. Measure ingress, queue, injection, app rendering and video egress independently. Distinguish touch-to-wire from touch-to-photon.
+
+Audio Engine: measured routing, media/navigation separation where supported, audio focus, ducking, A/V sync, interruptions, recovery and microphone capability. Validate with non-silent content, not merely PCM traffic. Call Engine and Smart Overlay: authorized Android call state and supported accept/reject controls, minimal overlay, no loss of current workspace; respect default dialer/telecom/notification roles and vehicle priorities. Do not imply voice microphone transport when receiver advertises VOICE_MIC=0. Use documented assistant interactions and explicit user permissions.
+
+## 08 — Power and continuity
+
+Maintain projection with physical phone display off/locked where supported without defeating device security. Preserve task/workspace records with ownership and freshness checks; resume compatible tasks after USB disconnect/reconnect, phone or head unit restart where possible. Separate task restore from app-internal playback/route restore; do not fabricate continuity. Recover audio and input, release resources, prevent duplicate sessions and stale callbacks. Test short and long disconnects, low memory, crashes and locked-phone scenarios. Use verified update checks and Android's permitted installation flow.
+
+## 09 — Launcher premium UX
+
+Minimal glass-inspired design with calm neutral colors and restrained animations; use real original app icons, legible typography and adequate touch targets despite small visual icons. Thin dock on any of four edges, six user-selected favorites, compact 12-hour clock by default, numeric date, configurable layout, no duplicate controls or fake settings. Reduce movement during driving and low-power/thermal conditions. First connection: short guided setup; subsequent sessions: auto-start where supported. Clear loading, permission, unsupported and failure states. Do not replace standard app workflows with intrusive overlays. Provide safe accessible settings, intuitive gestures, optional themes, reduced-motion mode and automatic updates.
+
+## 10 — Smart Workspace and widgets
+
+Six modes: Minimal, Full App, Dual Apps, App + Catalog, App + Widgets, Custom Workspace. Support all dock edges, saved app pairs, configurable ratios, live app beside responsive catalog, direct divider drag with bounded rate and observed bounds, transitions without unnecessary task relaunch, and restore. Keep the catalog controls accessible and correct under scaling. Existing divider applies on release; continuous resize remains an explicit future task.
+
+Workspace Editor: versioned saved layouts, real preview, grid alignment, collision avoidance, add/remove, drag/drop, resize, undo, reset, cancel/save and multiple presets/profiles. Support real clock/date, navigation, music, weather, phone, favorites, voice entry, connectivity and optional performance widgets. Investigate native Android AppWidget hosting with permissions and provider support; no placeholder fake widgets. Current grid editor does not yet prove free-form placement or runtime drag acceptance. Use safe stationary contexts for editing and entertainment video. Unknown driving state must not be treated as verified parked.
+
+## 11 — Smart overlays and verified user settings
+
+Priority: OEM/camera and essential vehicle events first; calls/critical alerts; navigation; permitted voice; notifications; music/decorative UI. Minimize interruptions, restore prior view, and preserve device security. Vehicle OEM priority is not controlled by the launcher alone.
+
+Every meaningful setting reports Requested, Supported, Applied, Observed, Measured and Fallback (or Unknown/Unavailable). Requested FPS is not actual FPS. Supported resolution is not OEM full-screen. Accepted launch is not a rendered task. Expose useful status to the user, not fake toggles. Use verified capability negotiation and avoid claims beyond measured support.
+
+## 12 — Competitive benchmark and provisional performance targets
+
+HSD 0.8.5 (238), DriveDeck 0.7.5 (392), Android 16 API 36, Xiaomi/Redmi phone, USB AOA to Stream HU emulator; 1280x688, 30 FPS requested, 8 Mbps target. From the user-supplied 2026-12-07 log: 29 reported FPS samples (mean 14.64, range 4–26.1), mean reported frame age 35.7 ms, first video 963 ms from link start, observed max touch-to-next-wire-frame 165 ms, reported zero drops/errors in observed windows. Historical exit-only HSD PSS 114 MB/RSS 226 MB; not session memory. CPU/GPU/energy and per-app memory are unknown. Audio packets were silent; no playback quality claim. These are a limited reference, not a controlled comparative test.
+
+| Metric | Provisional engineering target / acceptance |
+|---|---|
+| First video from same USB link start | <900 ms in comparable repeated tests |
+| Active-motion FPS | 28–30 when negotiated 30; inspect frame pacing and quality |
+| Mean reported frame age | <25 ms with identical definition |
+| Touch-to-wire | p95 <80 ms as a design target; compare equal quantiles, not HSD max against our p95 |
+| Input errors and frame drops | Zero in defined reference runs; report counts and exposure |
+| Memory, CPU, GPU, energy | Establish paired baseline; lower resource cost at equal quality and functionality |
+| Stability | 2h resource soak, 8h extended test; no unexplained growth/crashes or unbounded resources |
+| UX | Better task completion, errors, interaction count, accessibility and observed satisfaction; evaluate same tasks |
+
+DriveDeck comparison: visual coherence, personalization, task switching, window resize without relaunch, all dock edges, confirmed session restore, real settings/widgets, animation smoothness, stability, compatibility, diagnostics. Do not declare superiority until paired evidence exists; report trade-offs and regressions.
+
+## 13 — Benchmark Suite
+
+| ID | Scenario |
+|---|---|
+| B01 | USB link/handshake/first usable video |
+| B02 | Cold/warm launch; first usable app frame |
+| B03 | Switch among five apps |
+| B04 | Two concurrent live apps |
+| B05 | 100 resize operations, identity/state and resources |
+| B06 | Continuous scrolling/motion, frame pacing |
+| B07 | 1,000 input events, routing and latency |
+| B08 | Non-silent media + navigation |
+| B09 | Call and notification interruptions |
+| B10 | PSS/RSS, CPU/GPU where available, resources and power |
+| B11 | Phone lock/unlock and projection continuity |
+| B12 | 50 disconnect/reconnect cycles |
+| B13 | Two-hour stability and memory trend |
+| B14 | Eight-hour extended soak |
+| B15 | Orientation, aspect ratio, all dock edges |
+| B16 | Thermal and memory pressure |
+| B17 | Widget edit/save/cancel/undo/restore |
+| B18 | OEM priority/reverse overlay and recovery (vehicle stage) |
+
+Pin host/launcher/competitor versions, exact device, OS, receiver, workload, power, codec settings and resolution; repeat comparable scenarios, separate cold/warm and static/active. Record run counts, p50/p95/max, units, sampling interval and raw sanitized evidence. Where unavailable, explicitly say unavailable; never estimate a fake measurement. Emulator evidence cannot certify vehicle behavior.
+
+## 14 — Diagnostics, privacy and improvement
+
+Versioned event schema with session-scoped pseudonymous ID, app lifecycle timing, allowed package/task identity, resource/thermal statistics, display count and owned lease lifecycle, encoder metrics, queues, input stages, audio routes, disconnects, failures, recoveries and requested/supported/applied/observed/measured settings. Keep collection minimal, bounded and opt-in for export; redact secrets, authentication responses, device identifiers, locations, call/message contents and credentials. Do not upload the private HSD log; publish only the sanitized aggregate benchmark reference above. Use the evidence to diagnose bottlenecks and prioritize improvements.
+
+## 15 — Execution order and phase ownership
+
+[Host master tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) · [Launcher master tracker](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/2)
+
+| ID | Phase | Tracking issue | Initial status |
+|---|---|---|---|
+| DB-P01 | Verified Baseline | [DriveBridge #3](https://github.com/hp8crn9vmd-code/DriveBridge/issues/3) | Integration pending; candidate evidence exists |
+| DB-P02 | Diagnostics & Benchmark | [DriveBridge #4](https://github.com/hp8crn9vmd-code/DriveBridge/issues/4) | Planned |
+| DB-P03 | Application Manager | [DriveBridge #5](https://github.com/hp8crn9vmd-code/DriveBridge/issues/5) | Planned |
+| DB-P04 | Memory & Resources | [DriveBridge #6](https://github.com/hp8crn9vmd-code/DriveBridge/issues/6) | Planned |
+| DB-P05 | Display & Compatibility | [DriveBridge #7](https://github.com/hp8crn9vmd-code/DriveBridge/issues/7) | Partial historical evidence; new scope planned |
+| DB-P06 | Video Performance | [DriveBridge #8](https://github.com/hp8crn9vmd-code/DriveBridge/issues/8) | Baseline only |
+| DB-P07 | Input Performance | [DriveBridge #9](https://github.com/hp8crn9vmd-code/DriveBridge/issues/9) | Partial emulator evidence |
+| DB-P08 | Audio & Calls | [DriveBridge #10](https://github.com/hp8crn9vmd-code/DriveBridge/issues/10) | Planned; non-silent validation pending |
+| DB-P09 | Smart Workspace | [DriveBridge-Launcher #3](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/3) | Partial runtime evidence; not complete |
+| DB-P10 | Advanced Widgets | [DriveBridge-Launcher #4](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/4) | Partial unit/build evidence |
+| DB-P11 | Premium UX | [DriveBridge-Launcher #5](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/5) | Partial implementation; UX validation pending |
+| DB-P12 | Power & Recovery | [DriveBridge #11](https://github.com/hp8crn9vmd-code/DriveBridge/issues/11) | Partial emulator evidence |
+| DB-P13 | Competitive Testing | [DriveBridge #12](https://github.com/hp8crn9vmd-code/DriveBridge/issues/12) | Planned |
+| DB-P14 | Stable Release | [DriveBridge #13](https://github.com/hp8crn9vmd-code/DriveBridge/issues/13) | Planned |
+
+DB-P01 and DB-P02 precede performance claims and major optimization. Core and Launcher may proceed in parallel only with pinned contract versions and preserved regression coverage. Cross-repository changes must link both exact commits and their paired test evidence. Integration branches must not be merged solely because individual builds pass. Do not silently move unfinished scope to a later phase.
+
+## 16 — Quality, governance and release gates
+
+See [GOVERNANCE.md](GOVERNANCE.md). Each phase must have a tracked issue, defined scope, acceptance criteria, exact commits, evidence, blockers and a clear next action. No false completion, no unsupported claims, no hidden regression. Use English in source, documentation, issues and UI as previously required; preserve licenses and original author attribution. Batch CI and reuse artifacts/caches to reduce cost, but never skip required code/security/runtime gates. Retain rollback releases and signing continuity. No official APK until both exact builds, unit tests, paired integration, performance/resource/safety scope, UX, security and regression requirements pass or an explicitly scoped exception is approved and recorded. Sign official APKs, verify SHA-256 and upgrade path; no debug artifact masquerading as a release. Physical vehicle validation remains an explicit separate gate.
+
+The next step is DB-P01: reconcile the tested feature branches into a pinned joint baseline and verify the SDK; then DB-P02: establish measurement before optimizing.

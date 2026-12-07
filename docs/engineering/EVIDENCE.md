@@ -1,0 +1,24 @@
+# Engineering Evidence Ledger
+
+**Recorded:** 2026-12-07. Evidence is scoped to the exact commits, build and environment. All phase issues remain open until full phase acceptance.
+
+| Evidence ID | Host commit | Launcher commit | Result and scope |
+|---|---|---|---|
+| EV-001 | c7b4acb9c5c624c02c1701147da2f23d0ac47ce1 | — | Published v0.6.20 rollback reference. |
+| EV-002 | — | 70352935686b63a408936259f57f3e5ab30c069f | Published v0.2.0 rollback reference. |
+| EV-003 | 7e4b98ec845cba623ec6db6e23d44342a34db09f | 4388482be18264218cc8d7bc2fbed721854be905 | [Left-edge runtime](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47887013639): API 36 emulator, 70 stability samples, four touch assertions, two sessions, observed recovery, four visible left-edge confirmations, no recorded fallback. Does not certify every edge or physical receiver. |
+| EV-004 | f05214b8665e93c685ba5d58658452507d1321f5 | 52fe124da5460a3efe5faa5cd9d788d88685f27b | [Catalog runtime](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47889200920): API 36 emulator, real parent touch, same task/display, retained fixture state, 20 stability samples. Rendered fixture fractions 0.961736 full, 0.624236 before resize, 0.486806 after. Release-to-apply resize only; no physical CarLife claim. |
+| EV-005 | — | f0bb2156c564380f29029f1008784f83d63a5e9e | [Widget editor build](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/47889741428): unit tests/debug APK succeeded, including 1,440 geometry combinations. No runtime gesture proof. |
+| EV-006 | — | a8d9dabd01fff6b87515633a87ebad911c35eaaa | [Widget preview build](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/47890135737): unit tests/debug APK succeeded, including 32 drop combinations. No free-form editor or runtime drag proof. |
+| EV-007 | External HSD 0.8.5 | External DriveDeck 0.7.5 | Private user-provided log, sanitized aggregate only in MASTER_PLAN section 12. Not a controlled comparison; no raw log published. |
+
+Current gaps: verified joint integration branch; all four edge transitions; widget runtime gesture acceptance; resource measurements; non-silent audio; Android permission/call capabilities; benchmark comparison; physical receiver and OEM priority certification. Previous Android 12 and physical vehicle tests are deferred for this development stage, not silently passed.
+
+## Append-only record format
+
+- Evidence ID, date, phase issue, host/launcher SHAs, SDK version and exact run/artifact URLs.
+- Environment, workload, sample count, metric definitions, p50/p95/max where meaningful, units.
+- Expected vs observed results, pass/fail/blocked, skipped cases/reasons, scope and limitations.
+- Regression, privacy check, next action and owner approval for any exception.
+
+Do not overwrite historical results. Append corrections linked to the original entry.

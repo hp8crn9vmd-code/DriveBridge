@@ -1,0 +1,106 @@
+name: DB-P01 pinned joint baseline
+on:
+  push:
+    branches: [integration/db-p01-verified-baseline]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: launcher-runtime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 65197b8f2e6b1ec1c5ec2a6a815de5be1a076cd6
+          path: independent-launcher
+          persist-credentials: false
+      - name: Verify exact SDK match
+        run: |
+          diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          mkdir -p runtime-evidence
+          "$SDKM" --list > runtime-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' runtime-evidence/sdk-packages.txt | sort -uV | head -1)
+          echo "${PLAT:?No SDK 37 platform available}" | tee runtime-evidence/compile-platform.txt
+          "$SDKM" --install "$PLAT"
+      - name: Validate integration shell script
+        run: bash -n tools/qa/launcher-integration.sh && bash -n tools/qa/catalog-integration.sh
+      - name: Build host and instrumentation APK
+        working-directory: android
+        run: ./gradlew --no-daemon -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
+      - name: Build independent Launcher
+        working-directory: independent-launcher
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Prepare emulator evidence
+        id: acceleration
+        run: |
+          mkdir -p runtime-evidence
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"
+            echo KVM > runtime-evidence/acceleration.txt
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"
+            echo Software > runtime-evidence/acceleration.txt
+          fi
+      - name: Record exact candidate revisions
+        run: |
+          mkdir -p baseline-evidence
+          git rev-parse HEAD > baseline-evidence/host-sha.txt
+          git -C independent-launcher rev-parse HEAD > baseline-evidence/launcher-sha.txt
+      - name: Run split and reconnect on API 36
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: WORKSPACE_QA_EDGE=2 bash tools/qa/launcher-integration.sh
+      - name: Preserve split evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/split
+          if [ -d runtime-evidence ]; then cp -a runtime-evidence/. baseline-evidence/split/; rm -rf runtime-evidence; fi
+      - name: Run catalog resize on clean API 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: bash tools/qa/catalog-integration.sh
+      - name: Preserve catalog evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/catalog
+          if [ -d runtime-evidence ]; then cp -a runtime-evidence/. baseline-evidence/catalog/; fi
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-p01-joint-baseline-evidence
+          path: baseline-evidence/

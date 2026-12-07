@@ -1,0 +1,35 @@
+name: Engineering PR metadata
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+permissions: {}
+jobs:
+  metadata:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate phase and review metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+              body = json.load(f)["pull_request"].get("body") or ""
+          body = re.sub(r"<!--.*?-->", "", body, flags=re.S)
+          errors = []
+          if not re.search(r"(?m)^Phase:\s*DB-P(?:0[1-9]|1[0-4])\b", body):
+              errors.append("Provide Phase: DB-P01 through DB-P14.")
+          for section in ("Scope", "Acceptance criteria", "Evidence", "Limitations", "Rollback"):
+              match = re.search(r"(?ms)^## " + re.escape(section) + r"\s*\n(.*?)(?=^## |\Z)", body)
+              value = match.group(1).strip() if match else ""
+              if section == "Rollback":
+                  value = re.split(r"(?m)^- \[", value, maxsplit=1)[0].strip()
+              if not value:
+                  errors.append("Complete section: " + section)
+          if errors:
+              for error in errors:
+                  print(error)
+              sys.exit(1)
+          print("Required review metadata is present. Technical acceptance still requires verified evidence.")
+          PY
