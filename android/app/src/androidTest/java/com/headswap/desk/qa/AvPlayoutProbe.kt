@@ -27,15 +27,32 @@ internal object AvPlayoutProbe {
     private fun us() = System.nanoTime() / 1000
     private data class Markers(val wire: List<Long>, val decoded: List<Long>)
     private fun median(v: List<Long>): Long = v.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+    /** Positive offset means audio reaches the fixture before video. Six samples are
+     * diagnostic only: do not extrapolate their tail statistics to physical receivers. */
+    private fun reportOffsets(report: Bundle, prefix: String, values: List<Long>) {
+        check(values.size == 6) { "Incomplete marker set: $prefix" }
+        val absolute = values.map(::abs)
+        report.putInt("${prefix}Samples", values.size)
+        report.putLong("${prefix}SignedMedianMs", median(values))
+        report.putLong("${prefix}AbsoluteMedianMs", median(absolute))
+        report.putLong("${prefix}MaxAbsoluteMs", absolute.max())
+        report.putLong("${prefix}PeakToPeakMs", values.max() - values.min())
+        report.putInt("${prefix}Within45Ms", absolute.count { it <= 45 })
+    }
+
     @JvmStatic fun run(test: Instrumentation) {
         val report = Bundle()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish"))
             val before = measure(false)
             report.putString("unpacedLeadMs", before.decoded.joinToString(","))
+            reportOffsets(report, "unpacedDecoded", before.decoded)
+            reportOffsets(report, "unpacedWire", before.wire)
             val after = measure(true)
             report.putString("pacedLeadMs", after.decoded.joinToString(","))
             report.putString("wireLeadMs", after.wire.joinToString(","))
+            reportOffsets(report, "pacedDecoded", after.decoded)
+            reportOffsets(report, "pacedWire", after.wire)
             // Sender alignment has a one-frame resolution. The decoder itself may buffer
             // additional frames; measure that separately, then validate a new run using the
             // same receiver calibration that a user can enter. Never feed marker timestamps
@@ -47,6 +64,9 @@ internal object AvPlayoutProbe {
             val calibrated = measure(true, correction)
             report.putInt("receiverTrimMs", correction)
             report.putString("calibratedLeadMs", calibrated.decoded.joinToString(","))
+            reportOffsets(report, "calibratedDecoded", calibrated.decoded)
+            reportOffsets(report, "calibratedWire", calibrated.wire)
+            report.putString("measurementScope", "Emulated CarLife writer and AVC decoder; not physical display or speaker playout")
             check(median(calibrated.decoded.map(::abs)) <= 45) { "Independent receiver calibration run: $calibrated" }
         } catch (e: Throwable) { report.putString("error", android.util.Log.getStackTraceString(e)) }
         test.finish(if (report.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, report)
