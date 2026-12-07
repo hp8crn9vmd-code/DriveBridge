@@ -1,9 +1,9 @@
 package com.headswap.desk.aa
 
 /**
- * Модель ГУ, которая показывает кадры с постоянной частотой [fps] без пропусков (по своим часам или по счётчику кадров).
- * Тогда каждый кадр сверх [fps] в секунду остаётся в очереди навсегда, а уходит очередь только в паузах потока.
- * Счёт задержки этой модели в логе сравнивается с замером на экране: совпадают - ГУ устроена так.
+ * Head unit model displaying frames at constant [fps] without skips (using its clock or frame counter).
+ * Every extra frame beyond [fps] per second remains queued indefinitely; the queue drains only during stream pauses.
+ * Compare model delay in the log with the screen measurement: agreement supports this head unit model.
  */
 class GuQueueModel(val fps: Int = 30) {
     private var level = 0.0
@@ -18,7 +18,7 @@ class GuQueueModel(val fps: Int = 30) {
         if (ms > maxMs) maxMs = ms
     }
 
-    /** Задержка показа последнего кадра в модели: кадры в очереди перед ним, мс. */
+    /** Model presentation delay for last frame: preceding queued frames, in ms. */
     fun delayMs(nowMs: Long): Long {
         decay(nowMs)
         return ((level - 1.0).coerceAtLeast(0.0) * 1000 / fps).toLong()
@@ -28,7 +28,7 @@ class GuQueueModel(val fps: Int = 30) {
         maxMs = 0
     }
 
-    /** ГУ сбросила декодер (новая CarLife-сессия, IDR от AA после потери): очередь пуста. */
+    /** Head unit reset the decoder (new CarLife session, AA IDR after loss): queue empty. */
     fun reset() {
         level = 0.0
         last = Long.MIN_VALUE
@@ -41,8 +41,8 @@ class GuQueueModel(val fps: Int = 30) {
 }
 
 /**
- * Разбор SPS для лога. ГУ без bitstream_restriction может держать в DPB до MaxDpbFrames уровня кадров перед
- * выводом (C.4.5.3, «bumping»); max_num_reorder_frames = 0 разрешает выводить кадр сразу после декодирования.
+ * SPS parsing for logging. Without bitstream_restriction, a head unit may retain up to the level's MaxDpbFrames in DPB before
+ * output (C.4.5.3, bumping); max_num_reorder_frames = 0 allows output immediately after decoding.
  */
 object SpsVui {
     class Info(
@@ -50,18 +50,18 @@ object SpsVui {
         val timing: String?, val hrd: Boolean, val reorder: Int?, val maxDecBuf: Int?,
     ) {
         override fun toString(): String = "profile $profile level $level, POC type $pocType, max_num_ref_frames $maxRef, " +
-            if (!vui) "VUI нет" else "VUI: " + listOfNotNull(
+            if (!vui) "no VUI" else "VUI: " + listOfNotNull(
                 timing?.let { "timing $it" },
                 if (hrd) "HRD" else null,
-                if (reorder != null) "max_num_reorder_frames $reorder, max_dec_frame_buffering $maxDecBuf" else "bitstream_restriction нет",
+                if (reorder != null) "max_num_reorder_frames $reorder, max_dec_frame_buffering $maxDecBuf" else "no bitstream_restriction",
             ).joinToString(", ")
     }
 
     private val HIGH_PROFILES = setOf(100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135)
 
-    /** nal - SPS без стартового кода. */
+    /** nal is SPS without the start code. */
     fun parse(nal: ByteArray): Info {
-        require(nal.isNotEmpty() && nal[0].toInt() and 0x1F == 7) { "не SPS" }
+        require(nal.isNotEmpty() && nal[0].toInt() and 0x1F == 7) { "not SPS" }
         val rbsp = SpsCrop.removeEmulationPrevention(nal)
         val r = IdrSplice.Bits(rbsp)
         try {
@@ -125,7 +125,7 @@ object SpsVui {
             }
             return Info(profile, level, pocType, maxRef, true, timing, nalHrd || vclHrd, reorder, dec)
         } catch (e: IndexOutOfBoundsException) {
-            throw IllegalArgumentException("SPS обрывается на бите ${r.pos}")
+            throw IllegalArgumentException("SPS truncated at bit ${r.pos}")
         }
     }
 
@@ -137,7 +137,7 @@ object SpsVui {
         repeat(cpbCnt) {
             r.ue(); r.ue(); r.skip(1)
         }
-        r.skip(20)                                      // 4 поля по 5 бит
+        r.skip(20)                                      // four five-bit fields
     }
 
     private fun skipScalingList(r: IdrSplice.Bits, size: Int) {

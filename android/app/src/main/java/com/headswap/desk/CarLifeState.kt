@@ -3,35 +3,35 @@ package com.headswap.desk
 import com.headswap.desk.aa.AaDensity
 import com.headswap.desk.aa.VideoGeometry
 
-/** Состояние для экрана; пишут сервис и сессия, читает activity (один процесс). */
+/** Screen state; service and session write it, activity reads it (one process). */
 object CarLifeState {
-    @Volatile var status: String = "не запущено"
+    @Volatile var status: String = "not started"
     @Volatile var accessory: String = "-"
     @Volatile var protocol: String = "-"
     @Volatile var auth: String = "-"
     @Volatile var video: String = "-"
     @Volatile var touch: String = "-"
 
-    /** Видео-режим текущей/последней сессии (фактический, с учётом passthrough); null - сессии не было. */
+    /** Video mode of the current or last session (actual, accounting for passthrough); null means no session yet. */
     @Volatile var videoMode: VideoGeometry? = null
 
-    /** Ручной DPI AA той же сессии (AaDensity.AUTO = density режима). */
+    /** Manual AA DPI for the same session (AaDensity.AUTO uses the mode density). */
     @Volatile var densityOverride: Int = AaDensity.AUTO
     @Volatile var running: Boolean = false
 
-    /** Текущая сессия идёт по Wi-Fi (TCP), а не по кабелю; false - сессии нет или она по USB. */
+    /** Current session uses Wi-Fi (TCP), not cable; false means no session or USB. */
     @Volatile var wirelessSession: Boolean = false
 
-    /** Беспровод (бета, ветка B): что сейчас происходит, для экрана; null - режим не включён. */
+    /** Wireless (beta, branch B): current progress for the screen; null means disabled. */
     @Volatile var wireless: String? = null
 
-    /** Bluetooth-проба ветки A: что прислала ГУ по RFCOMM `carlife`; null - проба не запускалась. */
+    /** Branch A Bluetooth probe: head unit data received over RFCOMM `carlife`; null means not run. */
     @Volatile var btProbe: String? = null
 
-    /** Авторежим беспровода: выбранная машина рядом по Bluetooth (пишет BridgeService). */
+    /** Automatic wireless mode: selected car is nearby over Bluetooth (written by BridgeService). */
     @Volatile var carAuto: Boolean = false
 
-    /** Запрос сети Wi-Fi машины: idle / requesting / available / unavailable (пишет BridgeService). */
+    /** Car Wi-Fi network request: idle / requesting / available / unavailable (written by BridgeService). */
     @Volatile var carNet: String = "idle"
 
     fun resetSession() {
@@ -42,6 +42,6 @@ object CarLifeState {
     }
 
     fun summary(): String =
-        "статус: $status\nаксессуар: $accessory\nпротокол: $protocol\nauth: $auth\nвидео: $video\nтач: $touch" +
-            (wireless?.let { "\nбеспровод: $it" } ?: "")
+        "status: $status\naccessory: $accessory\nprotocol: $protocol\nauth: $auth\nvideo: $video\ntouch: $touch" +
+            (wireless?.let { "\nwireless: $it" } ?: "")
 }

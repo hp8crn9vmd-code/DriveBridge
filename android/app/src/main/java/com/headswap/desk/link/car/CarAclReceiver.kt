@@ -12,9 +12,9 @@ import com.headswap.desk.BuildConfig
 import com.headswap.desk.link.diag.WLog
 
 /**
- * Триггер автостарта: ACL_CONNECTED/DISCONNECTED выбранной машины ([CarProfile]) запускают и гасят ожидание по Wi-Fi.
- * В манифесте выключен (enabled=false), включается [CarProfile.enableTrigger], когда машина выбрана. Чужие устройства игнорируются.
- * На Android 12+ без BLUETOOTH_CONNECT система эти рассылки не доставляет.
+ * Automatic startup trigger: ACL_CONNECTED/DISCONNECTED for the selected car ([CarProfile]) start and stop Wi-Fi waiting.
+ * Disabled in the manifest (enabled=false), enabled by [CarProfile.enableTrigger] when a car is selected. Ignore unrelated devices.
+ * Android 12+ does not deliver these broadcasts without BLUETOOTH_CONNECT.
  */
 class CarAclReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -22,7 +22,7 @@ class CarAclReceiver : BroadcastReceiver() {
         if (action != BluetoothDevice.ACTION_ACL_CONNECTED && action != BluetoothDevice.ACTION_ACL_DISCONNECTED) return
         if (!BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled) return
         val mac = CarProfile(context).btMac ?: return
-        AppLog.init(context)      // рассылка может поднять процесс раньше activity и сервиса
+        AppLog.init(context)      // broadcast may start the process before activity or service
         val addr = try { device(intent)?.address } catch (_: SecurityException) { return }
         if (!CarMac.same(addr, mac)) {
             if (ignoreLog.tryAcquire()) WLog.ev(WLog.TRIGGER, "ignore", "action" to action.substringAfterLast('.'))
@@ -33,18 +33,18 @@ class CarAclReceiver : BroadcastReceiver() {
             WLog.ev(WLog.TRIGGER, "acl-connected", "dev" to WLog.maskMac(addr))
             try {
                 context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO))
-            } catch (e: Exception) {      // ForegroundServiceStartNotAllowedException и пр.: из фона без исключений запуск запрещён
-                AppLog.e("ACL: старт сервиса", e)
+            } catch (e: Exception) {      // ForegroundServiceStartNotAllowedException etc.: background startup is prohibited without an exemption
+                AppLog.e("ACL: service start", e)
                 WLog.ev(WLog.TRIGGER, "fgs-fail", "err" to e.javaClass.simpleName)
             }
         } else {
             WLog.ev(WLog.TRIGGER, "acl-disconnected", "dev" to WLog.maskMac(addr))
-            // сервиса нет - гасить нечего; startService на пустой сервис из фона не нужен
+            // no service to stop; no need to call startService from the background
             if (!BridgeService.alive) return
             try {
                 context.startService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO_OFF))
             } catch (e: Exception) {
-                AppLog.e("ACL: отбой сервису", e)
+                AppLog.e("ACL: service stop", e)
                 WLog.ev(WLog.TRIGGER, "fgs-fail", "err" to e.javaClass.simpleName, "action" to "off")
             }
         }
@@ -56,7 +56,7 @@ class CarAclReceiver : BroadcastReceiver() {
         else intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
 
     private companion object {
-        /** Чужих устройств у телефона много (наушники, часы): в лог не чаще раза в минуту. */
+        /** Many unrelated devices may be connected (headphones, watches): log at most once per minute. */
         val ignoreLog = MinInterval(60_000L) { SystemClock.elapsedRealtime() }
     }
 }

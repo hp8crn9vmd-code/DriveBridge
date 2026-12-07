@@ -1,15 +1,15 @@
 package com.headswap.desk.link.bt
 
-/** Что делать с очередным TARGET_INFO от ГУ. */
+/** How to handle the next TARGET_INFO from the head unit. */
 enum class P2pOnTarget { START, RESTART, SKIP }
 
-/** Чистая логика входа в P2P-группу ГУ, без android.*: проверяется JVM-тестами. */
+/** Pure head unit P2P group join logic without android.*: covered by JVM tests. */
 object P2pPolicy {
     /**
-     * Новый TARGET_INFO (ГУ шлёт его на каждое подключение Bluetooth): в группе уже - пропускаем, IP переотдаётся по
-     * IP_REQUEST; попытка идёт, но не вошли (BUSY, пир не нашёлся, Wi-Fi включили позже, ГУ сменила имя) - начинаем
-     * заново с новыми реквизитами (h126). Те же реквизиты, а попытке меньше [freshMs] - не трогаем: rejoin спрашивает
-     * TARGET_INFO раз в 5-10 с, и рестарт на каждый ответ рвал поиск и висящее приглашение (h211, Равиль 21.10).
+     * New TARGET_INFO (sent by the head unit on each Bluetooth connection): if already in group, skip; IP is resent on
+     * IP_REQUEST; if attempting but not joined (BUSY, peer missing, Wi-Fi enabled late, head unit name changed), restart
+     * with new parameters (h126). If parameters are unchanged and attempt age is below [freshMs], leave it alone: rejoin requests
+     * TARGET_INFO every 5–10 seconds, and restarting on each reply interrupted discovery and pending invitations (h211, Ravil, Oct 21).
      */
     fun onTarget(active: Boolean, joined: Boolean, same: Boolean = false, ageMs: Long = Long.MAX_VALUE, freshMs: Long = 30_000L): P2pOnTarget = when {
         joined -> P2pOnTarget.SKIP
@@ -19,9 +19,9 @@ object P2pPolicy {
     }
 
     /**
-     * Группа ГУ распалась, а Bluetooth жив (h211, Mazda G6S: задний ход дольше ~25 с): сама ГУ TARGET_INFO не шлёт,
-     * пока не переподключит Bluetooth, а это бывает только после сна машины. Просим его сами: через 2 с, 5 с, дальше
-     * раз в 10 с; null - хватит (~10 мин без входа, ГУ явно не хочет).
+     * Head unit group dissolved but Bluetooth remains alive (h211, Mazda G6S: reverse longer than about 25 seconds): head unit does not send TARGET_INFO
+     * until Bluetooth reconnects, which may occur only after vehicle sleep. Request it after 2 seconds, 5 seconds, then
+     * every 10 seconds; null means stop (about 10 minutes without joining).
      */
     fun rejoinDelayMs(attempt: Int): Long? = when {
         attempt < 0 -> null
@@ -32,9 +32,9 @@ object P2pPolicy {
     }
 
     /**
-     * Запросы TARGET_INFO на 2-й, 7-й, 17-й и 27-й секундах ГУ отвечает, но пир в эфире так и не появился (первая 30-секундная
-     * попытка входа кончилась на ~32 с): Desay G6S поднимает Wi-Fi Direct только на новом подключении Bluetooth (h211,
-     * S23 23.10: 2 мин rejoin без пира, после переподключения BT пир за 1,5 с; h185). На ~37 с рвём RFCOMM.
+     * Head unit answers TARGET_INFO requests at 2, 7, 17 and 27 seconds, but the peer never appears (the first 30-second
+     * join attempt ended at about 32 seconds): Desay G6S starts Wi-Fi Direct only on a new Bluetooth connection (h211,
+     * S23 Oct 23: two minutes of rejoin without peer, peer appeared 1.5 seconds after Bluetooth reconnection; h185). Close RFCOMM at about 37 seconds.
      */
     fun rejoinDropBt(attempt: Int): Boolean = attempt >= REJOIN_DROP_BT_AFTER
 
