@@ -541,7 +541,7 @@ open class DexSetupActivity : Activity() {
             home.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.brand(header, 48)
-        ui.text(header, "HeadSwap Desktop", 23f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        ui.text(header, "DriveBridge", 23f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         ui.button(header, "Settings") { openSettings(true) }.layoutParams = LinearLayout.LayoutParams(-2, -2)
         installedVersions = ui.text(home, "", 12f)
         renderInstalledVersions()
@@ -588,7 +588,7 @@ open class DexSetupActivity : Activity() {
             if (!accessChoiceLocked()) DesktopProfilePicker.show(this, prefs.desktopMode, { !accessChoiceLocked() }, ::selectDesktopProfile)
         }.apply { setTextColor(Color.WHITE) }
         desktopChoiceHint = ui.text(profile, "", 13f)
-        installProfileButton = ui.button(profile, "Install DriveDeck · HeadSwap") {
+        installProfileButton = ui.button(profile, "Install DriveDeck for DriveBridge") {
             startActivity(Intent(this, ComponentUpdatesActivity::class.java))
         }
         val transport = ui.section(home, "Connection type")
@@ -612,10 +612,10 @@ open class DexSetupActivity : Activity() {
         accessChangeHint = ui.text(activation, "", 13f)
         phoneActivationSection = ui.group(activation)
         ui.text(phoneActivationSection,
-            "Connect the phone to Wi-Fi and enable Wireless debugging in Developer options. On first launch, open Pair device with pairing code. Enter the six digits here or in the HeadSwap notification; keep the code window open.", 14f)
+            "Connect the phone to Wi-Fi and enable Wireless debugging in Developer options. On first launch, open Pair device with pairing code. Enter the six digits here or in the DriveBridge notification; keep the code window open.", 14f)
         phoneActivationHint = ui.text(phoneActivationSection, "", 14f)
         phonePairSection = ui.group(phoneActivationSection).apply { visibility = View.GONE }
-        ui.text(phonePairSection, "Android displays the code under Wireless debugging → Pair device with pairing code. Keep that window open and reply in the HeadSwap notification. To enter it here, use split screen. A Wi-Fi connection alone is not sufficient.", 13f)
+        ui.text(phonePairSection, "Android displays the code under Wireless debugging → Pair device with pairing code. Keep that window open and reply in the DriveBridge notification. To enter it here, use split screen. A Wi-Fi connection alone is not sufficient.", 13f)
         phonePairCode = field(phonePairSection, "Six-digit code", "", 1005, secret = true, legacyBusyControl = false)
         phoneActivationButton = ui.button(phoneActivationSection, "Activate") {
             if (PhonePairingService.replyAttempt() != null) beginPhonePair() else beginPhoneActivation()
@@ -627,13 +627,13 @@ open class DexSetupActivity : Activity() {
         computerActivationSection = ui.group(activation)
         computerActivationInstructions = ui.text(computerActivationSection, "", 14f).apply { setTextIsSelectable(true) }
         ui.text(computerActivationSection,
-            "The commands grant application access. On Android 17, automatic recovery after USB reconnection also requires Wi-Fi activation: the computer key does not replace HeadSwap's own pairing.", 13f)
+            "The commands grant application access. On Android 17, automatic recovery after USB reconnection also requires Wi-Fi activation: the computer key does not replace DriveBridge's own pairing.", 13f)
         if (wizardStep) {
             ui.text(computerActivationSection, "The button below copies the computer commands. Run them in a terminal and finish setup here.", 13f)
             wizardComputerAction = ui.button(computerActivationSection, "Activate") {
                 val guide = DesktopActivationGuide.instructions(prefs.usbPlaybackAudio, prefs.desktopPanelControl)
                 getSystemService(android.content.ClipboardManager::class.java)
-                    .setPrimaryClip(android.content.ClipData.newPlainText("HeadSwap Desktop activation", guide))
+                    .setPrimaryClip(android.content.ClipData.newPlainText("DriveBridge activation", guide))
                 android.widget.Toast.makeText(this, "Instructions and commands copied", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
@@ -643,13 +643,13 @@ open class DexSetupActivity : Activity() {
         }
         shizukuSetup = ui.group(activation).apply { visibility = View.GONE }
 
-        shizukuHelp = ui.text(shizukuSetup, "Start Shizuku and grant HeadSwap Desktop access once. While Shizuku is running, connect CarLife using the selected method. Restart the service after rebooting the phone.")
+        shizukuHelp = ui.text(shizukuSetup, "Start Shizuku and grant DriveBridge access once. While Shizuku is running, connect CarLife using the selected method. Restart the service after rebooting the phone.")
         shizukuManagerButton = ui.button(shizukuSetup, "Open Shizuku") { openShizuku() }
         shizukuGrantButton = ui.button(shizukuSetup, "Grant Shizuku access") { beginShizuku(explicit = true) }
 
         setup = ui.group(activation)
         ui.text(setup, "DeX pairing over ADB", 16f, true)
-        ui.text(setup, "Enable Wi-Fi and wireless debugging. Open Settings and HeadSwap Desktop in split screen, then choose Pair device with pairing code in the debugging settings.")
+        ui.text(setup, "Enable Wi-Fi and wireless debugging. Open Settings and DriveBridge in split screen, then choose Pair device with pairing code in the debugging settings.")
         ui.text(setup, "Keep the code window open until completion. Only the code is required here; the application discovers the phone automatically.", 14f, true)
         ui.button(setup, "Open debugging settings") { withNetworkPermission { openDebugSettings() } }
         code = field(setup, "Six-digit code", "", 1003, secret = true)
@@ -705,7 +705,7 @@ open class DexSetupActivity : Activity() {
             prefs.initialSetupInProgress = false
             finish()
         }
-        finishComputerAccess = ui.button(activation, "End access and close HeadSwap") {
+        finishComputerAccess = ui.button(activation, "End access and close DriveBridge") {
             finishActivationForBackendChange()
         }
         activationRepairSection = ui.section(activation, "Activation setup incomplete").apply { visibility = View.GONE }
@@ -720,7 +720,7 @@ open class DexSetupActivity : Activity() {
         buildDisplaySettings()
         buildOutputSettings()
         buildPermissionSettings()
-        val components = settingsNavigator.block("HeadSwap Desktop components")
+        val components = settingsNavigator.block("DriveBridge components")
         ui.button(components, "Install and update components") {
             startActivity(Intent(this, com.headswap.desk.update.ComponentUpdatesActivity::class.java))
         }
@@ -823,10 +823,10 @@ open class DexSetupActivity : Activity() {
             prefs.autoMusicPlayback = it
         }
         ui.help(autoMusicChoice.row, "Automatically resume music on connection") {
-            "In HeadSwap Access mode, music resumes after video and audio are ready. Open a player and start a track first: the feature resumes existing playback. Automatic resumption is not yet available in Shizuku mode."
+            "In DriveBridge Access mode, music resumes after video and audio are ready. Open a player and start a track first: the feature resumes existing playback. Automatic resumption is not yet available in Shizuku mode."
         }
         phoneSettings = settingsNavigator.subpage("phone-display", "Phone screen control", "")
-        ui.text(phoneSettings, "When control is disabled, the phone manages its own screen. When enabled, HeadSwap manages screen blanking while connected to CarLife.")
+        ui.text(phoneSettings, "When control is disabled, the phone manages its own screen. When enabled, DriveBridge manages screen blanking while connected to CarLife.")
         panelControlChoice = ui.toggle(phoneSettings, "Phone display control", prefs.desktopPanelControl) { checked ->
             if (!applyingAccessChoice && !accessChoiceLocked()) {
                 prefs.desktopPanelControl = checked
@@ -879,7 +879,7 @@ open class DexSetupActivity : Activity() {
             renderSettingsOverview()
         }
         ui.help(navigationChoice.row, "Navigation guidance on instrument cluster and HUD") {
-            "Grant HeadSwap notification access and start route guidance. On Android 16 and later, HeadSwap can also read the turn and distance from the Navigator or Maps card in the open head unit window. Guidance appears if the head unit has subscribed to navigation."
+            "Grant DriveBridge notification access and start route guidance. On Android 16 and later, DriveBridge can also read the turn and distance from the Navigator or Maps card in the open head unit window. Guidance appears if the head unit has subscribed to navigation."
         }
         streetNamesChoice = ui.toggle(hud, "Show street names", clusterPrefs.metaNaviStreetNames) {
             clusterPrefs.metaNaviStreetNames = it
@@ -893,7 +893,7 @@ open class DexSetupActivity : Activity() {
                 "Open application notification settings on the phone and allow notifications for the navigation app.")
         }
         ui.help(appNotifications, "Application notification settings") {
-            "Opens Android system settings. Allow route guidance notifications for the navigation app so HeadSwap can transmit guidance."
+            "Opens Android system settings. Allow route guidance notifications for the navigation app so DriveBridge can transmit guidance."
         }
 
     }
@@ -960,7 +960,7 @@ open class DexSetupActivity : Activity() {
         if (notificationBlock != null) missing += when (notificationBlock) {
             PairingNotificationBlock.CODE_CHANNEL -> "code entry notification"
             PairingNotificationBlock.PROGRESS_CHANNEL -> "activation notifications"
-            PairingNotificationBlock.APP -> "HeadSwap notifications"
+            PairingNotificationBlock.APP -> "DriveBridge notifications"
         }
         settingsNavigator.summary("permissions", when {
             missing.isNotEmpty() -> "Setup required: ${missing.joinToString(", ")}"
@@ -990,7 +990,7 @@ open class DexSetupActivity : Activity() {
         if (open && settingsPage.visibility != View.VISIBLE) settingsNavigator.open(null)
         homePage.visibility = if (open) View.GONE else View.VISIBLE
         settingsPage.visibility = if (open) View.VISIBLE else View.GONE
-        setTitle(if (open) "Settings" else "HeadSwap Desktop")
+        setTitle(if (open) "Settings" else "DriveBridge")
         if (open) renderSettingsOverview()
     }
 
@@ -1021,7 +1021,7 @@ open class DexSetupActivity : Activity() {
 
 
     private fun accessLabel(mode: DesktopAccessMode): String = when (mode) {
-        DesktopAccessMode.COMPUTER -> "HeadSwap Access"
+        DesktopAccessMode.COMPUTER -> "DriveBridge Access"
         DesktopAccessMode.SHIZUKU -> "Shizuku"
         DesktopAccessMode.LEGACY_ADB -> "Built-in ADB (fallback)"
     }
@@ -1077,7 +1077,7 @@ open class DexSetupActivity : Activity() {
 
     private fun showBackendHandoff(next: DesktopAccessMode) {
         AlertDialog.Builder(this).setTitle("Switch to ${accessLabel(next)}")
-            .setMessage("End the current activation first. HeadSwap will close and release the desktop service. Then reopen the application and select again.")
+            .setMessage("End the current activation first. DriveBridge will close and release the desktop service. Then reopen the application and select again.")
             .setPositiveButton("End access and close") { _, _ -> finishActivationForBackendChange() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -1089,7 +1089,7 @@ open class DexSetupActivity : Activity() {
             cancelContinuation()
             val recovery = if (IndependentRecoveryAccess.hasManagedState(this))
                 " The additional debugging mode will be closed if its owner is verified. If restoration cannot be confirmed, the incomplete setup message will remain at the next launch." else ""
-            showState("Ending HeadSwap access…", "The application will close after releasing the desktop.$recovery", busy = true)
+            showState("Ending DriveBridge access…", "The application will close after releasing the desktop.$recovery", busy = true)
             renderAccessControls()
         }
     }
@@ -1199,7 +1199,7 @@ open class DexSetupActivity : Activity() {
                 showShizukuSetup(status)
                 if (!explicit) return
                 shizukuPermissionToken = flow.token
-                showState("Grant Shizuku access", "Confirm the request for HeadSwap Desktop. The connection will then continue automatically.", busy = true)
+                showState("Grant Shizuku access", "Confirm the request for DriveBridge. The connection will then continue automatically.", busy = true)
                 try { DexPrivilegeAccess.requestPermission(REQUEST_SHIZUKU) }
                 catch (_: Exception) {
                     shizukuPermissionToken = null
@@ -1243,7 +1243,7 @@ open class DexSetupActivity : Activity() {
         if (!canBeginWork()) return
         prepareAttempt(explicit)
         if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) {
-            showState("Choose Android Desktop or DriveDeck", "HeadSwap Access without Shizuku does not yet support Samsung DeX. Change the desktop profile.")
+            showState("Choose Android Desktop or DriveDeck", "DriveBridge Access without Shizuku does not yet support Samsung DeX. Change the desktop profile.")
             return
         }
         if (DelegatedDesktopAccess.isReady(this)) readyWithDesktop() else {
@@ -1264,9 +1264,9 @@ open class DexSetupActivity : Activity() {
         setup.visibility = View.GONE
         shizukuSetup.visibility = View.GONE
         if (DelegatedDesktopAccess.isReady(this)) {
-            showState("HeadSwap Access active", "Connect CarLife using the selected method. The desktop will start automatically.")
+            showState("DriveBridge Access active", "Connect CarLife using the selected method. The desktop will start automatically.")
         } else {
-            showState("Activation required", "Activate HeadSwap, then connect CarLife using the selected method.")
+            showState("Activation required", "Activate DriveBridge, then connect CarLife using the selected method.")
         }
     }
 
@@ -1315,12 +1315,12 @@ open class DexSetupActivity : Activity() {
             return
         }
         if (DesktopActivationCoordinator.currentStep(this) == DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED) {
-            showState("Access update required", "The selected features require additional permissions. End the current access using the button below, reopen HeadSwap and reactivate.")
+            showState("Access update required", "The selected features require additional permissions. End the current access using the button below, reopen DriveBridge and reactivate.")
             return
         }
         if (independentRecoveryApplicable() && !prefs.independentRecoveryWithoutWifi) {
             AlertDialog.Builder(this).setTitle("Automatic recovery")
-                .setMessage("To recover after USB disconnection, HeadSwap will enable network ADB debugging for previously authorized keys. It is accessible through network interfaces without TLS. This mode lasts until normal ADB mode is restored or the phone reboots.")
+                .setMessage("To recover after USB disconnection, DriveBridge will enable network ADB debugging for previously authorized keys. It is accessible through network interfaces without TLS. This mode lasts until normal ADB mode is restored or the phone reboots.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Allow and activate") { _, _ ->
                     if (canStartPhoneActivation()) {
@@ -1358,16 +1358,16 @@ open class DexSetupActivity : Activity() {
                 PhonePairingService.notificationBlock(this, !prefs.hasPaired)?.let { showPairingNotificationBlocked(it, openSettings) }
                 return@withNetworkPermission
             }
-            showState("Activation on phone", "Checking access. If a new code is needed, enter it here or in the HeadSwap notification.", busy = true)
+            showState("Activation on phone", "Checking access. If a new code is needed, enter it here or in the DriveBridge notification.", busy = true)
             if (openSettings) openDebugSettings()
         }
     }
 
     private fun showPairingNotificationBlocked(block: PairingNotificationBlock, openSettings: Boolean = !prefs.hasPaired) {
         val reason = when (block) {
-            PairingNotificationBlock.APP -> "HeadSwap notifications are disabled."
+            PairingNotificationBlock.APP -> "DriveBridge notifications are disabled."
             PairingNotificationBlock.CODE_CHANNEL -> "The pairing code entry channel is disabled."
-            PairingNotificationBlock.PROGRESS_CHANNEL -> "The HeadSwap activation channel is disabled."
+            PairingNotificationBlock.PROGRESS_CHANNEL -> "The DriveBridge activation channel is disabled."
         }
         AlertDialog.Builder(this).setTitle("Pairing code entry")
             .setMessage("$reason Enable notifications or continue entering the code in the application. Both belong to the same activation.")
@@ -1435,7 +1435,7 @@ open class DexSetupActivity : Activity() {
     private fun confirmRestoreDebugMode() {
         if (accessChoiceLocked() || !DesktopActivationUiPolicy.showRepair(IndependentRecoveryAccess.snapshot(this).kind)) return
         AlertDialog.Builder(this).setTitle("Restore normal ADB mode?")
-            .setMessage("The additional network ADB mode used by HeadSwap will be disabled. Debugging connections, including those of computers and other applications, may be interrupted. Android Wireless debugging settings will be preserved. Desktop access may require Wi-Fi reactivation.")
+            .setMessage("The additional network ADB mode used by DriveBridge will be disabled. Debugging connections, including those of computers and other applications, may be interrupted. Android Wireless debugging settings will be preserved. Desktop access may require Wi-Fi reactivation.")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Restore normal mode") { _, _ -> restoreDebugMode() }.show()
     }
@@ -1480,7 +1480,7 @@ open class DexSetupActivity : Activity() {
         if (status.phase == PhoneActivationStatus.Phase.PENDING &&
             status.activationBinding != PhoneCommittedActivationPolicy.Binding.OTHER) {
             phoneLaunchCommitted = true
-            showState("Enabling HeadSwap access…", "Checking independent display startup. Activation will continue automatically.", busy = true)
+            showState("Enabling DriveBridge access…", "Checking independent display startup. Activation will continue automatically.", busy = true)
             return true
         }
         val ready = DesktopAccess.activationSetupComplete(this)
@@ -1497,7 +1497,7 @@ open class DexSetupActivity : Activity() {
             if (force || phoneStatusSeen != "live-ready") {
                 phoneStatusSeen = "live-ready"
                 cancelContinuation()
-                showState("HeadSwap Access active", "Connect CarLife using the selected method. Reactivation checks access without unnecessary pairing.")
+                showState("DriveBridge Access active", "Connect CarLife using the selected method. Reactivation checks access without unnecessary pairing.")
                 if (!setupRequested && !stopped && visible && !intent.getBooleanExtra(EXTRA_RETURN_TO_SETUP, false)) readyWithDesktop()
                 return true
             }
@@ -1539,7 +1539,7 @@ open class DexSetupActivity : Activity() {
         when (status.phase) {
             PhoneActivationStatus.Phase.PENDING -> {
                 phoneLaunchCommitted = true
-                showState("Enabling HeadSwap access…", "Wait for the restart and activation result.", busy = true)
+                showState("Enabling DriveBridge access…", "Wait for the restart and activation result.", busy = true)
                 return true
             }
             PhoneActivationStatus.Phase.FAILED -> if (force || phoneStatusSeen != key || phoneLaunchCommitted) {
@@ -1562,9 +1562,9 @@ open class DexSetupActivity : Activity() {
         shizukuManagerButton.updateText(if (status == DexPrivilegeAccess.Status.NOT_INSTALLED) "Install Shizuku" else "Open Shizuku")
         val instruction = when (status) {
             DexPrivilegeAccess.Status.NOT_INSTALLED -> "Install Shizuku from its official page, start it and return here."
-            DexPrivilegeAccess.Status.NOT_RUNNING -> "The Shizuku service is not running. Open and start it; HeadSwap will continue connecting automatically when you return."
-            DexPrivilegeAccess.Status.PERMISSION_REQUIRED -> if (denied) "Access not granted. Select Connect to retry the request." else "Select Connect and grant HeadSwap Desktop access in the Shizuku prompt."
-            DexPrivilegeAccess.Status.DENIED_PERMANENTLY -> "Open Shizuku → Authorized applications and authorize HeadSwap Desktop. Then return here."
+            DexPrivilegeAccess.Status.NOT_RUNNING -> "The Shizuku service is not running. Open and start it; DriveBridge will continue connecting automatically when you return."
+            DexPrivilegeAccess.Status.PERMISSION_REQUIRED -> if (denied) "Access not granted. Select Connect to retry the request." else "Select Connect and grant DriveBridge access in the Shizuku prompt."
+            DexPrivilegeAccess.Status.DENIED_PERMANENTLY -> "Open Shizuku → Authorized applications and authorize DriveBridge. Then return here."
             DexPrivilegeAccess.Status.READY -> "Connect CarLife using the selected method; the desktop will start automatically. A running Shizuku service does not require Wi-Fi for USB connections."
         }
         shizukuHelp.updateText(if (status == DexPrivilegeAccess.Status.NOT_INSTALLED)
@@ -1630,8 +1630,8 @@ open class DexSetupActivity : Activity() {
     private fun activationExplanation(status: DesktopActivationUiPolicy.Status): String = when (status.state) {
         DesktopActivationUiPolicy.State.ACTIVATING -> hint.text.toString()
         DesktopActivationUiPolicy.State.INCOMPLETE -> "Permissions are preserved, but the current activation check is incomplete. Select Reactivate."
-        DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "Activate HeadSwap using the selected method, then connect CarLife."
-        DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "The selected features require additional permissions. End the current access using the button below, reopen HeadSwap and reactivate."
+        DesktopActivationUiPolicy.State.NEEDS_ACCESS -> "Activate DriveBridge using the selected method, then connect CarLife."
+        DesktopActivationUiPolicy.State.NEEDS_UPDATED_ACCESS -> "The selected features require additional permissions. End the current access using the button below, reopen DriveBridge and reactivate."
         DesktopActivationUiPolicy.State.DESKTOP_UNAVAILABLE -> "Application permissions are preserved, but the independent display is unavailable. Retry the connection; if recovery does not finish, reactivate."
         DesktopActivationUiPolicy.State.CONNECTED -> listOf("Video is being sent to CarLife. ${DesktopAudioState.status}", recoveryExplanation(status)).filter(String::isNotBlank).joinToString("\n")
         DesktopActivationUiPolicy.State.ACCESS_ACTIVE -> listOf("Application permissions and desktop are available.", recoveryExplanation(status)).filter(String::isNotBlank).joinToString("\n")
@@ -1671,7 +1671,7 @@ open class DexSetupActivity : Activity() {
         wirelessSetupButton.visibility = if (wirelessSelected) View.VISIBLE else View.GONE
         wirelessSetupButton.isEnabled = enabled
         accessHint.updateText(when {
-            computerReady && !DelegatedDesktopInstrumentation.keyboardRoutingReady -> "HeadSwap is waiting for the head unit keyboard."
+            computerReady && !DelegatedDesktopInstrumentation.keyboardRoutingReady -> "DriveBridge is waiting for the head unit keyboard."
             desktop -> "$transportLabel CarLife · ${prefs.desktopResolutionLabel}"
             else -> "$transportLabel CarLife · DeX over ADB · 1280 × 720"
         })
@@ -1683,7 +1683,7 @@ open class DexSetupActivity : Activity() {
         desktopChoice.isEnabled = enabled
         installProfileButton.visibility = if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled) View.VISIBLE else View.GONE
         desktopChoiceHint.updateText(if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled)
-            "Install DriveDeck · HeadSwap from Components for this profile. The regular DriveDeck version is not compatible."
+            "Install DriveDeck for DriveBridge from Components for this profile. The regular DriveDeck version is not compatible."
             else if (!enabled) "Stop the connection to change the profile."
             else when (prefs.desktopMode) {
                 DesktopModePolicy.DRIVEDECK -> "Map and player side by side on the head unit."
@@ -1722,7 +1722,7 @@ open class DexSetupActivity : Activity() {
         usbAudioChoice.setEnabled(enabled && prefs.useDelegated)
         autoMusicChoice.setEnabled(prefs.useDelegated)
         usbAudioHelp = when {
-            !prefs.useDelegated -> "Audio transmission to CarLife is available in HeadSwap Access mode. Audio can remain on the car's Bluetooth connection here."
+            !prefs.useDelegated -> "Audio transmission to CarLife is available in DriveBridge Access mode. Audio can remain on the car's Bluetooth connection here."
             !enabled -> "Stop the connection to change audio routing. ${if (prefs.usbPlaybackAudio) "Music and guidance are sent through CarLife." else "Audio remains on the phone's normal output."}"
             !prefs.usbPlaybackAudio -> "Audio remains on the phone's normal output, such as car Bluetooth."
             !DesktopAudioAccess.hasPermission(this) -> "Audio transmission is selected. Activate access to send phone music and guidance to CarLife."
@@ -1738,7 +1738,7 @@ open class DexSetupActivity : Activity() {
         applyingAccessChoice = true
         try { panelControlChoice.control.isChecked = prefs.desktopPanelControl } finally { applyingAccessChoice = false }
         panelControlChoice.setEnabled(enabled && desktop)
-        settingsNavigator.summary("phone-display", if (prefs.desktopPanelControl) "Controlled by HeadSwap Desktop" else "Controlled by phone")
+        settingsNavigator.summary("phone-display", if (prefs.desktopPanelControl) "Controlled by DriveBridge" else "Controlled by phone")
         phoneControlDetails.visibility = View.VISIBLE
         idleModeChoice.isEnabled = desktop && prefs.desktopPanelControl
         idleTimeoutChoice.isEnabled = desktop && prefs.desktopPanelControl
@@ -1746,11 +1746,11 @@ open class DexSetupActivity : Activity() {
             !desktop -> "Screen control is unavailable in fallback ADB DeX mode. Use Shizuku or the Android Desktop profile."
             !enabled -> "Stop the connection to change screen control access. The method and timer of an already enabled feature can be adjusted below."
             !prefs.desktopPanelControl -> "Enable screen control to change the blanking method and timer. Saved values are shown below."
-            prefs.phoneScreenMode == PhoneIdleMode.CURTAIN -> "Keep HeadSwap open on the phone. Double-tap to remove dimming."
+            prefs.phoneScreenMode == PhoneIdleMode.CURTAIN -> "Keep DriveBridge open on the phone. Double-tap to remove dimming."
             PhonePanelPolicy.prefersCurtain -> "On this model, hardware power-off may blank the head unit video. Select Dim screen to preserve video."
             DelegatedPanelAccess.unsupportedThisActivation -> PhoneActivationPolicy.PANEL_MESSAGE
-            !DelegatedPanelAccess.isAvailable(this) -> "For the timer and double-tap, reactivate on the phone or with --screen on a computer. HeadSwap will request panel control and screen activity timing access."
-            else -> "Before turning off the panel, HeadSwap opens its own screen for double-tap. The previous phone application may pause until wake-up."
+            !DelegatedPanelAccess.isAvailable(this) -> "For the timer and double-tap, reactivate on the phone or with --screen on a computer. DriveBridge will request panel control and screen activity timing access."
+            else -> "Before turning off the panel, DriveBridge opens its own screen for double-tap. The previous phone application may pause until wake-up."
         }
         panelControlStatus.updateText(when {
             DexState.phoneScreenError != null -> DexState.phoneScreenError.orEmpty()
@@ -1808,7 +1808,7 @@ open class DexSetupActivity : Activity() {
             BridgeService.alive || DexState.running -> "To reactivate, first stop the connection on the home screen."
             baseReady -> "Existing access is checked first. If it is ready, new codes and a Wi-Fi connection are not needed."
             prefs.hasPaired -> "Saved pairing is checked automatically. A new code is needed only if Android removed authorization."
-            else -> "Enter the code once. HeadSwap uses saved pairing on reactivation."
+            else -> "Enter the code once. DriveBridge uses saved pairing on reactivation."
         })
     }
 
@@ -1816,7 +1816,7 @@ open class DexSetupActivity : Activity() {
         if (prefs.desktopMode == DesktopModePolicy.SAMSUNG_DEX) return ""
         return "\n" + when (DexState.independentPhoneLock) {
             true -> "Locking the phone does not turn off the head unit display."
-            false -> "Use HeadSwap screen blanking with this firmware."
+            false -> "Use DriveBridge screen blanking with this firmware."
             null -> "Display independence from phone locking has not yet been confirmed."
         }
     }
@@ -1866,7 +1866,7 @@ open class DexSetupActivity : Activity() {
         idleModeChoice.updateText("Blanking method: ${mode.label} ▾")
         idleTimeoutChoice.updateText("Blank after: ${if (prefs.phoneTimerEnabled) prefs.phoneIdleTimeout.label else "No timer"} ▾")
         idleModeHelp = when {
-            mode == PhoneIdleMode.CURTAIN -> "The HeadSwap window on the phone is dimmed. Keep it open. Double-tap the screen to restore the picture."
+            mode == PhoneIdleMode.CURTAIN -> "The DriveBridge window on the phone is dimmed. Keep it open. Double-tap the screen to restore the picture."
             prefs.useDelegated && DelegatedPanelAccess.unsupportedThisActivation -> PhoneActivationPolicy.PANEL_MESSAGE
             prefs.useDelegated && !DelegatedPanelAccess.hasPermission(this) -> "For hardware panel power-off, reactivate with screen control enabled."
             else -> "Phone panel power is turned off during projection. Double-tap restores the picture."
@@ -1900,12 +1900,12 @@ open class DexSetupActivity : Activity() {
     private fun beginConnect(explicit: Boolean) {
         if (!visible || endingComputerAccess || phoneLaunchCommitted || PhonePairingService.active) return
         if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK && !driveDeckInstalled) {
-            showState("Install DriveDeck · HeadSwap", "Open Components and install the adapted DriveDeck, then return to the connection.")
+            showState("Install DriveDeck for DriveBridge", "Open Components and install the adapted DriveDeck, then return to the connection.")
             return
         }
         if (DesktopBackendTransitionPolicy.blocksProjection(DelegatedDesktopAccess.ownsActivation, prefs.accessMode)) {
             if (explicit) showBackendHandoff(prefs.accessMode)
-            else showState("End previous activation", "Select End access and close HeadSwap, then open the application to connect through ${accessLabel(prefs.accessMode)}.")
+            else showState("End previous activation", "Select End access and close DriveBridge, then open the application to connect through ${accessLabel(prefs.accessMode)}.")
             return
         }
         if (WirelessPrefs(this).mode != CarLifeConnectionMode.WIFI) Actions.observeUsbConnection(this)

@@ -113,7 +113,7 @@ class PhonePairingService : Service() {
                 val forcePair = intent.getBooleanExtra(FORCE_PAIR, false)
                 resumingCommitted = intent.getBooleanExtra(RESUME_COMMITTED, false)
                 if (resumingCommitted && !DelegatedDesktopAccess.isReady(this)) {
-                    finish("HeadSwap access ended. Select Activate to grant it again.")
+                    finish("DriveBridge access ended. Select Activate to grant it again.")
                     return START_NOT_STICKY
                 }
                 val step = DesktopActivationCoordinator.currentStep(this)
@@ -125,7 +125,7 @@ class PhonePairingService : Service() {
                 }
                 inAppOnly = intent.getBooleanExtra(IN_APP_ONLY, false)
                 if (!inAppOnly && !DesktopActivationCoordinator.isReady(this) && notificationBlock(this, forcePair || !prefs.hasPaired) != null) {
-                    finish("Activation notifications are disabled. Open HeadSwap and select in-app entry.")
+                    finish("Activation notifications are disabled. Open DriveBridge and select in-app entry.")
                     return START_NOT_STICKY
                 }
                 cancelled = false
@@ -134,7 +134,7 @@ class PhonePairingService : Service() {
                     if (it.activationBinding == PhoneCommittedActivationPolicy.Binding.CURRENT) it.startedElapsedMs else Long.MIN_VALUE
                 }
                 PhoneActivationStatus.clearFinished(this)
-                publish(Phase.CHECKING, "Checking HeadSwap readiness…")
+                publish(Phase.CHECKING, "Checking DriveBridge readiness…")
                 if (PhonePairingPromptPolicy.offer(DesktopActivationCoordinator.isReady(this), forcePair,
                         step == DesktopReadinessPolicy.Step.RECONFIGURATION_REQUIRED)) {
                     showCode(null, optional = true)
@@ -155,8 +155,8 @@ class PhonePairingService : Service() {
                         AppLog.i("PHONE notification reply expired: activation attempt no longer active", false)
                         notifications.cancel(CODE_ID)
                         notifyResult(this, if (DesktopActivationCoordinator.isReady(this))
-                            "HeadSwap is already activated. CarLife can now connect."
-                        else "Activation attempt was interrupted or expired. Open HeadSwap and select Activate again.")
+                            "DriveBridge is already activated. CarLife can now connect."
+                        else "Activation attempt was interrupted or expired. Open DriveBridge and select Activate again.")
                     }
                     else -> {
                         AppLog.i("PHONE notification reply ignored: stale prompt or code already in progress", false)
@@ -193,7 +193,7 @@ class PhonePairingService : Service() {
             startForeground(PROGRESS_ID, progress("Continuing activation…"), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
         } catch (_: RuntimeException) {
             codeGate?.cancel()
-            notifyResult(this, "Android stopped the service. Open HeadSwap and retry activation; saved pairing remains.")
+            notifyResult(this, "Android stopped the service. Open DriveBridge and retry activation; saved pairing remains.")
             return false
         }
         active = true
@@ -259,7 +259,7 @@ class PhonePairingService : Service() {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
                                     DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing recovery without Wi-Fi…", Phase.PREPARING_RECOVERY)
                                     DesktopActivationCoordinator.Stage.RECOVERING_DESKTOP -> update("Preparing desktop…", Phase.RECOVERING_DESKTOP)
-                                    DesktopActivationCoordinator.Stage.DISPATCHED -> update("Enabling access. HeadSwap will now restart…", Phase.DISPATCHED)
+                                    DesktopActivationCoordinator.Stage.DISPATCHED -> update("Enabling access. DriveBridge will now restart…", Phase.DISPATCHED)
                                 }
                                 if (stage != DesktopActivationCoordinator.Stage.DISPATCHED) showCode(null, optional = true)
                             }, {
@@ -285,7 +285,7 @@ class PhonePairingService : Service() {
                         }
                         if (!completed) continue
                         waitingCode = false
-                        update("HeadSwap is ready to connect.", Phase.READY)
+                        update("DriveBridge is ready to connect.", Phase.READY)
                         return
                     }
                     val deadline = SystemClock.elapsedRealtime() + PhoneActivationPolicy.DEADLINE_MS
@@ -298,7 +298,7 @@ class PhonePairingService : Service() {
                                             checkActive()
                                             completeCommittedActivation(this, completionReceiptStarted)
                                         }
-                                        update("HeadSwap is ready to connect.", Phase.READY)
+                                        update("DriveBridge is ready to connect.", Phase.READY)
                                         return
                                     }
                                     throw DesktopPreparationException("Access granted, but desktop is not ready. Retry activation.")
@@ -308,7 +308,7 @@ class PhonePairingService : Service() {
                             }
                         }
                     }
-                    throw DesktopPreparationException("Startup result is not yet confirmed. Open HeadSwap.")
+                    throw DesktopPreparationException("Startup result is not yet confirmed. Open DriveBridge.")
                 } catch (error: Exception) {
                     checkActive()
                     // Closing the current request only interrupts its probe. The same worker then pairs.
@@ -331,7 +331,7 @@ class PhonePairingService : Service() {
             AppLog.i("PHONE notification activation failed: ${DexAccessDiagnostics.safeTrace(error)}")
             failure = when (error) {
                 is DexAccessException, is DesktopPreparationException -> error.message
-                else -> "Could not prepare HeadSwap. Check Wi-Fi and wireless debugging, then retry activation."
+                else -> "Could not prepare DriveBridge. Check Wi-Fi and wireless debugging, then retry activation."
             }
         } finally {
             coordinator = null
@@ -491,8 +491,8 @@ class PhonePairingService : Service() {
         val prompt = if (savedRetryAllowed)
             "Saved pairing is preserved. Enable Wi-Fi and Wireless debugging; verification continues automatically. A new code is optional; enter it only if you opened a new Android pairing window."
         else if (inAppOnly)
-            "Open the pairing window in wireless debugging. Enter 6 digits in HeadSwap."
-        else "Open the pairing window in wireless debugging. Enter 6 digits here or in the HeadSwap notification."
+            "Open the pairing window in wireless debugging. Enter 6 digits in DriveBridge."
+        else "Open the pairing window in wireless debugging. Enter 6 digits here or in the DriveBridge notification."
         val message = listOfNotNull(problem, if (blocked) "Code entry notification is disabled." else null, prompt).joinToString("\n")
         if (!optional) {
             publish(Phase.WAITING_CODE, message)
@@ -525,7 +525,7 @@ class PhonePairingService : Service() {
     private fun progress(text: String): Notification = Notification.Builder(this, PROGRESS_CHANNEL)
         .setSmallIcon(R.drawable.ic_stat_headswap)
         .setLargeIcon(BrandArtwork.bitmap(resources))
-        .setContentTitle("HeadSwap Desktop activation")
+        .setContentTitle("DriveBridge activation")
         .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
         .setContentIntent(openApp(this)).setOnlyAlertOnce(true).setOngoing(true)
         .setVisibility(Notification.VISIBILITY_SECRET)
@@ -538,7 +538,7 @@ class PhonePairingService : Service() {
         return Notification.Builder(this, CODE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_headswap)
             .setLargeIcon(BrandArtwork.bitmap(resources))
-            .setContentTitle("HeadSwap · enter pairing code")
+            .setContentTitle("DriveBridge · enter pairing code")
             .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(settings).setOngoing(true).setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_SECRET)
@@ -573,7 +573,7 @@ class PhonePairingService : Service() {
             IndependentRecoveryAccess.Kind.DISABLED -> "Preparation canceled."
         } else null
         publish(if (cancelled) Phase.CANCELLED else if (failure != null) Phase.FAILED else Phase.READY,
-            cancelledMessage ?: failure ?: "HeadSwap is ready to connect.")
+            cancelledMessage ?: failure ?: "DriveBridge is ready to connect.")
         codeGate?.cancel()
         waitingCode = false
         notifications.cancel(CODE_ID)
@@ -681,7 +681,7 @@ class PhonePairingService : Service() {
         }
         fun start(context: Context, forcePair: Boolean = false, allowWithoutNotification: Boolean = false): android.content.ComponentName? {
             if (!allowWithoutNotification && !DesktopActivationCoordinator.isReady(context) && notificationBlock(context, forcePair || !DexPrefs(context).hasPaired) != null) {
-                status = "Activation notifications are disabled. Open HeadSwap and select manual entry or notification settings."
+                status = "Activation notifications are disabled. Open DriveBridge and select manual entry or notification settings."
                 return null
             }
             return context.startForegroundService(
@@ -702,7 +702,7 @@ class PhonePairingService : Service() {
                 .putExtra(Settings.EXTRA_CHANNEL_ID, if (block == PairingNotificationBlock.CODE_CHANNEL) CODE_CHANNEL else PROGRESS_CHANNEL)
         private fun createChannels(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(NotificationChannel(PROGRESS_CHANNEL, "HeadSwap activation", NotificationManager.IMPORTANCE_LOW))
+            manager.createNotificationChannel(NotificationChannel(PROGRESS_CHANNEL, "DriveBridge activation", NotificationManager.IMPORTANCE_LOW))
             manager.createNotificationChannel(NotificationChannel(CODE_CHANNEL, "Pairing code entry", NotificationManager.IMPORTANCE_HIGH))
         }
         private fun openApp(context: Context) = PendingIntent.getActivity(context, 7,
@@ -711,7 +711,7 @@ class PhonePairingService : Service() {
             createChannels(context)
             context.getSystemService(NotificationManager::class.java).notify(RESULT_ID, Notification.Builder(context, PROGRESS_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_headswap)
-                .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("HeadSwap Desktop")
+                .setLargeIcon(BrandArtwork.bitmap(context.resources)).setContentTitle("DriveBridge")
                 .setContentText(text).setStyle(Notification.BigTextStyle().bigText(text))
                 .setContentIntent(openApp(context)).setAutoCancel(true).build())
         }

@@ -11,3 +11,9 @@ Found an inherited UI mismatch: the connection summary recognized AA status but 
 The first-run UI and component screen now identify DriveBridge and link to the verified offline companion preparation page. Signature validation remains unchanged.
 
 Vehicle tests and Android 12 compatibility are excluded from scope. Full build and tests are required before merging.
+
+## Additional identity review
+
+The desktop activation screen, permission descriptions and phone pairing notifications use the DriveBridge display name. Package IDs, ADB commands, intent actions, notification channel IDs and external component publisher identifiers remain unchanged. The upstream CarBridge asset naming convention and publisher pin are retained intentionally.
+
+The optional companion is prepared using the published code334 signature-only patch. Download the original adapted APK and offline HTML patch from the component release page, select the original file, reconstruct the verified APK and install it manually. The previous differently signed companion must be removed after backup. No private signing key is included in the patch. The SHA-256 and matching certificate are verified by the companion workflow; this does not claim runtime testing.
