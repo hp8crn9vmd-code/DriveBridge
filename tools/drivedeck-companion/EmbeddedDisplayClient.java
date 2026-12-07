@@ -245,7 +245,7 @@ public final class EmbeddedDisplayClient {
         Display display = renderer.getDisplay();
         if (display == null && host != null) display = host.getDisplay();
         if (expected <= 0 || display == null || !display.isValid() || display.getDisplayId() != expected) {
-            throw new IllegalArgumentException("Рабочий стол недоступен. Подключите HeadSwap заново.");
+            throw new IllegalArgumentException("Desktop unavailable. Reconnect HeadSwap.");
         }
         DisplayMetrics metrics = new DisplayMetrics();
         display.getRealMetrics(metrics);
@@ -370,7 +370,7 @@ public final class EmbeddedDisplayClient {
             if (service != null && service == gateway && parent > 0 && (gatewayCapabilities & 64) != 0) {
                 try { accepted = service.openNotification(parent, key, pkg); } catch (RemoteException | RuntimeException ignored) {}
             }
-            if (!accepted) MAIN.post(() -> Toast.makeText(context, "Уведомление недоступно. Откройте приложение из меню.", Toast.LENGTH_SHORT).show());
+            if (!accepted) MAIN.post(() -> Toast.makeText(context, "Notification unavailable. Open the application from the menu.", Toast.LENGTH_SHORT).show());
         });
     }
 
@@ -516,7 +516,7 @@ public final class EmbeddedDisplayClient {
                 lease.configRequest = null;
                 if (lease.closed || !pkg.equals(lease.selectedPackage)) return;
                 if (!ok) {
-                    message(lease.renderer, "Не удалось получить DPI приложения. Откройте его повторно.");
+                    message(lease.renderer, "Could not obtain application DPI. Reopen the application.");
                     return;
                 }
                 if (!updateGeometry(lease, lease.layoutWidth, lease.layoutHeight, pkg)) return;
@@ -543,7 +543,7 @@ public final class EmbeddedDisplayClient {
             lease.remoteGeometry = null;
             if (!wanted.sameAs(lease.notifiedResizeError)) {
                 lease.notifiedResizeError = wanted;
-                message(lease.renderer, "Не удалось изменить размер окна. Выполняется повторная попытка.");
+                message(lease.renderer, "Could not resize the window. Retrying.");
             }
             return false;
         }
@@ -609,9 +609,9 @@ public final class EmbeddedDisplayClient {
                     if (state < 0 || state == 2 || !restore.isCurrent(lease.parentId) || lease.closed
                             || !selected.equals(lease.selectedPackage)) return;
                 }
-                if (!lease.producer.launch(lease.handle, selected)) message(lease.renderer, "Не удалось открыть приложение в окне");
+                if (!lease.producer.launch(lease.handle, selected)) message(lease.renderer, "Could not open the application in the window");
             }
-            catch (Exception error) { Log.w(TAG, "Embedded launch rejected", error); message(lease.renderer, "Приложение не открылось в окне"); }
+            catch (Exception error) { Log.w(TAG, "Embedded launch rejected", error); message(lease.renderer, "Application did not open in the window"); }
             requestState(lease, selected);
         });
     }
@@ -665,7 +665,7 @@ public final class EmbeddedDisplayClient {
             IEmbeddedDisplayGateway service = gateway;
             if (!readParentConfig(lease, service, lease.selectedPackage)) {
                 if (retryCreate(lease)) scheduleCreate(lease, 500);
-                else message(lease.renderer, "Не удалось получить параметры рабочего стола. Проверьте подключение к HeadSwap.");
+                else message(lease.renderer, "Could not obtain desktop settings. Check the HeadSwap connection.");
                 return;
             }
             // Capability and package can become known after attach. Configure buffer and
@@ -706,7 +706,7 @@ public final class EmbeddedDisplayClient {
         } catch (Exception error) {
             if (lease.attempts == 0) Log.w(TAG, "First embedded create attempt failed; waiting for active HeadSwap session", error);
             if (!lease.closed && retryCreate(lease)) scheduleCreate(lease, 500);
-            else { Log.w(TAG, "Embedded display unavailable", error); message(lease.renderer, "Не удалось открыть окно. Проверьте подключение HeadSwap."); }
+            else { Log.w(TAG, "Embedded display unavailable", error); message(lease.renderer, "Could not open the window. Check the HeadSwap connection."); }
         }
     }
     private static boolean retryCreate(Lease lease) {
@@ -740,8 +740,8 @@ public final class EmbeddedDisplayClient {
             View child = controls.getChildAt(i);
             if (child != hint) child.setVisibility(View.GONE);
         }
-        hint.setText(gateway != null ? "Размер интерфейса выбирается в HeadSwap → Настройки → Размер интерфейса."
-                : "Параметры окна будут доступны после подключения HeadSwap.");
+        hint.setText(gateway != null ? "Choose interface size in HeadSwap → Settings → Interface size."
+                : "Window settings will be available after connecting HeadSwap.");
     }
     public static boolean launch(int handle, String packageName) {
         Lease lease = find(handle);
