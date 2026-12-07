@@ -1,0 +1,3 @@
+# Catalog runtime acceptance
+
+Pinned Launcher: 52fe124da5460a3efe5faa5cd9d788d88685f27b. Disposable API 36 emulator, independent fixture, actual parent projection and touch. Seed only the existing automatic app preference and left dock. Open the drawer through the measured debug control center, verify reduced fixture pixels, tap the fixture, drag the measured divider, require a smaller rendered fixture and retained touch state on the same task and display, tap again and sample stability. Save frame evidence. Failure is not a pass. No physical vehicle, continuous resize or reconnect claim for this mode. The runtime workflow includes unit tests, so avoid a duplicate host-only build on this branch.

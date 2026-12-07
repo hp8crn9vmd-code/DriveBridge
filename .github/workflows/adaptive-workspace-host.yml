@@ -1,7 +1,7 @@
 name: Adaptive workspace host verification
 on:
   push:
-    branches: [feature/adaptive-workspace-v030, feature/catalog-workspace]
+    branches: [feature/adaptive-workspace-v030]
 permissions:
   contents: read
 concurrency:
