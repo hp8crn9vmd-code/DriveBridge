@@ -1,0 +1,35 @@
+name: Publish exact verified release artifact
+on:
+  push:
+    branches: [publish/0.6.20]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: verified-publication-v0.6.20
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify original successful run and download immutable candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GH_REPO/actions/runs/47873737436 --jq .conclusion)" = success
+          test "$(gh api repos/$GH_REPO/actions/runs/47873737436 --jq .head_sha)" = c7b4acb9c5c624c02c1701147da2f23d0ac47ce1
+          mkdir release-assets
+          gh run download 47873737436 --name DriveBridge-0.6.20-release --dir release-assets
+          cd release-assets
+          sha256sum -c SHA256SUMS.txt
+          echo 'a57b00a6e9a7ade94935c93583866a9e840990b0c58092f97d8e0b673dd1db9c  DriveBridge-0.6.20.apk' | sha256sum -c
+          grep -F '8868f62e6b5a9a6de7702a512c014fb9a0678773770d868f59f097346259db27' APK-SIGNATURE.txt
+          if gh release view v0.6.20 >/dev/null 2>&1; then
+            echo 'Release already exists; refusing replacement.'
+            exit 1
+          fi
+          gh release create v0.6.20 ./* --target c7b4acb9c5c624c02c1701147da2f23d0ac47ce1 --title 'DriveBridge 0.6.20 - Independent Launcher integration' --notes-file RELEASE_NOTES.md --latest
+          test "$(gh api repos/$GH_REPO/git/ref/tags/v0.6.20 --jq .object.sha)" = c7b4acb9c5c624c02c1701147da2f23d0ac47ce1
+          gh release view v0.6.20 --json url,tagName,isDraft,isPrerelease
