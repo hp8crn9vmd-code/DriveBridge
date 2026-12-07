@@ -23,7 +23,7 @@ import com.headswap.desk.R
 import com.headswap.desk.aa.AaServerCheck
 import com.headswap.desk.update.Updater
 
-/** Главный экран «Готов к поездке» (Main.dc.html): шесть состояний, этапы, кнопки; сверху плашка обновления. */
+/** Ready to drive home screen (Main.dc.html): six states, steps and buttons; update banner at the top. */
 class HomeScreen(host: MainActivity) : Screen(host) {
     private val root = ctx.vbox()
     override val view: View get() = root
@@ -73,14 +73,14 @@ class HomeScreen(host: MainActivity) : Screen(host) {
     override fun onShow() {
         lastState = null
         updKey = null
-        AaServerCheck.wantAuto()       // открыли экран: проверяем сервер ГУ короткой сессией
+        AaServerCheck.wantAuto()       // screen opened: probe the head unit server using a short session
         tick()
     }
 
-    /** Строка беспровода в карточке статуса: только когда режим включён и USB-сессии нет. */
+    /** Wireless row in the status card: only when the mode is enabled and there is no USB session. */
     private fun wirelessLine(): String? {
         val w = CarLifeState.wireless
-        // во время беспроводной сессии строка повторяла бы подзаголовок; после обрыва нужна («жду машину снова»)
+        // during a wireless session the row would duplicate the subtitle; after a disconnect it is needed to show waiting for the car again
         if (CarLifeState.wirelessSession) return null
         return if (w != null) ctx.getString(R.string.home_wireless, w) else null
     }
@@ -100,7 +100,7 @@ class HomeScreen(host: MainActivity) : Screen(host) {
         lastState = st
         val wlSame = wl == lastWireless
         lastWireless = wl
-        // меняется только обратный отсчёт: обновляем его, не пересобирая экран
+        // only the countdown changes: update it without rebuilding the screen
         if (wlSame && prev != null && st.copy(graceLeftS = prev.graceLeftS) == prev && st.phase == Phase.RECONNECTING) {
             updateGrace(st)
             return
@@ -108,7 +108,7 @@ class HomeScreen(host: MainActivity) : Screen(host) {
         render(st)
     }
 
-    /** Плашка «Доступна версия X»: не во время подключения к машине; крестик прячет её до следующей версии. */
+    /** Version X available banner: hidden while connecting to the car; the close button dismisses it until the next version. */
     private fun refreshUpdate() {
         val c = ctx
         val rel = if (CarLifeState.running) null else Updater.banner(c)
@@ -173,7 +173,7 @@ class HomeScreen(host: MainActivity) : Screen(host) {
             HeroIcon.REFRESH -> R.drawable.ic_refresh
             HeroIcon.ALERT -> R.drawable.ic_alert
         }
-        // слева значок в кружке, справа заголовок в одну строку; подзаголовок ниже на всю ширину
+        // circle icon on the left, single-line heading on the right; full-width subtitle below
         heroBox.addView(c.hbox(12).apply {
             addView(FrameLayout(c).apply {
                 background = c.oval(c.clr(fgRes))
@@ -197,7 +197,7 @@ class HomeScreen(host: MainActivity) : Screen(host) {
         for ((label, sm) in st.stages) stagesBox.addView(stageRow(label.get(c), sm.first, sm.second.get(c)), c.lpDp(MATCH, 52))
 
         footer.removeAllViews()
-        // сервер ГУ включает пользователь сам: и первый запуск, и после обрыва кнопка ведёт в настройки Android Auto
+        // the user enables the head unit server manually: both on first launch and after disconnect, the button opens Android Auto settings
         if (st.primary != null) {
             footer.addView(c.primaryButton(c.getString(R.string.action_open_aa), R.drawable.ic_open).apply { setOnClickListener { Actions.startServerFromUi(c) } })
         }
@@ -205,17 +205,17 @@ class HomeScreen(host: MainActivity) : Screen(host) {
             footer.addView(c.outlineButton(c.getString(R.string.home_btn_open_aa), R.drawable.ic_open).apply { setOnClickListener { Actions.openAaSettings(c) } })
         }
         if (st.logLink) {
-            // «Отправить лог» живёт внутри самодиагностики: на главном одна понятная вторая кнопка
+            // Send log is inside self-diagnostics, leaving one clear secondary button on the home screen
             footer.addView(c.tonalButton(c.getString(R.string.diag_home_btn)).apply { setOnClickListener { host.showDiag() } })
         }
-        // настройки AA нужны не только для сервера ГУ: кнопка внизу в любом состоянии, если её уже нет (основная ведёт туда же)
+        // AA settings are not only for the head unit server: show the bottom button in every state unless already present (the primary button opens the same screen)
         if (st.primary == null && st.outline != OutlineAction.OPEN_AA) {
             footer.addView(c.outlineButton(c.getString(R.string.home_btn_open_aa), R.drawable.ic_open).apply { setOnClickListener { Actions.openAaSettings(c) } })
         }
         if (st.phase == Phase.RECONNECTING) updateGrace(st)
     }
 
-    /** Как запустить сервер ГУ: три пронумерованных пункта на плашке surf (Main.dc.html, isOff). */
+    /** How to start the head unit server: three numbered items on the surf card (Main.dc.html, isOff). */
     private fun chain(): View {
         val c = ctx
         val box = c.vbox().apply {
@@ -243,7 +243,7 @@ class HomeScreen(host: MainActivity) : Screen(host) {
         return box
     }
 
-    /** Строка ресурса с <b>: жирное рисуем шрифтом приложения (Golos 700), а не синтетическим BOLD. */
+    /** Resource string with <b>: use the application font (Golos 700) for bold instead of synthetic BOLD. */
     private fun boldText(res: Int): CharSequence {
         val c = ctx
         val out = SpannableString(c.getText(res))

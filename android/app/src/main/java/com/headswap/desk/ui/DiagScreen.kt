@@ -15,8 +15,8 @@ import com.headswap.desk.diag.DiagRunner
 import com.headswap.desk.diag.LogDiag
 
 /**
- * «Почему не подключается»: вероятные причины по логу приложения, анализ на телефоне (diag/LogDiag).
- * Первая причина раскрыта, у каждой шаги решения с кнопками-действиями (diag/DiagActions) и отметка «Помогло / Не помогло».
+ * Connection troubleshooting: probable causes from the application log, analyzed on the phone (diag/LogDiag).
+ * The first cause is expanded; each has solution steps with action buttons (diag/DiagActions) and Helped / Did not help feedback.
  */
 class DiagScreen(host: MainActivity) : Screen(host) {
     override val view: View
@@ -93,7 +93,7 @@ class DiagScreen(host: MainActivity) : Screen(host) {
         addSend(top.isEmpty() || notHelped.isNotEmpty())
     }
 
-    // ------------------------------------------------------------ карточки
+    // ------------------------------------------------------------ cards
 
     private fun chip(text: String, fill: Int, fg: Int): TextView = ctx.text(text, 12f, 600, fg).apply {
         background = ctx.shape(fill, 12)
@@ -136,8 +136,8 @@ class DiagScreen(host: MainActivity) : Screen(host) {
     }
 
     /**
-     * Что случилось, шаги, «Что в логе». Общее для причин и заметки works. Шагов в правиле нет -
-     * совет показывается одним шагом без номера (adviceFallback).
+     * What happened, steps and log evidence. Shared by causes and the works note. If a rule has no steps,
+     * show advice as a single unnumbered step (adviceFallback).
      */
     private fun addDetails(box: LinearLayout, cause: LogDiag.Cause, withLog: Boolean = true, adviceFallback: Boolean = true) {
         val c = ctx
@@ -232,7 +232,7 @@ class DiagScreen(host: MainActivity) : Screen(host) {
         }
     }
 
-    /** Кнопка «Помогло»: заливка ok-цветом (pill из Kit приватный, строим тем же способом). */
+    /** Helped button: use the ok fill color (the Kit pill is private; build it the same way). */
     private fun okButton(label: String): LinearLayout {
         val c = ctx
         return c.hbox().apply {
@@ -277,7 +277,7 @@ class DiagScreen(host: MainActivity) : Screen(host) {
         }
     }
 
-    /** Нет причин: «Явных сбоев нет» с описанием заметки works или «Причина не найдена». */
+    /** No causes: No obvious failures with the works note description, or Cause not found. */
     private fun emptyCard(): View {
         val c = ctx
         val works = note("works")
@@ -302,7 +302,7 @@ class DiagScreen(host: MainActivity) : Screen(host) {
         }
     }
 
-    /** Заметка old_version: версия старая, у многих причин «лечение» уже в релизе. */
+    /** old_version note: the version is old; fixes for many causes are already released. */
     private fun oldVersionNote(): View {
         val c = ctx
         return c.hbox(12).apply {
