@@ -25,7 +25,7 @@ import kotlin.math.abs
  * writer. Measure decoded luminance vs received PCM; this does not model a car's DAC or LCD. */
 internal object AvPlayoutProbe {
     private fun us() = System.nanoTime() / 1000
-    private data class Markers(val wire: List<Long>, val decoded: List<Long>)
+    private data class Markers(val wire: List<Long>, val decoded: List<Long>, val decodeDelay: List<Long>, val codec: String)
     private fun median(v: List<Long>): Long = v.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
     /** Positive offset means audio reaches the fixture before video. Six samples are
      * diagnostic only: do not extrapolate their tail statistics to physical receivers. */
@@ -48,11 +48,15 @@ internal object AvPlayoutProbe {
             report.putString("unpacedLeadMs", before.decoded.joinToString(","))
             reportOffsets(report, "unpacedDecoded", before.decoded)
             reportOffsets(report, "unpacedWire", before.wire)
+            reportOffsets(report, "unpacedDecodeDelay", before.decodeDelay)
+            report.putString("unpacedDecoder", before.codec)
             val after = measure(true)
             report.putString("pacedLeadMs", after.decoded.joinToString(","))
             report.putString("wireLeadMs", after.wire.joinToString(","))
             reportOffsets(report, "pacedDecoded", after.decoded)
             reportOffsets(report, "pacedWire", after.wire)
+            reportOffsets(report, "pacedDecodeDelay", after.decodeDelay)
+            report.putString("pacedDecoder", after.codec)
             // Sender alignment has a one-frame resolution. The decoder itself may buffer
             // additional frames; measure that separately, then validate a new run using the
             // same receiver calibration that a user can enter. Never feed marker timestamps
@@ -66,6 +70,9 @@ internal object AvPlayoutProbe {
             report.putString("calibratedLeadMs", calibrated.decoded.joinToString(","))
             reportOffsets(report, "calibratedDecoded", calibrated.decoded)
             reportOffsets(report, "calibratedWire", calibrated.wire)
+            reportOffsets(report, "calibratedDecodeDelay", calibrated.decodeDelay)
+            report.putString("calibratedDecoder", calibrated.codec)
+            report.putLong("decodeDelayMedianShiftMs", median(calibrated.decodeDelay) - median(after.decodeDelay))
             report.putString("measurementScope", "Emulated CarLife writer and AVC decoder; not physical display or speaker playout")
             check(median(calibrated.decoded.map(::abs)) <= 45) { "Independent receiver calibration run: $calibrated" }
         } catch (e: Throwable) { report.putString("error", android.util.Log.getStackTraceString(e)) }
@@ -188,7 +195,12 @@ internal object AvPlayoutProbe {
             errors.get()?.let { throw it }
             synchronized(tones) { synchronized(flashes) {
                 check(tones.size == 6 && flashes.size == 6) { "Markers audio=${tones.size}, decoded=${flashes.size}, ${timeline.diagnostics()}" }
-                return Markers(arrivals.zip(tones) { v, a -> (v - a) / 1000 }, flashes.zip(tones) { v, a -> (v - a) / 1000 })
+                val decodeDelay = flashes.zip(arrivals) { decodedAt, wireAt ->
+                    check(decodedAt >= wireAt) { "Decoder marker precedes its transport arrival" }
+                    (decodedAt - wireAt) / 1000
+                }
+                return Markers(arrivals.zip(tones) { v, a -> (v - a) / 1000 },
+                    flashes.zip(tones) { v, a -> (v - a) / 1000 }, decodeDelay, software.name)
             } }
         } finally {
             egl?.close(); encoder.stop()
