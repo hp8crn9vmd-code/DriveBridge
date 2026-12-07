@@ -29,7 +29,7 @@ internal object ShellPanelClient {
     internal val imeConnection: Any? get() = connection?.takeIf { it.alive }
 
     fun connect(token: String) {
-        require(PhoneActivationPolicy.validToken(token)) { "Нет идентификатора активации панели" }
+        require(PhoneActivationPolicy.validToken(token)) { "Panel activation identifier missing" }
         val ticket = synchronized(this) { close(); generation }
         work(10_000) {
             val until = SystemClock.elapsedRealtime() + 7_000
@@ -58,7 +58,7 @@ internal object ShellPanelClient {
             val session = Session(socket)
             session.authenticate(token)
             synchronized(this) {
-                check(ticket == generation) { "Активация панели завершена" }
+                check(ticket == generation) { "Panel activation ended" }
                 connection = session
             }
             session.startReader {
@@ -76,7 +76,7 @@ internal object ShellPanelClient {
     }
 
     fun prepare(physicalId: Long) {
-        check(command(RemotePanelWire.PREPARE, physicalId) == RemotePanelWire.OK) { "Служба не поддерживает управление панелью" }
+        check(command(RemotePanelWire.PREPARE, physicalId) == RemotePanelWire.OK) { "Service does not support panel control" }
     }
     fun power(on: Boolean) = command(if (on) RemotePanelWire.RESTORE else RemotePanelWire.OFF)
     fun refresh() = command(RemotePanelWire.RENEW)
@@ -113,7 +113,7 @@ internal object ShellPanelClient {
             else -> 1_000L
         }
         return work(responseMs + 500L) {
-            val s = connection ?: throw IOException("Связь с управлением панелью прервана")
+            val s = connection ?: throw IOException("Panel control connection interrupted")
             try { s.call(op, target, responseMs) }
             catch (error: Exception) { s.shutdown(); throw error }
         }
@@ -124,7 +124,7 @@ internal object ShellPanelClient {
         try { return task.get(limit, TimeUnit.MILLISECONDS) }
         catch (e: Exception) {
             task.cancel(true)
-            throw IOException("Служба панели не подтвердила запрос: ${e.cause?.message ?: e.message ?: e.javaClass.simpleName}", e)
+            throw IOException("Panel service did not confirm request: ${e.cause?.message ?: e.message ?: e.javaClass.simpleName}", e)
         }
     }
 
@@ -145,9 +145,9 @@ internal object ShellPanelClient {
             output.writeInt(pid); output.write(client); output.flush()
             val server = ByteArray(RemotePanelWire.NONCE_BYTES).also(input::readFully)
             val proof = ByteArray(RemotePanelWire.MAC_BYTES).also(input::readFully)
-            check(RemotePanelWire.validProof(RemotePanelWire.proof(token, 1, pid, client, server), proof)) { "Неизвестная служба панели" }
+            check(RemotePanelWire.validProof(RemotePanelWire.proof(token, 1, pid, client, server), proof)) { "Unknown panel service" }
             output.write(RemotePanelWire.proof(token, 2, pid, client, server)); output.flush()
-            check(input.readUnsignedByte() == RemotePanelWire.OK) { "Служба панели не подтвердила процесс приложения" }
+            check(input.readUnsignedByte() == RemotePanelWire.OK) { "Panel service did not verify application process" }
             socket.soTimeout = 0
         }
         fun startReader(onClosed: () -> Unit) {
@@ -191,10 +191,10 @@ internal object ShellPanelClient {
                 output.flush()
             }
             val reply = ack.poll(responseMs, TimeUnit.MILLISECONDS)
-                ?: throw IOException("Истекло время ожидания ответа от службы панели")
+                ?: throw IOException("Panel service response timed out")
             check(reply == RemotePanelWire.OK || reply == RemotePanelWire.UNAVAILABLE &&
                 op in setOf(RemotePanelWire.PREPARE, RemotePanelWire.LOCAL_IME, RemotePanelWire.IME_VISIBLE) ||
-                op == RemotePanelWire.IME_VISIBLE && reply == RemotePanelWire.HIDDEN) { "Служба панели отклонила операцию" }
+                op == RemotePanelWire.IME_VISIBLE && reply == RemotePanelWire.HIDDEN) { "Panel service rejected the operation" }
             return reply
         }
         fun endActivation() {

@@ -22,18 +22,18 @@ internal object EmbeddedDisplayPolicy {
 
     fun requireParent(mode: Int, displayId: Int) {
         check(displayId > 0 && supportsChildren(mode)) {
-            "Окно доступно только на активном Android Desktop или DriveDeck"
+            "Window available only on an active Android Desktop or DriveDeck"
         }
     }
 
     fun requireSize(width: Int, height: Int, density: Int) {
         requireDimensions(width, height)
-        require(density in 96..MAX_DENSITY) { "Плотность виджета должна быть от 96 до $MAX_DENSITY DPI" }
+        require(density in 96..MAX_DENSITY) { "Widget density must be between 96 and $MAX_DENSITY DPI" }
     }
 
     fun requireDimensions(width: Int, height: Int) {
         require(width in 128..MAX_WIDTH && height in 128..MAX_HEIGHT) {
-            "Размер виджета должен быть 128–$MAX_WIDTH × 128–$MAX_HEIGHT"
+            "Widget dimensions must be 128–$MAX_WIDTH × 128–$MAX_HEIGHT"
         }
     }
 
@@ -42,21 +42,21 @@ internal object EmbeddedDisplayPolicy {
         requireDimensions(width, height)
         val budget = if (fullscreen) MAX_WIDTH.toLong() * MAX_HEIGHT else MAX_TOTAL_PIXELS
         require(otherPixels in 0..budget && width.toLong() * height <= budget - otherPixels) {
-            "Превышен общий размер встроенных экранов"
+            "Total embedded display size exceeded"
         }
     }
 
     fun requireCapacity(existing: Int, fullscreen: Boolean = false) {
-        if (fullscreen) check(existing == 0) { "Полноэкранное окно уже открыто" }
-        else check(existing in 0 until MAX_CHILDREN) { "Одновременно доступны не более двух виджетов" }
+        if (fullscreen) check(existing == 0) { "Full-screen window is already open" }
+        else check(existing in 0 until MAX_CHILDREN) { "At most two widgets can be active simultaneously" }
     }
 
     fun requireChildId(id: Int, parentId: Int) {
-        check(parentId > 0 && id > 0 && id != parentId) { "Виджет не получил собственный дополнительный экран" }
+        check(parentId > 0 && id > 0 && id != parentId) { "Widget did not receive its own secondary display" }
     }
 
     fun requirePackage(packageName: String) {
-        require(packagePattern.matches(packageName)) { "Неверный пакет приложения виджета" }
+        require(packagePattern.matches(packageName)) { "Invalid widget application package" }
     }
 
     fun launchCommand(id: Int, parentId: Int, userId: Int, packageName: String, className: String,
@@ -64,7 +64,7 @@ internal object EmbeddedDisplayPolicy {
         requireChildId(id, parentId)
         require(userId >= 0)
         requirePackage(packageName)
-        require(classPattern.matches(className)) { "Неверный компонент приложения виджета" }
+        require(classPattern.matches(className)) { "Invalid widget application component" }
         return arrayOf("/system/bin/am", "start", "--user", userId.toString(), "--display", id.toString(),
             "--windowingMode", "1", "-f", if (desktopPane) "0x10200000" else "0x34000000", "-a", "android.intent.action.MAIN",
             "-c", "android.intent.category.LAUNCHER", "-n", "$packageName/$className")
@@ -79,9 +79,9 @@ internal class EmbeddedTouchState(private val width: Int, private val height: In
     private var lastY = 0f
 
     fun events(action: Int, x: Float, y: Float): List<Event> {
-        require(action in 0..3) { "Виджет принимает только одиночное касание" }
+        require(action in 0..3) { "Widget accepts single touch only" }
         require(x.isFinite() && y.isFinite() && x >= 0 && y >= 0 && x < width && y < height) {
-            "Координаты за пределами виджета"
+            "Coordinates outside widget bounds"
         }
         val out = ArrayList<Event>(2)
         if (action == 0) {

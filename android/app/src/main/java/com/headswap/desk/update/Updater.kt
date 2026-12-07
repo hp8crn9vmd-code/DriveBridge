@@ -73,14 +73,14 @@ object Updater {
                 val rel = latest()
                 p.save(rel)
                 p.lastCheck = System.currentTimeMillis()
-                AppLog.i("обновления HeadSwap Desktop: ${rel?.tag ?: "нет подходящего выпуска"}, установлена ${BuildConfig.VERSION_NAME}")
+                AppLog.i("HeadSwap Desktop updates: ${rel?.tag ?: "no compatible release"}, installed ${BuildConfig.VERSION_NAME}")
                 if (manual) main.post {
                     if (rel == null) toast(app, UiText.res(R.string.upd_err_no_release))
                     else if (!UpdateLogic.isNewer(rel.version, BuildConfig.VERSION_NAME)) toast(app, UiText.res(R.string.upd_status_latest))
                     else if (ctx is Activity && !ctx.isFinishing && !ctx.isDestroyed) start(ctx)
                 }
             } catch (e: Exception) {
-                AppLog.e("обновления HeadSwap Desktop: проверка не удалась", e)
+                AppLog.e("HeadSwap Desktop updates: check failed", e)
                 p.lastCheck = System.currentTimeMillis() - UpdateLogic.CHECK_INTERVAL_MS + UpdateLogic.RETRY_MS
                 val text = UiText.res(R.string.upd_err_check, UiText.raw(e.message ?: e.javaClass.simpleName))
                 error = text

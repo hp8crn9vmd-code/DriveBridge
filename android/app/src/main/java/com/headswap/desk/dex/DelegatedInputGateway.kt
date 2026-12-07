@@ -43,7 +43,7 @@ internal class DelegatedInputGateway(context: Context,
     fun preflight() {
         try { inject; displayEvents.preflight(); setActionButton }
         catch (error: ReflectiveOperationException) {
-            throw IllegalStateException("Android не разрешил управление отдельным экраном в процессе активации: ${error.message}", error)
+            throw IllegalStateException("Android did not authorize separate display control during activation: ${error.message}", error)
         }
     }
 
@@ -72,7 +72,7 @@ internal class DelegatedInputGateway(context: Context,
     @Synchronized override fun openVdmSession(producerLifetime: IBinder, parentToken: IBinder): IVdmDesktopSession {
         requireActive()
         registry.requirePendingParent(parentToken)
-        check(vdmSession == null && producerLifetime.isBinderAlive) { "Семейство экранов уже открыто" }
+        check(vdmSession == null && producerLifetime.isBinderAlive) { "Display family is already open" }
         val opened = VdmHostLink.openSession(producerLifetime, Binder.getCallingPid())
         vdmSession = opened
         val lifetime = checkNotNull(opened.lifetime)
@@ -110,7 +110,7 @@ internal class DelegatedInputGateway(context: Context,
     private fun registerIme(entry: DelegatedInputRegistry.Entry) {
         imeRoutes.register(entry)
         if (imeBackend() == null) {
-            AppLog.i("DESKTOP IME: дисплей ${entry.id} ожидает связи со службой клавиатуры", false)
+            AppLog.i("DESKTOP IME: display ${entry.id} is waiting for the keyboard service", false)
         } else refreshIme(entry)
     }
 
@@ -145,8 +145,8 @@ internal class DelegatedInputGateway(context: Context,
                 android.util.Log.w("HeadSwapDesk", "IME policy unavailable on display ${entry.id}", e)
                 null
             } catch (_: LinkageError) { null }
-            val state = if (source != null) "LOCAL подтверждён ($source)" else "LOCAL недоступен, запланирован повтор"
-            AppLog.i("DESKTOP IME: дисплей ${entry.id} — $state", false)
+            val state = if (source != null) "LOCAL confirmed ($source)" else "LOCAL unavailable; retry scheduled"
+            AppLog.i("DESKTOP IME: display ${entry.id} — $state", false)
             source != null
         }
     }
@@ -217,7 +217,7 @@ internal class DelegatedInputGateway(context: Context,
                 }
                 is KeyEvent -> require(actionButton == 0 && event.keyCode in 0..1000 &&
                     event.action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP))
-                else -> error("Недопустимый тип ввода")
+                else -> error("Invalid input type")
             }
             displayEvents.setDisplayId(event, displayId)
             if (huActivity != null && DelegatedPanelAccess.outputIsFresh()) {
@@ -227,7 +227,7 @@ internal class DelegatedInputGateway(context: Context,
                     android.util.Log.i("HeadSwapInput", "Samsung USB user-activity suppression available=$marked")
                 }
             }
-            check(inject.invoke(inputManager, event, 0) == true) { "Android отклонил ввод на отдельный экран" }
+            check(inject.invoke(inputManager, event, 0) == true) { "Android rejected input on the separate display" }
         } finally { (event as? MotionEvent)?.recycle() }
     }
 
@@ -236,7 +236,7 @@ internal class DelegatedInputGateway(context: Context,
         val owned = synchronized(this) {
             requireActive()
             requireTrustedDisplay(displayId)
-            registry.requireDisplay(displayId, token).also { check(it.parent != null) { "Ожидался экран виджета" } }
+            registry.requireDisplay(displayId, token).also { check(it.parent != null) { "Expected a widget display" } }
         }
         EmbeddedDisplayPolicy.requirePackage(packageName)
         val tasks = runCatching {
@@ -248,7 +248,7 @@ internal class DelegatedInputGateway(context: Context,
         }.getOrNull()
         return synchronized(this) {
             requireActive()
-            check(registry.requireDisplay(displayId, token) === owned) { "Экран виджета изменился" }
+            check(registry.requireDisplay(displayId, token) === owned) { "Widget display changed" }
             DelegatedDesktopPolicy.taskState(displayId, context.applicationInfo.uid / 100000, packageName,
                 DelegatedDesktopAccess.hasPermissions(context), tasks)
         }
@@ -264,7 +264,7 @@ internal class DelegatedInputGateway(context: Context,
         if (off) requireActive() // restoring a lease remains possible after grant/liveness loss
         val parent = synchronized(this) {
             registry.requireDisplay(parentId, token).also {
-                check(it === panelParent && it.parent == null) { "Панель доступна только родительскому рабочему столу" }
+                check(it === panelParent && it.parent == null) { "Panel is available only to the parent desktop" }
                 if (off) requireTrustedDisplay(parentId)
             }
         }
@@ -272,15 +272,15 @@ internal class DelegatedInputGateway(context: Context,
     }
 
     private fun requireCaller() {
-        check(Binder.getCallingUid() == Process.myUid()) { "Шлюз ввода доступен только HeadSwap" }
+        check(Binder.getCallingUid() == Process.myUid()) { "Input gateway is accessible only to HeadSwap" }
     }
-    private fun requireActive() { requireCaller(); check(DelegatedDesktopAccess.isReady(context)) { "Доступ завершён" } }
+    private fun requireActive() { requireCaller(); check(DelegatedDesktopAccess.isReady(context)) { "Access ended" } }
     private fun requireTrustedDisplay(id: Int) {
-        require(id > 0) { "Ввод на основной экран телефона запрещён" }
-        val display = checkNotNull(displays.getDisplay(id)) { "Экран уже закрыт" }
-        check(display.isValid && display.flags and 128 != 0) { "Ожидался доверенный отдельный экран" }
+        require(id > 0) { "Input on the primary phone display is prohibited" }
+        val display = checkNotNull(displays.getDisplay(id)) { "Display is already closed" }
+        check(display.isValid && display.flags and 128 != 0) { "Expected a trusted separate display" }
         check(DesktopDisplayIsolation.ownerUid(display) == displayOwnerUid(id)) {
-            "Экран принадлежит другому процессу"
+            "Display belongs to another process"
         }
     }
 
@@ -288,11 +288,11 @@ internal class DelegatedInputGateway(context: Context,
         val family = vdmSession ?: return Process.myUid()
         check(nativeProducerLifetime?.isBinderAlive == true &&
             VdmHostLink.ownsDisplay(id, family.asBinder()) && family.ownsDisplay(id)) {
-            "Экран не принадлежит текущей службе HeadSwap"
+            "Display does not belong to the current HeadSwap service"
         }
         val group = family.displayGroup(id)
         check(group > 0 && DesktopDisplayIsolation.groupId(checkNotNull(displays.getDisplay(id))) == group) {
-            "Группа независимого экрана изменилась"
+            "Independent display group changed"
         }
         return 2000 // Accepted only with the authenticated current family, never by UID alone.
     }
