@@ -90,6 +90,7 @@ class ComponentUpdatesActivity : Activity() {
         private val install: Button
         private val remove: Button
         private val permissions: Button?
+        private var prepareDriveDeck: Button? = null
         private var available: ComponentAsset? = null
         private var pending: File? = ComponentPackages.restore(this@ComponentUpdatesActivity, state?.getString("pending"))
         private var working = false
@@ -107,7 +108,12 @@ class ComponentUpdatesActivity : Activity() {
                 }, ::prepared)
             }
             if (spec == DesktopComponent.DRIVEDECK) {
-                button("Get compatible DriveDeck") {
+                prepareDriveDeck = button("Download and prepare DriveDeck") {
+                    work("Downloading original component and verifying local preparation…", {
+                        DriveDeckPreparation.prepare(this@ComponentUpdatesActivity)
+                    }, ::prepared)
+                }
+                button("Manual DriveDeck preparation instructions") {
                     val url = android.net.Uri.parse("https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/component-drivedeck-334")
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) }
                         .onFailure { status.text = "Open the DriveBridge component release page in a browser." }
@@ -132,7 +138,8 @@ class ComponentUpdatesActivity : Activity() {
                 button("DriveDeck permissions") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }
             else null
             status = ui.text(card, state?.getString("status")
-                ?: "The APK is downloaded from the verified component repository. Its signature and checksum are verified. Android confirms installation.", 15f)
+                ?: if (spec == DesktopComponent.DRIVEDECK) "Download the original adapted APK and prepare its verified signature locally. Android confirms installation."
+                else "The APK is downloaded from the verified component repository. Its signature and checksum are verified. Android confirms installation.", 15f)
         }
 
         fun save() = Bundle().apply {
@@ -153,6 +160,10 @@ class ComponentUpdatesActivity : Activity() {
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
             remove.visibility = if (current == null || !trusted) View.GONE else View.VISIBLE
             permissions?.apply { isEnabled = !busy && current != null && trusted }
+            prepareDriveDeck?.apply {
+                visibility = if (trusted && (current == null || current.longVersionCode < DriveDeckPreparation.CODE)) View.VISIBLE else View.GONE
+                isEnabled = !busy && trusted
+            }
             listOf(check, remote, remove).forEach { it.isEnabled = !busy }
             listOf(pick, install).forEach { it.isEnabled = !busy && trusted }
         }
@@ -185,6 +196,11 @@ class ComponentUpdatesActivity : Activity() {
                 available = newest
                 val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
                 status.text = when {
+                    newest == null && spec == DesktopComponent.DRIVEDECK -> when {
+                        current != null && runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component has a different signature. Back up and remove it in Android Settings before installation."
+                        current != null && current.longVersionCode >= DriveDeckPreparation.CODE -> "The verified local-preparation version is already installed."
+                        else -> "Compatible DriveDeck is available through Download and prepare DriveDeck."
+                    }
                     newest == null -> "No compatible component release found."
                     current == null -> "Installation available."
                     runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
