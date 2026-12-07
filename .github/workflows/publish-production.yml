@@ -1,7 +1,7 @@
 name: Build and publish signed English release
 on:
   push:
-    branches: [release/0.6.16]
+    branches: [release/0.6.17]
   workflow_dispatch:
 permissions:
   contents: read
@@ -77,30 +77,31 @@ jobs:
           keytool -list -keystore "$KEY_DIR/drivebridge-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
           (cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease)
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.16.apk
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.17.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.16.apk > release-assets/APK-SIGNATURE.txt
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.17.apk > release-assets/APK-SIGNATURE.txt
           if grep -qi 'CN=Android Debug' release-assets/APK-SIGNATURE.txt; then
             echo "::error::Debug certificate rejected"
             exit 1
           fi
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$AAPT" dump badging release-assets/DriveBridge-0.6.16.apk > release-assets/APK-METADATA.txt
+          "$AAPT" dump badging release-assets/DriveBridge-0.6.17.apk > release-assets/APK-METADATA.txt
           if grep -q '^application-debuggable' release-assets/APK-METADATA.txt; then
             echo "::error::Debuggable APK rejected"
             exit 1
           fi
           cp language-inventory.json INSTALL.md release-assets/
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.15/DriveBridge-0.6.15.apk
-          echo "15c89815d19d59a53b1084e27e4c7167c4d289dd6fde7161348c026fb36c83d8  $RUNNER_TEMP/previous.apk" | sha256sum -c
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.16/DriveBridge-0.6.16.apk
+          echo "be5a8ca1a3be9115b126ba82efecd62dc1d01777c446b5999641452cf1167120  $RUNNER_TEMP/previous.apk" | sha256sum -c
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-signature.txt"
           diff <(grep "certificate SHA-256 digest:" "$RUNNER_TEMP/previous-signature.txt") <(grep "certificate SHA-256 digest:" release-assets/APK-SIGNATURE.txt)
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
           mkdir -p "$RUNNER_TEMP/verified-companion"
-          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.16.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
+          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.17.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
           cat release-assets/COMPANION-VERIFICATION.json
           cp tools/drivedeck-companion/resign_verified.py release-assets/
-          cp docs/CHANGES-0.6.16.md release-assets/RELEASE_NOTES.md
+          cp docs/CHANGES-0.6.17.md release-assets/RELEASE_NOTES.md
+          cp docs/FUNCTIONAL-LOCALIZATION-REVIEW.md release-assets/
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET, json, os
           totals=dict(tests=0,failures=0,errors=0,skipped=0)
@@ -110,11 +111,12 @@ jobs:
           assert totals['tests']>0 and totals['failures']==0 and totals['errors']==0
           totals.update(commit=os.environ['GITHUB_SHA'],signing='production release')
           pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals,indent=2)+'\n')
+          print(json.dumps(totals))
           PY
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: DriveBridge-0.6.16-release
+          name: DriveBridge-0.6.17-release
           path: release-assets/
           if-no-files-found: error
   publish:
@@ -125,7 +127,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: DriveBridge-0.6.16-release
+          name: DriveBridge-0.6.17-release
           path: release-assets
       - name: Publish production-signed release
         env:
@@ -133,4 +135,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           (cd release-assets && sha256sum -c SHA256SUMS.txt)
-          gh release create v0.6.16 release-assets/* --target "$GITHUB_SHA" --title "DriveBridge 0.6.16 - English Edition" --notes-file release-assets/RELEASE_NOTES.md --latest
+          gh release create v0.6.17 release-assets/* --target "$GITHUB_SHA" --title "DriveBridge 0.6.17 - English Edition" --notes-file release-assets/RELEASE_NOTES.md --latest
