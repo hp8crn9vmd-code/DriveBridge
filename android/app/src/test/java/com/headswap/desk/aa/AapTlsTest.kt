@@ -9,8 +9,8 @@ import java.io.FileInputStream
 import java.io.InputStream
 
 /**
- * Сертификаты берутся из app/src/main/assets (рабочий каталог unit-тестов - app/).
- * В публичном клоне ключей AA нет: тест, который их открывает, пропускается (Assume).
+ * Certificates are read from app/src/main/assets (unit test working directory is app/).
+ * Public clones omit AA keys: tests that open them are skipped (Assume).
  */
 object TestAssets {
     val opener: (String) -> InputStream = { path ->
@@ -33,9 +33,9 @@ class AapTlsTest {
 
     @Test
     fun jvcLoadsWithoutFallback() {
-        // странный notBefore (UTCTime с -0700): если JVM-парсер его не съест, этот тест это покажет
+        // unusual notBefore (UTCTime with -0700): this test detects whether the JVM parser rejects it
         val l = AapCerts.loadWithFallback(TestAssets.opener, "jvc")
-        assertEquals("откат на hur: ${l.error}", "jvc", l.creds.certSet)
+        assertEquals("fallback to hur: ${l.error}", "jvc", l.creds.certSet)
         assertEquals(null, l.error)
     }
 
@@ -46,7 +46,7 @@ class AapTlsTest {
     }
 
     private fun check(set: String, tls12: Boolean) {
-        // AapTlsSelfTest.run глотает любые Throwable (в т.ч. пропуск теста), поэтому проверяем наличие заранее
+        // AapTlsSelfTest.run catches all Throwable instances (including test skips), so check availability beforehand
         TestAssets.opener("aa/$set/cert.pem").close()
         val r = AapTlsSelfTest.run(TestAssets.opener, set, tls12)
         println("TLS selftest set=$set tls12=$tls12 -> ${r.ok} ${r.detail}")
@@ -61,7 +61,7 @@ class AapTlsTest {
 
     @Test
     fun clientCertificateReachesServer() {
-        // клиент jvc, сервер hur: сервер требует сертификат клиента; handshake проходит только если он принят
+        // jvc client, hur server: server requires a client certificate; handshake succeeds only if accepted
         val client = AapTls(AapCerts.load(TestAssets.opener, "jvc"))
         val server = AapTls(AapCerts.load(TestAssets.opener, "hur"), serverMode = true)
         var toServer = client.handshakeStep()
