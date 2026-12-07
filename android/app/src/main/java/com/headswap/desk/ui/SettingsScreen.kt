@@ -102,11 +102,7 @@ enum class SettingsSection(val key: String, val titleRes: Int, val iconRes: Int)
     }
 }
 
-private val LANGS = listOf(
-    AppLocale.SYSTEM to R.string.lang_system,
-    "en" to R.string.lang_en,
-    "ru" to R.string.lang_ru,
-)
+private val LANGS = listOf("en" to R.string.lang_en)
 
 private val THEMES = listOf(
     AppTheme.SYSTEM to R.string.theme_system,
