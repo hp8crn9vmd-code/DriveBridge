@@ -35,7 +35,7 @@ internal object DexAccessDiagnostics {
         DexAccessStage.IDENTITY -> "Saved ADB key"
         DexAccessStage.PAIR_CONNECT -> "Connecting to pairing port"
         DexAccessStage.PAIR_HANDSHAKE -> "Secure pairing"
-        DexAccessStage.PROBE_CONNECT, DexAccessStage.CONNECT -> "Connecting to main debugging port"
+        DexAccessStage.PROBE_CONNECT, DexAccessStage.CONNECT -> "Connecting to main debugging service"
         DexAccessStage.PROBE_SHELL -> "Verifying Android shell access"
     }
 
