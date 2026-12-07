@@ -3,6 +3,26 @@ set -euo pipefail
 mkdir -p runtime-evidence
 helper_pid=''
 panel_token=''
+# Never publish a shell error as a PNG or successful diagnostic file.
+capture_evidence() {
+  local source="$1" destination="runtime-evidence/$2" kind="$3"
+  local temporary="$destination.tmp"
+  if ! adb exec-out run-as com.headswap.desk cat "files/$source" > "$temporary" 2>/dev/null ||
+     ! test -s "$temporary"; then
+    rm -f "$temporary" "$destination"
+    return 0
+  fi
+  if [ "$kind" = png ]; then
+    if ! python3 -c 'import sys; f=open(sys.argv[1],"rb"); assert f.read(8)==bytes.fromhex("89504e470d0a1a0a")' "$temporary"; then
+      rm -f "$temporary" "$destination"
+      return 0
+    fi
+  elif grep -Eq '^cat: .*No such file|^run-as:' "$temporary"; then
+    rm -f "$temporary" "$destination"
+    return 0
+  fi
+  mv "$temporary" "$destination"
+}
 collect() {
   if [ -n "$helper_pid" ]; then kill "$helper_pid" 2>/dev/null || true; fi
   adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
@@ -10,14 +30,10 @@ collect() {
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
-    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene.png" > "runtime-evidence/$scene.png" || true
-    test -s "runtime-evidence/$scene.png" || rm -f "runtime-evidence/$scene.png"
-    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-display-failure.txt" > "runtime-evidence/$scene-display-failure.txt" || true
-    test -s "runtime-evidence/$scene-display-failure.txt" || rm -f "runtime-evidence/$scene-display-failure.txt"
-    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-activity-failure.txt" > "runtime-evidence/$scene-activity-failure.txt" || true
-    test -s "runtime-evidence/$scene-activity-failure.txt" || rm -f "runtime-evidence/$scene-activity-failure.txt"
-    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-failure.png" > "runtime-evidence/$scene-failure.png" || true
-    test -s "runtime-evidence/$scene-failure.png" || rm -f "runtime-evidence/$scene-failure.png"
+    capture_evidence "qa-launcher-$scene.png" "$scene.png" png
+    capture_evidence "qa-launcher-$scene-display-failure.txt" "$scene-display-failure.txt" text
+    capture_evidence "qa-launcher-$scene-activity-failure.txt" "$scene-activity-failure.txt" text
+    capture_evidence "qa-launcher-$scene-failure.png" "$scene-failure.png" png
   done
   # CI masking only covers console output; sanitize diagnostic files separately.
   if [ -n "$panel_token" ]; then
