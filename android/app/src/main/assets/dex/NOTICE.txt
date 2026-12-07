@@ -71,3 +71,22 @@ Shizuku API 13.1.5 (aidl, api, provider, shared):
 All four archived publication POMs declare MIT and link RikkaApps/Shizuku-API.
 Version-5 server patch source reference: https://github.com/RikkaApps/Shizuku-API/commit/fc653fa67b73388be5643763d30a5b11fec2c7cb.
 Its LICENSE is identical to the bundled SHIZUKU-API-LICENSE.txt. Exact Maven binary-to-source revision remains unproven.
+
+Additional runtime licensing:
+
+Kotlin standard library 2.4.20 — JetBrains and contributors, Apache-2.0.
+Source: https://github.com/JetBrains/kotlin/tree/890ac1d94fdb80eb85f0eeb5be5e4352df987b2f
+Primary license: KOTLIN-LICENSE.txt. Upstream third-party license exceptions apply where relevant.
+
+JetBrains Annotations 23.0.0 — Apache-2.0; source release 5d06c0c48e0a4fe44b2bc0d5d3e8b113c7a57de2.
+See JETBRAINS-ANNOTATIONS-LICENSE.txt.
+
+Guava listenablefuture 1.0 — Apache-2.0 inherited from parent 26.0-android (confirmed in earlier CI).
+Parent source reference: https://github.com/google/guava/tree/bbf9295088d668c06e573cea03f01375985c1814
+See GUAVA-LICENSE.txt. Exact child binary/source linkage remains unproven.
+
+AndroidX — Android Open Source Project and contributors; twelve resolved coordinates declare Apache-2.0.
+Project license reference: https://github.com/androidx/androidx/blob/21b5cef228daeaf5bed72ac8fbe18e870f59be59/LICENSE.txt
+See ANDROIDX-LICENSE.txt. This reference is a project-level license, not the twelve exact historical release revisions.
+
+DriveBridge project GPLv3: ../licenses/DRIVEBRIDGE-LICENSE.txt.

@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: 595046b5ddba8550d2b94ee1cc48224bc1a82c81
+          ref: 3cda859d65038176aad6747e3aa6dd3013bd307d
           path: independent-launcher
           persist-credentials: false
       - name: Require reviewed metadata and exact report before any Gradle execution
@@ -69,11 +69,15 @@ jobs:
           apks = sorted(Path("android/app/build/outputs/apk/release").glob("*.apk"))
           if not apks:
               raise SystemExit("No host release APK to inspect")
+          if (root / "licenses/DRIVEBRIDGE-LICENSE.txt").read_bytes() != Path("LICENSE").read_bytes():
+              raise SystemExit("Host project license asset differs from root")
           required = ["dex/NOTICE.txt", "dex/KADB-LICENSE.txt", "dex/SCRCPY-LICENSE.txt",
                       "dex/SHIZUKU-API-LICENSE.txt", "dex/SPAKE2-JAVA-LICENSE.txt",
                       "dex/BOUNCY-CASTLE-LICENSE.txt", "dex/COROUTINES-LICENSE.txt",
                       "dex/JSPECIFY-LICENSE.txt", "dex/HIDDENAPIBYPASS-LICENSE.txt",
                       "dex/CURVE25519-ELISABETH-LICENSE.txt", "dex/ED25519-ELISABETH-LICENSE.txt", "dex/OKIO-LICENSE.txt",
+                      "dex/GUAVA-LICENSE.txt", "dex/JETBRAINS-ANNOTATIONS-LICENSE.txt",
+                      "dex/ANDROIDX-LICENSE.txt", "dex/KOTLIN-LICENSE.txt", "licenses/DRIVEBRIDGE-LICENSE.txt",
                       "licenses/Golos-Text-OFL.txt",
                       "licenses/JetBrains-Mono-OFL.txt"]
           for apk in apks:
@@ -85,6 +89,31 @@ jobs:
                       print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
           PY
         shell: bash
+      - name: Inspect Launcher packaged license and notice assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee baseline-evidence/launcher-packaged-notices.txt
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          repo = Path("independent-launcher")
+          root = repo / "app/src/main/assets/licenses"
+          apks = sorted((repo / "app/build/outputs/apk/release").glob("*.apk"))
+          if not apks:
+              raise SystemExit("No Launcher release APK to inspect")
+          if (root / "LICENSE.txt").read_bytes() != (repo / "LICENSE").read_bytes():
+              raise SystemExit("Launcher project license asset differs from root")
+          if (root / "NOTICE.md").read_bytes() != (repo / "NOTICE.md").read_bytes():
+              raise SystemExit("Launcher NOTICE asset differs from root")
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  for rel in ("LICENSE.txt", "NOTICE.md", "KOTLIN-LICENSE.txt", "RUNTIME-NOTICES.txt"):
+                      packaged = archive.read("assets/licenses/" + rel)
+                      if packaged != (root / rel).read_bytes():
+                          raise SystemExit("Packaged Launcher notice mismatch: " + rel)
+                      print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
+          PY
       - name: Record hashes of built APKs and validate widget harness
         run: |
           set -euo pipefail
