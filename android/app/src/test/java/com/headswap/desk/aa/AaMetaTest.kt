@@ -1549,7 +1549,7 @@ class AaMetaTest {
         assertEquals(215, PbReader.int(g, 6))
         assertEquals(3, g.first { it.number == 5 }.data!!.size)
         val text = PbText.render(full, Schemas.byType[Msg.MEDIA_INFO])
-        assertTrue(text, text.contains("albumArt=<3 Б JPEG>") && text.contains("duration=215"))
+        assertTrue(text, text.contains("albumArt=<3 bytes JPEG>") && text.contains("duration=215"))
         assertArrayEquals(byteArrayOf(0x08, 0xE8.toByte(), 0x07), Msgs.mediaProgress(1000))
     }
 
@@ -1569,7 +1569,7 @@ class AaMetaTest {
         assertEquals(NaviField6.BOTH, NaviField6.of(icon = true, time = true))
         assertEquals(NaviField6.NONE, NaviField6.of(icon = false, time = false))
         val text = PbText.render(Msgs.naviNextTurn(t, NaviField6.BOTH, icon), Schemas.byType[Msg.NAVI_NEXT_TURN_INFO])
-        assertTrue(text, text.contains("time|turnIconData=25") && text.contains("time|turnIconData=<4 Б PNG>"))
+        assertTrue(text, text.contains("time|turnIconData=25") && text.contains("time|turnIconData=<4 bytes PNG>"))
         assertEquals("MEDIA_INFO", Msg.name(Msg.MEDIA_INFO))
         assertEquals("NAVI_NEXT_TURN_INFO", Msg.name(Msg.NAVI_NEXT_TURN_INFO))
     }
