@@ -31,42 +31,42 @@ class DexAccessException(val stage: DexAccessStage, val reason: DexAccessReason)
 
 internal object DexAccessDiagnostics {
     fun stageLabel(stage: DexAccessStage): String = when (stage) {
-        DexAccessStage.VALIDATE -> "Проверка параметров"
-        DexAccessStage.IDENTITY -> "Сохранённый ключ ADB"
-        DexAccessStage.PAIR_CONNECT -> "Подключение к порту сопряжения"
-        DexAccessStage.PAIR_HANDSHAKE -> "Защищённое сопряжение"
-        DexAccessStage.PROBE_CONNECT, DexAccessStage.CONNECT -> "Подключение к основной отладке"
-        DexAccessStage.PROBE_SHELL -> "Проверка доступа Android shell"
+        DexAccessStage.VALIDATE -> "Parameter validation"
+        DexAccessStage.IDENTITY -> "Saved ADB key"
+        DexAccessStage.PAIR_CONNECT -> "Connecting to pairing port"
+        DexAccessStage.PAIR_HANDSHAKE -> "Secure pairing"
+        DexAccessStage.PROBE_CONNECT, DexAccessStage.CONNECT -> "Connecting to main debugging port"
+        DexAccessStage.PROBE_SHELL -> "Verifying Android shell access"
     }
 
     fun reasonLabel(reason: DexAccessReason, stage: DexAccessStage): String {
         val pairing = stage == DexAccessStage.PAIR_CONNECT || stage == DexAccessStage.PAIR_HANDSHAKE
-        val endpointHint = if (pairing) "Откройте окно сопряжения с кодом заново и проверьте свежие IP и порт из этого окна; оставьте его открытым" else
-            "Проверьте IP и основной порт на экране «Беспроводная отладка»; порт из окна с кодом здесь не подходит"
+        val endpointHint = if (pairing) "Reopen the pairing code window, verify its current IP and port, and keep it open" else
+            "Check the IP and main port on the Wireless debugging screen; the pairing code window port is not valid here"
         return when (reason) {
-        DexAccessReason.INVALID_HOST -> "укажите IP этого телефона из настроек отладки или 127.0.0.1; адреса других устройств запрещены"
-        DexAccessReason.INVALID_PORT -> "порт должен быть числом от 1 до 65535"
-        DexAccessReason.INVALID_CODE -> "нужен шестизначный код из открытого системного окна сопряжения"
-        DexAccessReason.REFUSED -> "телефон не принимает соединение на этом порту. $endpointHint"
-        DexAccessReason.TIMEOUT -> "истекло время ожидания. Проверьте актуальный порт, IP и включённую беспроводную отладку"
-        DexAccessReason.NETWORK_UNREACHABLE -> "адрес телефона сейчас недоступен. Проверьте подключение к Wi-Fi и IP"
-        DexAccessReason.PERMISSION_DENIED -> "Android не разрешил сетевое подключение. Разрешите доступ к локальной сети, если система его запрашивает"
-        DexAccessReason.TLS_HANDSHAKE -> "телефон не завершил защищённое подключение. Повторите активацию; если ошибка сохраняется, отправьте журнал"
-        DexAccessReason.TLS_PROTOCOL -> "сбой защищённого обмена с отладкой. Повторите активацию; если ошибка сохраняется, отправьте журнал из настроек"
+        DexAccessReason.INVALID_HOST -> "enter this phone's IP from debugging settings or 127.0.0.1; other device addresses are prohibited"
+        DexAccessReason.INVALID_PORT -> "port must be a number from 1 to 65535"
+        DexAccessReason.INVALID_CODE -> "a six-digit code from the open system pairing window is required"
+        DexAccessReason.REFUSED -> "phone is not accepting connections on this port. $endpointHint"
+        DexAccessReason.TIMEOUT -> "timed out. Check the current port, IP and that wireless debugging is enabled"
+        DexAccessReason.NETWORK_UNREACHABLE -> "phone address is currently unreachable. Check Wi-Fi connection and IP"
+        DexAccessReason.PERMISSION_DENIED -> "Android did not authorize network connection. Grant local network access if requested"
+        DexAccessReason.TLS_HANDSHAKE -> "phone did not complete secure connection. Retry activation; if the error persists, send the log"
+        DexAccessReason.TLS_PROTOCOL -> "secure debugging exchange failed. Retry activation; if the error persists, send the log from Settings"
         DexAccessReason.AUTHORIZATION_REJECTED -> if (pairing)
-            "телефон отклонил сопряжение. Откройте новое окно с кодом и повторите"
-            else "телефон отклонил сохранённое сопряжение. Выберите «Сопрячь заново» и введите новый код; удалять данные приложения не нужно"
-        DexAccessReason.TLS_VERSION_UNSUPPORTED -> "отладка отклонила требуемую версию защищённого соединения. Отправьте журнал для проверки совместимости прошивки"
-        DexAccessReason.TLS_PROVIDER -> "TLS-компонент Android не завершил обмен. Сохраните журнал для проверки совместимости"
-        DexAccessReason.PAIR_REJECTED -> "код не принят или окно сопряжения закрыто. Откройте его заново и введите свежие код и порт"
-        DexAccessReason.CONNECTION_CLOSED -> "телефон закрыл соединение. $endpointHint"
-        DexAccessReason.IDENTITY_FAILURE -> "не удалось прочитать или создать ключ приложения. Сохраните журнал; не удаляйте данные приложения"
-        DexAccessReason.SHELL_REJECTED -> "сопряжение не предоставило shell-доступ. Проверьте основной порт и список сопряжённых устройств"
-        DexAccessReason.IO_FAILURE -> "ошибка обмена с телефоном. Сохраните журнал с этапом сбоя"
-        DexAccessReason.LOCAL_ADB_CONFIGURATION -> "не удалось включить восстановление без Wi-Fi. Требуется собственное сопряжение HeadSwap и обычная конфигурация отладки; существующая настройка другого приложения не заменяется. Отправьте журнал или выключите эту опцию и повторите активацию"
-        DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "обычный режим отладки не подтверждён. Включите Wi-Fi и выберите «Активация → Исправить настройку активации». Если отладка недоступна, выполните на компьютере adb usb"
+            "phone rejected pairing. Open a new code window and retry"
+            else "phone rejected saved pairing. Select Pair again and enter a new code; no need to delete application data"
+        DexAccessReason.TLS_VERSION_UNSUPPORTED -> "debugging rejected the required secure connection version. Send the log for firmware compatibility analysis"
+        DexAccessReason.TLS_PROVIDER -> "Android TLS component did not complete the exchange. Save the log for compatibility analysis"
+        DexAccessReason.PAIR_REJECTED -> "code rejected or pairing window closed. Reopen it and enter a fresh code and port"
+        DexAccessReason.CONNECTION_CLOSED -> "phone closed the connection. $endpointHint"
+        DexAccessReason.IDENTITY_FAILURE -> "could not read or create the application key. Save the log; do not delete application data"
+        DexAccessReason.SHELL_REJECTED -> "pairing did not grant shell access. Check the main port and paired device list"
+        DexAccessReason.IO_FAILURE -> "phone communication error. Save the log with the failure stage"
+        DexAccessReason.LOCAL_ADB_CONFIGURATION -> "could not enable recovery without Wi-Fi. HeadSwap's own pairing and normal debugging configuration are required; another application's existing configuration is not replaced. Send the log or disable this option and retry activation"
+        DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "normal debugging mode not confirmed. Enable Wi-Fi and select Activation → Repair activation setup. If debugging is unavailable, run adb usb on a computer"
         DexAccessReason.USB_DEBUGGING_DISABLED -> DesktopUsbDebugging.MISSING
-        DexAccessReason.INTERNAL -> "внутренняя ошибка подготовки подключения. Сохраните журнал"
+        DexAccessReason.INTERNAL -> "internal connection preparation error. Save the log"
         }
     }
 
