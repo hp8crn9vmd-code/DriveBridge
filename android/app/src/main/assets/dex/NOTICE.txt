@@ -20,3 +20,22 @@ The HeadSwap DeX protocol client is a new implementation against the scrcpy 4.1
 protocol. No LocalDex application code was copied. Its public technical report
 informed the per-display freeform workaround for One UI 8.5/9:
 https://github.com/sam1am/localdex/blob/main/docs/TECHNICAL.md
+
+Resolved third-party runtime dependencies (DB-P01):
+
+SPAKE2-Java 1.1.1 (com.github.Flyfish233:spake2-java).
+Copyright 2021 Muntashir Al-Islam; modified by Flyfish233.
+Upstream: https://github.com/Flyfish233/spake2-java
+Version source tag: https://github.com/Flyfish233/spake2-java/tree/1.1.1
+Tag commit: 809ad7aa731f475c07763b1ad2c165ae192dfb5f
+License: GNU GPL version 3; see SPAKE2-JAVA-LICENSE.txt.
+Upstream credits: EdDSA-Java (CC0), BoringSSL SPAKE25519 (MIT),
+and portions of Curve25519-java (GPL-3.0); see the upstream README.
+
+Bouncy Castle Java 1.86 (bcpkix-jdk18on, bcprov-jdk18on, bcutil-jdk18on).
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.
+Upstream: https://github.com/bcgit/bc-java/tree/r1rv86
+Tag commit: eacda831fbe15b272933e40841d8b0827b556fae
+License: MIT; see BOUNCY-CASTLE-LICENSE.txt and module-specific notices.
+
+Kadb 2.1.5 source tag commit: 3d1c13e8df261cc4a2bb57b03aa8c392cb8386c3.
