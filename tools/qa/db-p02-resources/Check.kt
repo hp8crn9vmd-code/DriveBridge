@@ -1,0 +1,35 @@
+package com.headswap.desk.diag
+
+fun main() {
+    var checks = 0
+    fun verify(ok: Boolean) { check(ok); checks++ }
+    val a = ResourceObservation()
+    val first = a.observe(0, 0, 123, 999)
+    verify(first.pssKiB == 123L && first.availableSystemKiB == 999L)
+    verify(first.cpuPercentOfOneCore == null && first.cpuWindowMs == null)
+    verify(a.observe(100, 20, 123, 999).cpuPercentOfOneCore == null)
+    val second = a.observe(1000, 500, 120, 900)
+    verify(second.cpuPercentOfOneCore == 50.0 && second.cpuWindowMs == 1000L)
+    verify(a.observe(2000, 2500, 120, 900).cpuPercentOfOneCore == 200.0)
+    verify(a.observe(3000, 2500, 120, 900).cpuPercentOfOneCore == 0.0)
+    val missing = a.observe(4000, null, 0, 0)
+    verify(missing.pssKiB == null && missing.availableSystemKiB == 0L)
+    verify(missing.cpuPercentOfOneCore == null)
+    verify(a.observe(5000, 3500, -1, -1).let { it.cpuPercentOfOneCore == null && it.pssKiB == null && it.availableSystemKiB == null })
+    verify(a.observe(6000, 4500, 1, 1).cpuPercentOfOneCore == 100.0)
+    verify(a.observe(7000, 10, 1, 1).cpuPercentOfOneCore == null)
+    verify(a.observe(8000, 510, 1, 1).cpuPercentOfOneCore == 50.0)
+    verify(a.observe(100, 520, 1, 1).cpuPercentOfOneCore == null)
+    verify(a.observe(1100, 1020, 1, 1).cpuPercentOfOneCore == 50.0)
+    a.reset()
+    verify(a.observe(5000, 10000, 1, 1).cpuPercentOfOneCore == null)
+    verify(a.observe(-1, 10001, null, null).cpuPercentOfOneCore == null)
+    verify(a.observe(6000, 10002, null, null).cpuPercentOfOneCore == null)
+    verify(a.observe(7000, -1, null, null).cpuPercentOfOneCore == null)
+    verify(a.observe(8000, 10003, null, null).cpuPercentOfOneCore == null)
+    verify(a.observe(9000, 10003, null, null).cpuPercentOfOneCore == 0.0)
+    val b = ResourceObservation()
+    b.observe(0, 0, null, null)
+    verify(b.observe(Long.MAX_VALUE, Long.MAX_VALUE, null, null).cpuPercentOfOneCore == 100.0)
+    println("PASS: $checks assertions")
+}
