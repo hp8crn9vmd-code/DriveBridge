@@ -1,25 +1,25 @@
-# План интеграции VirtualDevice в HeadSwap Desktop
+# VirtualDevice integration plan for HeadSwap Desktop
 
-Дата: 2026-11-09. Исходный план составлен перед локальным checkpoint `a3438e6` (main33/input17). **Обновление: owner-preserving VDM host и интеграция реализованы в исходниках, private protocol18 скомпилирован и проверен unit-тестами; production runtime main40 на API37 подтвердил parent/child одной группы, реальный PIN, продолжающиеся кадры/касания, создание child под блокировкой и resize/release. Остальные профильные и аварийные регрессии ещё выполняются.** Предыдущая матрица main33 не доказывает работоспособность нового backend. Пул токенов ниже остаётся только исследованным и не используется.
+Date: 2026-11-09. The original plan was prepared before local checkpoint `a3438e6` (main33/input17). **Update: the owner-preserving VDM host and integration have been implemented in source; private protocol18 was compiled and verified by unit tests. Production runtime main40 on API37 confirmed parent/child membership in the same group, a real PIN, continued frames/touches, child creation while locked, and resize/release. Other profile-specific and failure regressions are still in progress.** The earlier main33 matrix does not demonstrate the new backend's operation. The token pool below remains research-only and is not used.
 
-Цель — один штатный `VirtualDevice` на активный сеанс рабочего стола: parent, обе плитки и fullscreen-child принадлежат одному устройству и его группе. Сохраняются DriveDeck, публичный component SDK, передача Surface, текущий DPI, IME и исправления Back/rotary. Способ законного получения VirtualDevice проверяется отдельным исследованием; синтетическая CDM-привязка, изменение чужих политик и отключение keyguard в этот план не входят.
+The goal is one standard `VirtualDevice` per active desktop session: parent, both tiles, and fullscreen child belong to the same device and group. DriveDeck, the public component SDK, Surface transfer, current DPI, IME, and Back/rotary fixes are preserved. An authorized way to obtain VirtualDevice is evaluated separately; synthetic CDM association, modifying other applications' policies, and disabling keyguard are outside this plan.
 
-## Что установлено по исходникам оригинала
+## Findings from the original source
 
-Изучен snapshot `8ab72c8846e7777ac355ae6260ab1ce78cba0af4`: `VdmHostMain`, `VdmDesktop`, `OwnedDisplay`, `DelegatedDesktopRuntime`, `DelegatedInputGateway`, `IVdmHost`, ADR0033. По сообщению основного агента эти механизмы не менялись в актуальном upstream4.1.1.
+Reviewed snapshot `8ab72c8846e7777ac355ae6260ab1ce78cba0af4`: `VdmHostMain`, `VdmDesktop`, `OwnedDisplay`, `DelegatedDesktopRuntime`, `DelegatedInputGateway`, `IVdmHost`, ADR0033. According to the primary agent, these mechanisms have not changed in current upstream4.1.1.
 
-- `OwnedDisplay` — небольшой интерфейс `display / resize / release`. `LocalDisplay` оборачивает локальный VirtualDisplay, `GatewayDisplay` — ID дисплея с операциями через app gateway. Это подходящий минимальный seam: наш `DexUserService` уже использует почти только эти три операции.
-- `VdmHostMain` работает под настоящим shell UID, держит один `device` и карту созданных им VirtualDisplay. Передаёт Binder приложению, проверяет UID клиента, наблюдает смерть app-lifetime Binder.
-- `newDevice()` задаёт `LOCK_STATE_ALWAYS_UNLOCKED`; `VdmDesktop.hostFlags()` снимает OWN_DISPLAY_GROUP/ALWAYS_UNLOCKED из запроса дисплея и добавляет DEVICE_DISPLAY_GROUP. Реальную группу оригинал читает отдельно.
-- **Не переносим буквально:** оригинал создаёт shell CDM association через синтетический restored-payload/associate. Это не штатный пользовательский association.
-- Оригинал пытается VDM отдельно для каждого дисплея и при ошибке создаёт обычный VD. Для нашего требования это недостаточно: так parent может быть в VirtualDevice, а child — в группе телефона. Нужен единый выбор backend на весь сеанс.
-- Shell-host оригинала погибает при некоторых USB/adbd переключениях. ADR0033 описывает повторный старт через wireless ADB и отдельный Samsung `tcpip:5555` путь. Это не доказательство независимости от Wi-Fi/ADB и не эквивалент нашему сохранению активации при переподключении USB. Автоматически открывать TCP5555 или вводить manufacturer exception в новой реализации не предлагается.
+- `OwnedDisplay` is a small `display / resize / release` interface. `LocalDisplay` wraps a local VirtualDisplay; `GatewayDisplay` wraps a display ID with operations through the app gateway. This is a suitable minimal seam: our `DexUserService` already uses almost exclusively these three operations.
+- `VdmHostMain` runs under the real shell UID, holds one `device` and a map of its VirtualDisplays. It passes a Binder to the app, validates the client UID, and observes app-lifetime Binder death.
+- `newDevice()` sets `LOCK_STATE_ALWAYS_UNLOCKED`; `VdmDesktop.hostFlags()` removes OWN_DISPLAY_GROUP/ALWAYS_UNLOCKED from the display request and adds DEVICE_DISPLAY_GROUP. The original reads the actual group separately.
+- **Do not copy literally:** the original creates a shell CDM association using a synthetic restored-payload/associate. This is not a standard user association.
+- The original attempts VDM separately for every display and creates a regular VD on failure. That does not satisfy our requirement: parent could be in VirtualDevice while child belongs to the phone group. Select one backend for the whole session.
+- The original shell host dies during certain USB/adbd transitions. ADR0033 describes restarting via wireless ADB and a separate Samsung `tcpip:5555` path. This does not demonstrate independence from Wi-Fi/ADB and is not equivalent to preserving activation across USB reconnection. Automatically opening TCP5555 or introducing a manufacturer exception is not proposed for the new implementation.
 
-Источники: [OwnedDisplay](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/android/app/src/main/java/com/yegorkapomidorka/headswap/dex/OwnedDisplay.kt), [VdmHostMain](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/android/app/src/main/java/com/yegorkapomidorka/headswap/dex/VdmHostMain.kt), [ADR0033](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/docs/adr/0033-android17-vdm-shell-host.md).
+Sources: [OwnedDisplay](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/android/app/src/main/java/com/yegorkapomidorka/headswap/dex/OwnedDisplay.kt), [VdmHostMain](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/android/app/src/main/java/com/yegorkapomidorka/headswap/dex/VdmHostMain.kt), [ADR0033](https://github.com/YegorkaPomidorka/headswap/blob/8ab72c8846e7777ac355ae6260ab1ce78cba0af4/docs/adr/0033-android17-vdm-shell-host.md).
 
-## Выбор архитектуры
+## Architecture selection
 
-Сохраняем `DexUserService` как единственный движок сеанса, children, input и teardown. Добавляем backend создания дисплеев, не второй лаунчер и не второй registry.
+Keep `DexUserService` as the sole engine for sessions, children, input, and teardown. Add a display creation backend, not a second launcher or registry.
 
 ```text
 CarLife / codec Surface                  DriveDeck / component Surface
@@ -35,27 +35,27 @@ CarLife / codec Surface                  DriveDeck / component Surface
                                     parent + all children
 ```
 
-Рекомендуемая минимальная форма:
+Recommended minimal design:
 
-1. `OwnedDisplay` предоставляет `display`, `resize`, подтверждённый `release`, metadata семейства и **native producer lifetime**. Метаданные содержат backend, generation/family token, owner UID, native device ID и связь с host instance; сами Android display ID не являются полномочием.
-2. `DesktopRuntimeAccess.createDisplay(...)` принимает lifetime/session сведения, создаёт parent и неизменяемое семейство. `createChildDisplay(parent: OwnedDisplay, ...)` берёт backend **из parent**, не пытается выбрать его заново. Это небольшое изменение двух точек создания; factory не прячет изменяемое глобальное «текущее устройство» в переиспользуемом RuntimeAccess.
-3. `Session.display` и `ChildSession.display` меняют тип VirtualDisplay → OwnedDisplay. Проверки геометрии, доверенного флага, лимитов пикселей, displayId>0, отсутствие совпадения parent/child остаются.
-4. Для LOCAL backend используется тонкий wrapper над существующим VirtualDisplay; его поведение на Android13–16 не меняется. Для VDM backend parent, две плитки и дополнительный fullscreen-child создаются одним family/device. В текущих пределах это максимум parent + 2 tiles + 1 fullscreen.
-5. Отказ создания child в VDM — ошибка этого запроса с корректным rollback, **не** неявное создание child вне VDM. Для перехода на совместимый LOCAL режим закрывается весь сеанс, создаётся новое поколение и явно меняется capability независимой блокировки.
+1. `OwnedDisplay` exposes `display`, `resize`, acknowledged `release`, family metadata, and **native producer lifetime**. Metadata includes backend, generation/family token, owner UID, native device ID, and host-instance association; Android display IDs alone are not authorization.
+2. `DesktopRuntimeAccess.createDisplay(...)` accepts lifetime/session information, creates the parent and immutable family. `createChildDisplay(parent: OwnedDisplay, ...)` derives the backend **from the parent** rather than selecting it again. This changes only two creation points; the factory does not hide mutable global current-device state in reusable RuntimeAccess.
+3. `Session.display` and `ChildSession.display` change type from VirtualDisplay to OwnedDisplay. Preserve geometry checks, trusted flag, pixel limits, displayId>0, and distinct parent/child IDs.
+4. LOCAL backend uses a thin wrapper around existing VirtualDisplay; Android13–16 behavior remains unchanged. VDM backend creates parent, both tiles, and an additional fullscreen child in one family/device. Current maximum is parent + 2 tiles + 1 fullscreen.
+5. Failure to create a VDM child is a request error with proper rollback, **not** implicit creation outside VDM. Switching to compatible LOCAL mode closes the entire session, creates a new generation, and explicitly changes independent-lock capability.
 
-Профили Android Desktop, DriveDeck и компоненты Android Desktop используют одну эту политику. Samsung DeX остаётся штатным vendor profile: перенос его специальных eligibility/windowing требований в VirtualDevice не предполагается без отдельного доказательства. VDM не выбирается только по строке производителя; необходим рабочий factory и проверенная capability конкретного сеанса.
+Android Desktop, DriveDeck, and Android Desktop components share this policy. Samsung DeX remains a standard vendor profile: moving its special eligibility/windowing requirements to VirtualDevice is not assumed without separate evidence. VDM selection is not based solely on manufacturer string; it requires a working factory and verified session-specific capability.
 
-## Получение VirtualDevice — отдельный обязательный gate
+## Obtaining VirtualDevice: separate mandatory gate
 
-`VirtualDeviceFactory` должен возвращать устройство с подтверждёнными полномочиями. Он изолирует результат текущего исследования: допустимый no-association API, настоящий пользовательский CDM-процесс либо штатная OEM/system интеграция. К моменту обновления плана отдельный shell-прототип на API37 прошёл штатное создание association через `cmd companiondevice associate` без restored payload и создание одного VDM display: настоящий PIN/keyguard, телефон OFF, VD в группе1 ON, продолжающиеся frames/PTS/CRC и касание. Это доказательство механизма независимости одного дисплея, **не** завершённая интеграция parent/children, перенос владения в app или устойчивость после смерти shell. Точные runtime evidence и параметры прототипа сохраняет основной агент.
+`VirtualDeviceFactory` must return a device with verified authorization. It isolates the current research outcome: a permitted no-association API, a genuine user CDM flow, or standard OEM/system integration. At the plan update, a separate API37 shell prototype successfully performed standard association creation via `cmd companiondevice associate` without restored payload and created one VDM display: real PIN/keyguard, phone OFF, VD in group1 ON, continued frames/PTS/CRC and touch. This demonstrates independent operation of one display, **not** completed parent/children integration, transfer of ownership to app, or resilience after shell death. Exact runtime evidence and prototype parameters are retained by the primary agent.
 
-Если устройство может принадлежать самому активированному app process, интерфейс OwnedDisplay всё равно нужен, но shell-host и лишний IPC не нужны. Если законный путь требует shell UID, используем отдельный native host с ограниченным Binder контрактом. `CREATE_VIRTUAL_DEVICE` само по себе не считается доказательством допустимой attribution/association/роли.
+If the device can belong to the activated app process itself, OwnedDisplay is still necessary, but a shell host and extra IPC are not. If the authorized path requires shell UID, use a separate native host with a restricted Binder contract. `CREATE_VIRTUAL_DEVICE` alone is not evidence of permissible attribution/association/role.
 
-У каждого результата factory фиксируются реальный UID, Android user, policy, deviceId и способ получения. Сопоставлять app user с `Process.myUid()/100000` в shell-host нельзя автоматически: shell обычно UID2000, а приложение может быть в другом профиле. Неподдержанный профиль должен получать явный отказ, а не запуск в основном пользователе.
+Record the actual UID, Android user, policy, deviceId, and acquisition method for each factory result. Do not automatically equate the app user to `Process.myUid()/100000` in the shell host: shell is usually UID2000, while the app may be in another profile. An unsupported profile must receive an explicit rejection, not launch in the primary user.
 
-## Вариант без постоянного shell-host: границы передачи capability
+## Option without a persistent shell host: capability transfer boundaries
 
-**Статус: SOURCE-CHECKED, NOT IMPLEMENTED, runtime делегирования ожидается.** Проверены точные исходники `android17-release`, frameworks/base commit `94b4c163b7dfe5ce3607f7bb8456f9573f7de57d`. Это отличается от доказательства поведения конкретного OEM и от ABI стабильного публичного Android SDK.
+**Status: SOURCE-CHECKED, NOT IMPLEMENTED, delegation runtime validation pending.** Exact sources from `android17-release`, frameworks/base commit `94b4c163b7dfe5ce3607f7bb8456f9573f7de57d`, were checked. This is distinct from evidence of a particular OEM's behavior or a stable public Android SDK ABI.
 
 Передать приложению только `IVirtualDevice` и app-owned lifetime Binder недостаточно для последующего создания дисплеев. `VirtualDeviceManagerService.createVirtualDevice` проверяет `AttributionSource.enforceCallingUid()` и принадлежность package вызывающему UID; `VirtualDeviceImpl.mOwnerUid` берётся из этой attribution. Lifetime token определяет срок жизни, но не владельца. `VirtualDeviceImpl.createVirtualDisplay()` вызывает `checkCallerIsDeviceOwner()`: допускается owner UID либо SYSTEM_UID1000, permission override в этой проверке отсутствует. Временные CREATE_VIRTUAL_DEVICE/ADD_TRUSTED_DISPLAY/ADD_ALWAYS_UNLOCKED_DISPLAY не превращают UID приложения в shell. Обычный `IDisplayManager.createVirtualDisplay` не предоставляет альтернативный attach: передаёт `virtualDevice=null` в private internal factory. [VDM service](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/virtual/VirtualDeviceManagerService.java), [device owner checks](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/virtual/VirtualDeviceImpl.java).
 
