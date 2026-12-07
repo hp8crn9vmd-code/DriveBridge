@@ -1,0 +1,31 @@
+name: Audit published activation on Android
+on:
+  push:
+    branches: [audit/activation-runtime-0.6.19]
+permissions:
+  contents: read
+jobs:
+  activation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify published signed APK
+        run: |
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/drivebridge.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.19/DriveBridge-0.6.19.apk
+          echo "453ed6381736f5cf6efe2ce25cf477564809b2ab29bc3d6cc265787117d04aa7  $RUNNER_TEMP/drivebridge.apk" | sha256sum -c
+      - name: Enable emulator hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise existing activation launcher and live capability checks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash tools/audit-activation-runtime.sh "$RUNNER_TEMP/drivebridge.apk"
