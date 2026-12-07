@@ -82,7 +82,7 @@ class DesktopOnboardingActivity : Activity() {
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
         list.headswap(ui.section(parent, "DriveBridge permissions"))
-        list.drivedeck(ui.section(parent, "DriveDesk permissions"))
+        if (prefs.desktopMode == DesktopModePolicy.DRIVEDECK) list.drivedeck(ui.section(parent, "Legacy DriveDeck permissions"))
     }
     private fun components(parent: LinearLayout) {
         val card = ui.section(parent, "1. Components")
@@ -97,7 +97,7 @@ class DesktopOnboardingActivity : Activity() {
             DesktopModePolicy.DRIVEDECK -> "For the selected desktop, install DriveDeck for DriveBridge using the component setup instructions. It displays the map and music side by side. The regular DriveDeck build cannot replace the adapted component."
             DesktopModePolicy.SAMSUNG_DEX -> "The Samsung desktop is selected. It does not require a separate component; select the access method during activation."
             else -> if (selected != null) "An installed compatible component is selected. Its updates and permissions are available in the catalog."
-                else "Android Desktop is built in. Installing additional components is optional."
+                else "Android Desktop is built in. DriveBridge Launcher is the recommended optional car desktop; it does not require DriveDeck."
         })
         ui.button(card, "DriveBridge components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
         ui.button(card, "Choose desktop") { chooseProfile() }

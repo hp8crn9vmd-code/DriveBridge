@@ -31,6 +31,7 @@ internal class DesktopAppPane(
     private val fullscreenDriveDeck: Boolean = false,
     private val ownDesktopProfile: Boolean = !fullscreenDriveDeck,
     private val guidanceVisibility: GuidancePaneVisibility? = null,
+    private val onInputFocus: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     val view = TextureView(activity).apply {
         surfaceTextureListener = this@DesktopAppPane
@@ -41,7 +42,7 @@ internal class DesktopAppPane(
     private val inputTiming = com.headswap.desk.dex.DesktopInputDiagnostics("child-pane")
     private val uid = Process.myUid()
     @Volatile private var current: Output? = null
-    private var wanted: DesktopAppCatalog.Entry? = null
+    @Volatile private var wanted: DesktopAppCatalog.Entry? = null
     private var fromPanel = false
     private var notification: com.headswap.desk.notify.HuNotificationLaunch.Ticket? = null
     data class DashboardLaunch(val provider: DesktopComponentEntry, val allowTaskMove: Boolean,
@@ -58,13 +59,30 @@ internal class DesktopAppPane(
         @Volatile var handle = 0 // Written only on the serial worker.
         @Volatile var buffer: Buffer? = null
         var appPackage: String? = null
-        var dashboardTarget: ComponentName? = null
+        @Volatile var dashboardTarget: ComponentName? = null
         var needsFreshChild = false
     }
 
     private data class Buffer(val width: Int, val height: Int, val density: Int)
 
+    fun requestedPackage(): String? = wanted?.packageName
+
+    /** Binder worker observation: only the requested task on this pane's current lease can count. */
+    fun observedDashboardTarget(): String? {
+        val serial = request
+        val entry = wanted ?: return null
+        val output = current ?: return null
+        val handle = output.handle
+        val target = ComponentName(entry.packageName, entry.className)
+        if (output.retired || handle <= 0 || output.dashboardTarget != target) return null
+        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, handle, target.packageName) }.getOrNull()
+        return target.flattenToString().takeIf { state == 2 && request == serial && wanted === entry &&
+            current === output && !output.retired && output.handle == handle && output.dashboardTarget == target }
+    }
+
     fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
+        // A different dashboard package must not inherit a previous application's task or lease.
+        if (dashboard != null && (wanted?.packageName?.let { it != entry.packageName } == true)) resetChild()
         notification = null
         dashboardLaunch = dashboard
         fromPanel = requestedByPanel
@@ -267,8 +285,13 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (dashboard != null) {
-                    if (!dashboard.current()) return@execute
+                    if (!dashboard.current()) {
+                        Log.i("DriveBridgeSplit", "pane-launch-scope-ended")
+                        return@execute
+                    }
+                    Log.i("DriveBridgeSplit", "pane-configure-start; width=$width; height=$height")
                     configure(output, parent, entry.packageName, width, height)
+                    Log.i("DriveBridgeSplit", "pane-configure-complete")
                     if (request != serial || output.retired) return@execute
                     val target = ComponentName(entry.packageName, entry.className)
                     if (output.dashboardTarget == target &&
@@ -278,12 +301,14 @@ internal class DesktopAppPane(
                     }
                     if (!EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
                             dashboard.allowTaskMove) { !output.retired && request == serial && dashboard.current() }) {
+                        Log.i("DriveBridgeSplit", "pane-task-move-consent-required")
                         main.post { if (!output.retired && request == serial && dashboard.current()) dashboard.needsConsent() }
                         return@execute
                     }
                     output.appPackage = entry.packageName
                     output.dashboardTarget = target
-                    main.post { if (!output.retired && request == serial) onOpened() }
+                    Log.i("DriveBridgeSplit", "pane-start-submitted")
+                    awaitDashboardPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 12000L)
                     return@execute
                 }
                 if (publicLaunch) {
@@ -309,6 +334,7 @@ internal class DesktopAppPane(
                 output.appPackage = entry.packageName
                 main.post { if (!output.retired && request == serial) onOpened() }
             } catch (error: Exception) {
+                if (dashboard != null) Log.i("DriveBridgeSplit", "pane-launch-failed; type=${error.javaClass.simpleName}")
                 if (fullscreenDriveDeck && error is FullscreenSlotBusyException && retry < 10) {
                     main.postDelayed({
                         if (!output.retired && request == serial && current === output) launch(output, entry, retry + 1)
@@ -319,9 +345,31 @@ internal class DesktopAppPane(
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
                 main.post {
                     if (!output.retired && request == serial) {
-                        if (fullscreenDriveDeck) { wanted = null; request++ } else home()
+                        if (fullscreenDriveDeck) { wanted = null; request++; resetChild() }
+                        else if (dashboard != null) closeApp() else home()
                         onError("Could not open “${entry.label}” on the desktop.")
                     }
+                }
+            }
+        }
+    }
+
+    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long) {
+        if (output.retired || current !== output || request != serial || output.handle <= 0) return
+        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
+        when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
+            DashboardPlacement.Decision.CONFIRMED -> main.post {
+                Log.i("DriveBridgeSplit", "pane-placement-confirmed")
+                if (!output.retired && current === output && request == serial) onOpened()
+            }
+            DashboardPlacement.Decision.WAIT -> work.schedule({
+                awaitDashboardPlacement(output, entry, serial, deadline)
+            }, 250, TimeUnit.MILLISECONDS)
+            DashboardPlacement.Decision.EXPIRED -> main.post {
+                Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
+                if (!output.retired && current === output && request == serial) {
+                    closeApp()
+                    onError("Application did not appear in its desktop window.")
                 }
             }
         }
@@ -407,6 +455,7 @@ internal class DesktopAppPane(
         if (width <= 0 || height <= 0) return false
         val serial = request
         val coordinates = output.buffer ?: return true
+        if (action == MotionEvent.ACTION_DOWN && output.handle > 0) onInputFocus()
         val arrivedNs = SystemClock.elapsedRealtimeNanos()
         val key = if (action == MotionEvent.ACTION_MOVE) listOf(output.token, serial, coordinates, width, height, ids.toList()) else null
         motionQueue.submit(key) {

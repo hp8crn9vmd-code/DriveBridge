@@ -47,9 +47,9 @@ internal class DelegatedInputGateway(context: Context,
         }
     }
 
-    @Synchronized fun beginGeneration(generation: Long, token: IBinder, allowFullscreen: Boolean) {
+    @JvmOverloads @Synchronized fun beginGeneration(generation: Long, token: IBinder, allowFullscreen: Boolean, mode: Int = DesktopModePolicy.DRIVEDECK) {
         displayWakeLocks.close()
-        registry.begin(generation, token, allowFullscreen)
+        registry.begin(generation, token, allowFullscreen, mode)
         vdmSession = null
         nativeProducerLifetime = null
         imeRoutes.clear()
@@ -279,8 +279,19 @@ internal class DelegatedInputGateway(context: Context,
         require(id > 0) { "Input on the primary phone display is prohibited" }
         val display = checkNotNull(displays.getDisplay(id)) { "Display is already closed" }
         check(display.isValid && display.flags and 128 != 0) { "Expected a trusted separate display" }
-        check(DesktopDisplayIsolation.ownerUid(display) == displayOwnerUid(id)) {
-            "Display belongs to another process"
+        val expected = displayOwnerUid(id)
+        val observed = DesktopDisplayIsolation.readOwner(display)
+        if (observed.uid == null) {
+            // On stock Android, DisplayInfo may be hidden or redact ownership. Ask the
+            // existing authenticated activation helper to verify the real framework owner.
+            // Never use this local-owner route for an independently authenticated VDM family.
+            check(vdmSession == null && ShellPanelClient.verifiesDisplayOwner(id)) {
+                "Cannot verify display owner: id=$id expected=$expected ${observed.source}; helper unavailable or rejected"
+            }
+            return
+        }
+        check(observed.uid == expected) {
+            "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
         }
     }
 

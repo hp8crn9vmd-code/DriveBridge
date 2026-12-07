@@ -34,6 +34,22 @@ public final class ProfileContract {
     /** The Activity supplies its own dock under the host's navigation window. */
     public static final int CAP_PROFILE_CHROME = 1 << 5;
     public static final int CAP_NOTIFICATIONS = 1 << 6;
+    /** Host advertises this only when two live app panes are implemented for this session. */
+    public static final int CAP_SPLIT = 1 << 7;
+    public static final int CAP_SPLIT_STATUS = 1 << 9;
+    public static final String SPLIT_ENABLED = "enabled";
+    public static final String SPLIT_VISIBLE = "visible";
+    public static final String SPLIT_RATIO = "ratio";
+    public static final String SPLIT_FIRST = "first";
+    public static final String SPLIT_SECOND = "second";
+    public static final int PANE_FIRST = 0;
+    public static final int PANE_SECOND = 1;
+    public static final int SPLIT_MIN_PERMILLE = 250;
+    public static final int SPLIT_MAX_PERMILLE = 750;
+    public static boolean validSplitLayout(int dividerPermille, int dockHeightPx) {
+        return dividerPermille >= SPLIT_MIN_PERMILLE && dividerPermille <= SPLIT_MAX_PERMILLE && dockHeightPx >= 0 && dockHeightPx <= 4096;
+    }
+    public static boolean validPane(int pane) { return pane == PANE_FIRST || pane == PANE_SECOND; }
     public static final int DASH_NOTIFICATIONS = 4;
     public static final int DASH_BACK = 1;
     public static final int DASH_NAVIGATION = 2;

@@ -25,6 +25,8 @@ public final class CompatibilityProbe extends Instrumentation {
         start();
     }
     @Override public void onStart() {
+        if ("display-owner-diagnostic".equals(probe)) { DisplayOwnerDiagnosticProbe.run(this); return; }
+        if ("launcher-split-integration".equals(probe)) { LauncherSplitIntegrationProbe.run(this, panelToken); return; }
         if ("generic-fullscreen".equals(probe)) { GenericFullscreenProbe.run(this); return; }
         if ("vdm-latency".equals(probe)) { VdmLatencyProbe.run(this); return; }
         if ("vdm-ime".equals(probe)) { VdmFunctionalProbe.run(this, false); return; }

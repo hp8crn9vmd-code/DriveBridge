@@ -21,12 +21,28 @@ internal object DesktopDisplayIsolation {
         if (valid == false) null else type.getField("displayGroupId").getInt(info)
     }.getOrNull()
 
-    fun ownerUid(display: Display): Int? = runCatching {
-        val type = Class.forName("android.view.DisplayInfo")
-        val info = type.getConstructor().newInstance()
-        if (Display::class.java.getMethod("getDisplayInfo", type).invoke(display, info) == false) null
-        else type.getField("ownerUid").getInt(info)
-    }.getOrNull()
+    data class OwnerRead(val uid: Int?, val source: String)
+
+    /** Use framework data only. A blocked reflection path is not a foreign UID. */
+    fun readOwner(display: Display): OwnerRead {
+        val direct = runCatching {
+            Display::class.java.getMethod("getOwnerUid").invoke(display) as Int
+        }
+        direct.getOrNull()?.let { if (it >= 0) return OwnerRead(it, "Display.getOwnerUid") }
+        val info = runCatching {
+            val type = Class.forName("android.view.DisplayInfo")
+            val value = type.getConstructor().newInstance()
+            check(Display::class.java.getMethod("getDisplayInfo", type).invoke(display, value) == true)
+            type.getField("ownerUid").getInt(value)
+        }
+        info.getOrNull()?.let { if (it >= 0) return OwnerRead(it, "DisplayInfo.ownerUid") }
+        // AOSP Android 16 redacts owner fields from DisplayInfo.toString for non-system
+        // UIDs. Never treat diagnostic text from an application process as ownership proof.
+        return OwnerRead(null, "getter=${direct.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}; " +
+            "info=${info.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}")
+    }
+
+    fun ownerUid(display: Display): Int? = readOwner(display).uid
 
     fun confirmedIndependence(display: Display): Boolean? {
         if (display.displayId <= 0 || !display.isValid || display.flags and ALWAYS_UNLOCKED == 0) return false

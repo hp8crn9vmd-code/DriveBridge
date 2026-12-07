@@ -12,6 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.component.OfficialLauncher
+import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.DexPrefs
@@ -24,6 +26,7 @@ class ComponentUpdatesActivity : Activity() {
     private val cards = mutableListOf<ComponentCard>()
     private lateinit var profiles: InstalledProfileCards
     private lateinit var scroll: ScrollView
+    private lateinit var launcherStatus: TextView
     private var legacyTarget = DesktopComponent.entries.first()
     private var busy = false
 
@@ -55,6 +58,12 @@ class ComponentUpdatesActivity : Activity() {
         val mainApp = ui.section(root, "DriveBridge")
         ui.text(mainApp, "Main application · ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 15f)
         ui.button(mainApp, "Check DriveBridge updates") { Updater.check(this, manual = true) }
+        val launcher = ui.section(root, OfficialLauncher.TITLE)
+        launcherStatus = ui.text(launcher, "", 15f)
+        ui.text(launcher, "Recommended independent car desktop. Uses its own publisher key and the public Profile API; no DriveDeck preparation is needed.")
+        ui.button(launcher, "Official Launcher releases") { OfficialLauncher.openReleases(this) }
+        ui.text(launcher, "After installation, choose DriveBridge Launcher under Desktop profile and confirm its certificate. Installed profile updates appear below.")
+        ui.text(root, "Legacy and optional components", 18f, true)
         val savedCards = state?.getBundle("components")
         DesktopComponent.entries.forEachIndexed { index, spec ->
             // Retain a pending installer/picker from the former single-card screen on recreation.
@@ -78,7 +87,14 @@ class ComponentUpdatesActivity : Activity() {
         profiles.save(state)
     }
 
-    private fun refresh() { cards.forEach { it.refresh() } }
+    private fun refresh() {
+        if (::launcherStatus.isInitialized) {
+            val installed = DesktopComponents.list(this).singleOrNull { OfficialLauncher.matches(it) }
+            launcherStatus.text = if (installed == null) "Not installed" else
+                "Installed: ${installed.versionName} (code ${installed.versionCode})"
+        }
+        cards.forEach { it.refresh() }
+    }
 
     private inner class ComponentCard(val spec: DesktopComponent, private val requestBase: Int,
         ui: DesktopSetupViews, root: LinearLayout, state: Bundle?) {
@@ -90,6 +106,7 @@ class ComponentUpdatesActivity : Activity() {
         private val install: Button
         private val remove: Button
         private val permissions: Button?
+        private var prepareDriveDeck: Button? = null
         private var available: ComponentAsset? = null
         private var pending: File? = ComponentPackages.restore(this@ComponentUpdatesActivity, state?.getString("pending"))
         private var working = false
@@ -107,7 +124,12 @@ class ComponentUpdatesActivity : Activity() {
                 }, ::prepared)
             }
             if (spec == DesktopComponent.DRIVEDECK) {
-                button("Get compatible DriveDeck") {
+                prepareDriveDeck = button("Download and prepare DriveDeck") {
+                    work("Downloading original component and verifying local preparation…", {
+                        DriveDeckPreparation.prepare(this@ComponentUpdatesActivity)
+                    }, ::prepared)
+                }
+                button("Manual DriveDeck preparation instructions") {
                     val url = android.net.Uri.parse("https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/component-drivedeck-334")
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) }
                         .onFailure { status.text = "Open the DriveBridge component release page in a browser." }
@@ -132,7 +154,8 @@ class ComponentUpdatesActivity : Activity() {
                 button("DriveDeck permissions") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }
             else null
             status = ui.text(card, state?.getString("status")
-                ?: "The APK is downloaded from the verified component repository. Its signature and checksum are verified. Android confirms installation.", 15f)
+                ?: if (spec == DesktopComponent.DRIVEDECK) "Download the original adapted APK and prepare its verified signature locally. Android confirms installation."
+                else "The APK is downloaded from the verified component repository. Its signature and checksum are verified. Android confirms installation.", 15f)
         }
 
         fun save() = Bundle().apply {
@@ -143,16 +166,21 @@ class ComponentUpdatesActivity : Activity() {
         fun refresh() {
             val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
             version.text = if (current == null) "Not installed" else "Installed: ${current.versionName} (code ${current.longVersionCode})"
-            val trusted = current == null || runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isSuccess
+            val trusted = current == null || runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isSuccess
             incompatible?.visibility = if (trusted) View.GONE else View.VISIBLE
             incompatible?.isEnabled = !busy
-            if (!trusted) version.text = "Incompatible installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
-            val next = available?.takeIf { trusted && (current == null || it.code > current.longVersionCode) }
+            if (!trusted) version.text = "Untrusted installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
+            else if (current != null && current.longVersionCode < spec.minCode) version.text = "Installed: ${current.versionName} (code ${current.longVersionCode}). Update required before use."
+            val next = available?.takeIf { InstalledComponentPolicy.canUpgrade(trusted, current?.longVersionCode, it.code, spec.minCode) }
             remote.text = "${if (current == null) "Download" else "Update to"} ${next?.version} (code ${next?.code})"
             remote.visibility = if (next != null) View.VISIBLE else View.GONE
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
             remove.visibility = if (current == null || !trusted) View.GONE else View.VISIBLE
-            permissions?.apply { isEnabled = !busy && current != null && trusted }
+            permissions?.apply { isEnabled = !busy && current != null && InstalledComponentPolicy.canUse(trusted, current.longVersionCode, spec.minCode) }
+            prepareDriveDeck?.apply {
+                visibility = if (InstalledComponentPolicy.canUpgrade(trusted, current?.longVersionCode, DriveDeckPreparation.CODE, spec.minCode)) View.VISIBLE else View.GONE
+                isEnabled = !busy && trusted
+            }
             listOf(check, remote, remove).forEach { it.isEnabled = !busy }
             listOf(pick, install).forEach { it.isEnabled = !busy && trusted }
         }
@@ -185,9 +213,15 @@ class ComponentUpdatesActivity : Activity() {
                 available = newest
                 val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
                 status.text = when {
+                    newest == null && spec == DesktopComponent.DRIVEDECK -> when {
+                        current != null && runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component has a different signature. Back up and remove it in Android Settings before installation."
+                        current != null && current.longVersionCode >= DriveDeckPreparation.CODE -> "The verified local-preparation version is already installed."
+                        else -> "Compatible DriveDeck is available through Download and prepare DriveDeck."
+                    }
+                    newest == null && current != null && current.longVersionCode < spec.minCode -> "An update is required before use. No compatible release found." 
                     newest == null -> "No compatible component release found."
                     current == null -> "Installation available."
-                    runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
+                    runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
                     current.longVersionCode >= newest.code -> "No update required."
                     else -> "A new version is available."
                 }

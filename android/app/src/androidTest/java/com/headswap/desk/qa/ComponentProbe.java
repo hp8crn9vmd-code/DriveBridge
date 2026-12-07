@@ -23,6 +23,11 @@ final class ComponentProbe {
             DesktopComponent dd = DesktopComponent.DRIVEDECK;
             PackageInfo current = ComponentPackages.INSTANCE.installed(ctx, dd);
             if (current == null || current.applicationInfo == null) throw new IllegalStateException("Install DriveDeck · HeadSwap first");
+            PackageInfo trusted = ComponentPackages.INSTANCE.trustedInstalled(ctx, dd);
+            if (trusted == null || trusted.getLongVersionCode() != current.getLongVersionCode())
+                throw new IllegalStateException("Installed companion was not recognized as trusted");
+            result.putString("trusted_installed", "package=" + trusted.packageName + ", version=" + trusted.versionName +
+                ", code=" + trusted.getLongVersionCode());
             File companion = new File(current.applicationInfo.sourceDir);
             File headswap = new File(ctx.getApplicationInfo().sourceDir);
             rejection("wrong_package", "package ru.drivedeck.headswap", result,

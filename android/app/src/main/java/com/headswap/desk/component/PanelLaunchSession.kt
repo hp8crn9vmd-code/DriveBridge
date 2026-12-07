@@ -24,6 +24,9 @@ internal class PanelLaunchSession(
     private val chromeVisible: () -> Boolean = { false },
     private val onDashboardAction: (Int) -> Unit = {},
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
+    private val onSplitLayout: ((Boolean, Int, Int) -> Unit)? = null,
+    private val onPaneLaunch: ((Int, ComponentName) -> Unit)? = null,
+    private val onSplitStatus: (() -> Bundle?)? = null,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -36,16 +39,20 @@ internal class PanelLaunchSession(
     private val gate = PanelRequestGate(uid, app.packageName, entry.packageName)
     private val media by lazy { PanelMediaSource(app) }
     @Volatile private var attachedMedia = false
+    private val splitStatusBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val lastSplitStatus = java.util.concurrent.atomic.AtomicLong(-1000L)
 
     fun attach(intent: Intent) {
         check(gate.live && intent.component == entry.componentName && intent.action == DesktopComponents.ACTION)
         attachedMedia = DesktopComponents.mediaAllowed(app, entry)
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
         val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME else 0
+        val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT or
+            (if (onSplitStatus != null) ProfileContract.CAP_SPLIT_STATUS else 0) else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or ProfileContract.CAP_NOTIFICATIONS))
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or ProfileContract.CAP_NOTIFICATIONS))
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
@@ -67,6 +74,39 @@ internal class PanelLaunchSession(
         if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
         val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
         return submit({ (!entry.profileChrome || chromeVisible()) && publicLauncher(target) }) { onLaunch(target) }
+    }
+
+    private fun splitAvailable(): Boolean =
+        OfficialLauncher.matches(entry) && onSplitLayout != null && onPaneLaunch != null
+
+    override fun setSplitLayout(enabled: Boolean, dividerPermille: Int, dockHeightPx: Int): Boolean {
+        if (!splitAvailable() || !ProfileContract.validSplitLayout(dividerPermille, dockHeightPx)) return false
+        return chromeRequest(layout = true) { onSplitLayout?.invoke(enabled, dividerPermille, dockHeightPx) }
+    }
+
+    override fun requestLaunchInPane(pane: Int, packageName: String?, activityName: String?): Boolean {
+        if (!splitAvailable() || !ProfileContract.validPane(pane)) return false
+        if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
+        val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
+        return submit({ chromeVisible() && publicLauncher(target) }) { onPaneLaunch?.invoke(pane, target) }
+    }
+
+    override fun getSplitStatus(): Bundle? {
+        if (!splitAvailable() || onSplitStatus == null || !gate.live || Binder.getCallingUid() != uid ||
+            !splitStatusBusy.compareAndSet(false, true)) return null
+        val identity = Binder.clearCallingIdentity()
+        fun current(): Boolean = gate.live && isCurrent() && stillSelected() && parentProof != null &&
+            com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof) &&
+            chromeForeground()
+        return try {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastSplitStatus.get() < 500L || !current()) null
+            else {
+                lastSplitStatus.set(now)
+                onSplitStatus.invoke()?.takeIf { current() }
+            }
+        } catch (_: RuntimeException) { null }
+        finally { Binder.restoreCallingIdentity(identity); splitStatusBusy.set(false) }
     }
 
     override fun requestCatalog(): Boolean {
@@ -123,10 +163,19 @@ internal class PanelLaunchSession(
 
     /** Author-owned controls may be visible below the target even with the music pane collapsed. */
     private fun chromeRequest(layout: Boolean, action: () -> Unit): Boolean {
-        if (!entry.profileChrome || !gate.reserveChrome(Binder.getCallingUid(), layout, SystemClock.elapsedRealtime())) return false
+        if (!entry.profileChrome || !gate.reserveChrome(Binder.getCallingUid(), layout, SystemClock.elapsedRealtime())) {
+            if (layout && OfficialLauncher.matches(entry)) android.util.Log.i("DriveBridgeSplit", "host-layout-reservation-rejected")
+            return false
+        }
         val identity = Binder.clearCallingIdentity()
         val queued = try {
-            (layout || chromeVisible()) && stillSelected() && chromeForeground() && gate.live && main.post {
+            val visible = layout || chromeVisible()
+            val selected = visible && stillSelected()
+            val foreground = selected && chromeForeground()
+            if (layout && OfficialLauncher.matches(entry) && (!visible || !selected || !foreground || !gate.live)) {
+                android.util.Log.i("DriveBridgeSplit", "host-layout-scope-rejected; visible=$visible; selected=$selected; foreground=$foreground; live=${gate.live}")
+            }
+            visible && selected && foreground && gate.live && main.post {
                 try {
                     if (gate.live && isCurrent() && (layout || chromeVisible()) && stillSelected()) action()
                 } catch (_: SecurityException) {

@@ -12,4 +12,9 @@ interface IDesktopPanelSession {
     boolean sendDashboardAction(int action) = 5;
     /** Optional CAP_NOTIFICATIONS: refresh a visible native entry; result contains count/status only. */
     Bundle getNotificationStatus(boolean nativeEntryVisible) = 6;
+    /** Optional CAP_SPLIT. Existing transaction IDs remain unchanged. */
+    boolean setSplitLayout(boolean enabled, int dividerPermille, int dockHeightPx) = 7;
+    boolean requestLaunchInPane(int pane, String packageName, String activityName) = 8;
+    /** Optional CAP_SPLIT_STATUS: observations of this session's owned windows only. */
+    Bundle getSplitStatus() = 9;
 }

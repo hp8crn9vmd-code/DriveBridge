@@ -1,0 +1,3 @@
+# Local DriveDeck preparation
+
+The component screen downloads the exact original adapted APK and the existing signature-only patch from their respective published releases. Both downloads have pinned size and SHA-256, and reconstruction has a pinned output hash and bounded operations. The existing APK validator checks package, publisher, minimum version and installed version before Android displays its installer. No private signing key or third-party APK payload is distributed. The built-in desktop remains the default, and manual preparation remains available. The release requires runtime testing with the actual source and patch; unit tests alone are not proof of companion functionality.

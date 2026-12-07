@@ -63,4 +63,23 @@ class PanelRequestGateTest {
         gate.finishChrome(true)
         assertFalse(gate.reserveChrome(10111, true, 2000))
     }
+
+    @Test fun consecutiveDashboardAndSplitRequestsRespectTheExactLayoutReservationBoundary() {
+        val owner = 10111
+        assertTrue(gate.reserveChrome(owner, true, 1000))
+        // A queued dashboard update is not yet applied, even after its rate limit.
+        assertFalse(gate.reserveChrome(owner, true, 1100))
+        gate.finishChrome(true)
+        // A completed update still enforces the 32 ms minimum submission interval.
+        assertFalse(gate.reserveChrome(owner, true, 1025))
+        assertFalse(gate.reserveChrome(owner, true, 1031))
+        assertTrue(gate.reserveChrome(owner, true, 1032))
+        gate.finishChrome(true)
+        // A rejected attempt does not consume a reservation or extend the throttle.
+        assertFalse(gate.reserveChrome(owner + 1, true, 1064))
+        assertTrue(gate.reserveChrome(owner, true, 1064))
+        gate.finishChrome(true)
+        gate.revoke()
+        assertFalse(gate.reserveChrome(owner, true, 2000))
+    }
 }

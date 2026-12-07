@@ -64,11 +64,20 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var workspace: FrameLayout
     private lateinit var appsWindow: FrameLayout
     private lateinit var musicPane: DesktopAppPane
+    private lateinit var secondPane: DesktopAppPane
+    @Volatile private var splitEnabled = false
+    @Volatile private var splitRatio = 500
+    private var focusedPane = ProfileContract.PANE_FIRST
+    private val splitLaunchSerial = LongArray(2)
+    // UI-thread reservations cover requests waiting for the next measured layout.
+    private val pendingPanePackages = arrayOfNulls<String>(2)
+    private val splitObservationRevision = java.util.concurrent.atomic.AtomicLong()
+    private val secondGuidance = GuidancePaneVisibility()
     @Volatile private var dashboard = false
     @Volatile private var musicVisible = true
     private var musicOnRight = false
     @Volatile private var profileExposed = false
-    private var targetVisible = false
+    @Volatile private var targetVisible = false
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var phoneConfirmation: AlertDialog? = null
@@ -93,6 +102,9 @@ class AndroidDesktopActivity : Activity() {
             val dialog = ownedHardwareDialog()
             val targetOwner = pane.captureBackOwner()
             val musicOwner = musicPane.captureBackOwner()
+            val secondOwner = secondPane.captureBackOwner()
+            val wasSplit = splitEnabled
+            val wasFocus = focusedPane
             val wasDashboard = dashboard
             val wasTargetVisible = targetVisible
             val wasProfileExposed = profileExposed
@@ -111,7 +123,8 @@ class AndroidDesktopActivity : Activity() {
                         if (ownedHardwareDialog() != null || pinMenu != null ||
                             dashboard != wasDashboard || targetVisible != wasTargetVisible ||
                             profileExposed != wasProfileExposed || menu.isShown != wasMenuShown ||
-                            panelSession !== session || !targetOwner() || !musicOwner()) return false
+                            panelSession !== session || !targetOwner() || !musicOwner() || splitEnabled != wasSplit ||
+                            focusedPane != wasFocus || !secondOwner()) return false
                         this@AndroidDesktopActivity.onBackPressed()
                     }
                     return true
@@ -205,6 +218,7 @@ class AndroidDesktopActivity : Activity() {
                     if (dashboard) updateTargetGuidance()
                     pane.refreshBuffer()
                     musicPane.refreshBuffer()
+                    if (splitEnabled) secondPane.refreshBuffer()
                     refreshPanelChoice()
                     loadApps()
                 }
@@ -262,7 +276,7 @@ class AndroidDesktopActivity : Activity() {
         DesktopHardwareUi.unregister(currentDisplayId(), hardwareUi)
         knobFocus.touch()
         paintKnobFocus()
-        if (dashboard) targetGuidance.show(false)
+        if (dashboard) { targetGuidance.show(false); secondGuidance.show(false) }
         if (::railDrag.isInitialized) railDrag.cancel()
         pinMenu?.dismiss()
         main.removeCallbacks(awaitOwnership)
@@ -271,6 +285,7 @@ class AndroidDesktopActivity : Activity() {
 
     override fun onDestroy() {
         targetGuidance.close()
+        secondGuidance.close()
         if (stopObserving != null) {
             stopObserving?.invoke()
             unregisterReceiver(packageChanges)
@@ -295,7 +310,7 @@ class AndroidDesktopActivity : Activity() {
         if (::pane.isInitialized && ownsDisplay()) {
             if (dashboard && !targetVisible) musicPane.back()
             else if (dashboard && menu.isShown) revealProfile()
-            else pane.back()
+            else activeAppPane().back()
         }
     }
 
@@ -373,6 +388,7 @@ class AndroidDesktopActivity : Activity() {
             if (dashboard) updateTargetGuidance() else targetGuidance.show(true)
         }, onHome = {
             autoOpenPanel = false
+            if (splitEnabled) { clearSplit(); layoutDashboard() }
             if (!dashboard) revokePanel()
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
@@ -384,9 +400,17 @@ class AndroidDesktopActivity : Activity() {
                 else -> "No applications found"
             }
             grid.smoothScrollToPosition(0)
-        }, onError = ::showError, guidanceVisibility = targetGuidance)
+        }, onError = ::showError, guidanceVisibility = targetGuidance,
+            onInputFocus = { focusedPane = ProfileContract.PANE_FIRST })
         // Keep the app display alive behind the opaque catalog, preserving tasks across Home.
         appsWindow.addView(pane.view, FrameLayout.LayoutParams(-1, -1))
+        secondPane = DesktopAppPane(this, onOpened = {
+            if (splitEnabled) { menu.visibility = View.GONE; setChildInputFocus(true); updateTargetGuidance() }
+        }, onHome = { if (splitEnabled) { clearSplit(); layoutDashboard() } }, onError = ::showError,
+            guidanceVisibility = secondGuidance, onInputFocus = { focusedPane = ProfileContract.PANE_SECOND })
+        secondPane.view.contentDescription = "Second application window"
+        secondPane.view.visibility = View.GONE
+        appsWindow.addView(secondPane.view, FrameLayout.LayoutParams(1, 1))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
@@ -626,8 +650,7 @@ class AndroidDesktopActivity : Activity() {
             providerPane.isComponentForeground(entry) && current() }
         try {
             session = PanelLaunchSession(this, entry, display?.displayId ?: -1, current, mediaForeground = {
-                (!dashboard || musicVisible) && foreground() &&
-                    (!dashboard || musicVisible)
+                (!dashboard || musicVisible && !splitEnabled) && foreground()
             }, chromeForeground = { dashboard && foreground() }, chromeVisible = { profileExposed }, onDashboardAction = { action ->
                 providerPane.ifComponentForeground(entry) { if (dashboard && profileExposed && current()) dashboardAction(action, entry, current) }
             }, onDashboardLayout = { showMusic, right, showTarget, dockPx ->
@@ -640,7 +663,21 @@ class AndroidDesktopActivity : Activity() {
                         layoutDashboard()
                     }
                 }
-            }, onCatalog = {
+            }, onSplitLayout = { enabled, ratio, dockPx ->
+                providerPane.ifComponentForeground(entry) {
+                    if (current() && dashboard) applySplitLayout(enabled, ratio, providerPane.viewportPixels(dockPx))
+                }
+            }, onPaneLaunch = { index, target ->
+                android.util.Log.i("DriveBridgeSplit", "host-pane-dispatched=$index")
+                providerPane.ifComponentForeground(entry) {
+                    if (current() && profileExposed && dashboard) {
+                        android.util.Log.i("DriveBridgeSplit", "host-pane-authorized=$index")
+                        val app = entries.firstOrNull { it.packageName == target.packageName && it.className == target.className }
+                            ?: DesktopAppCatalog.Entry(target.packageName, target.className, target.packageName)
+                        launchApp(app, requestedByPanel = true, paneIndex = index)
+                    } else android.util.Log.i("DriveBridgeSplit", "host-pane-scope-ended=$index")
+                }
+            }, onSplitStatus = { observedSplitStatus() }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
                     if (current() && (!dashboard || profileExposed)) { if (dashboard) showTarget(); pane.home() }
                 }
@@ -664,14 +701,22 @@ class AndroidDesktopActivity : Activity() {
 
     private fun revokePanel() {
         panelSession?.revoke()
+        clearSplit()
         panelSession = null
         panelPlaced = false
     }
 
     private fun launchApp(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false,
-        allowTaskMove: Boolean = false) {
+        allowTaskMove: Boolean = false, paneIndex: Int = ProfileContract.PANE_FIRST) {
         if (!ownsDisplay()) {
             showError("Desktop connection is not ready or has already ended")
+            return
+        }
+        if (!ProfileContract.validPane(paneIndex) || (paneIndex == ProfileContract.PANE_SECOND && !splitEnabled)) return
+        val otherIndex = 1 - paneIndex
+        val otherPane = if (paneIndex == ProfileContract.PANE_FIRST) secondPane else pane
+        if (splitEnabled && (otherPane.requestedPackage() == entry.packageName || pendingPanePackages[otherIndex] == entry.packageName)) {
+            showError("Choose a different application for each window.")
             return
         }
         autoOpenPanel = false
@@ -684,16 +729,97 @@ class AndroidDesktopActivity : Activity() {
         if (owner?.profileChrome != true || session == null) return
         val current = { visible && dashboard && !isDestroyed && !isFinishing && panelPlaced &&
             panelSession === session && CarLifeState.running && ownsDisplay() }
-        pane.open(entry, requestedByPanel, DesktopAppPane.DashboardLaunch(owner, allowTaskMove, current) {
-            if (!current() || confirmMove?.isShowing == true) return@DashboardLaunch
+        val targetPane = if (paneIndex == ProfileContract.PANE_SECOND) secondPane else pane
+        splitObservationRevision.incrementAndGet()
+        val serial = ++splitLaunchSerial[paneIndex]
+        pendingPanePackages[paneIndex] = entry.packageName
+        val stillCurrent = { current() && (paneIndex == ProfileContract.PANE_FIRST || splitEnabled) }
+        val launch = DesktopAppPane.DashboardLaunch(owner, allowTaskMove, stillCurrent) {
+            if (!stillCurrent() || splitLaunchSerial[paneIndex] != serial || confirmMove?.isShowing == true) return@DashboardLaunch
             confirmMove = showHardwareDialog(AlertDialog.Builder(this).setTitle("Open on the head unit?")
                 .setMessage("«${entry.label}» may use a window already open on the phone. Allow moving it to the head unit?")
                 .setPositiveButton("Open on head unit") { _, _ ->
                     musicPane.ifComponentForeground(owner) {
-                        if (current()) launchApp(entry, requestedByPanel, allowTaskMove = true)
+                        if (stillCurrent() && splitLaunchSerial[paneIndex] == serial) launchApp(entry, requestedByPanel, allowTaskMove = true, paneIndex = paneIndex)
                     }
-                }.setNegativeButton("Choose another") { _, _ -> if (current()) { showTarget(); pane.home() } }.create())
-        })
+                }.setNegativeButton("Choose another") { _, _ -> if (stillCurrent()) revealProfile() }.create())
+        }
+        fun openWhenMeasured(attempt: Int) {
+            if (splitLaunchSerial[paneIndex] != serial) return
+            if (!stillCurrent()) {
+                pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-cancelled=$paneIndex")
+                return
+            }
+            if (targetPane.view.width > 0 && targetPane.view.height > 0 && !targetPane.view.isLayoutRequested &&
+                targetPane.view.isAvailable) {
+                pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-surface-ready=$paneIndex; width=${targetPane.view.width}; height=${targetPane.view.height}")
+                targetPane.open(entry, requestedByPanel, launch)
+            } else if (attempt < 100) main.postDelayed({ openWhenMeasured(attempt + 1) }, 50)
+            else {
+                pendingPanePackages[paneIndex] = null
+                android.util.Log.i("DriveBridgeSplit", "host-pane-surface-timeout=$paneIndex; available=${targetPane.view.isAvailable}; layoutRequested=${targetPane.view.isLayoutRequested}")
+                showError("Application window is not ready.")
+            }
+        }
+        openWhenMeasured(0)
+    }
+
+    private fun observedSplitStatus(): Bundle? {
+        val revision = splitObservationRevision.get()
+        val enabled = splitEnabled
+        val ratio = splitRatio
+        val shown = targetVisible
+        val first = if (enabled) pane.observedDashboardTarget() else null
+        val second = if (enabled) secondPane.observedDashboardTarget() else null
+        if (revision != splitObservationRevision.get() || enabled != splitEnabled || ratio != splitRatio || shown != targetVisible) return null
+        return Bundle().apply {
+            putBoolean(ProfileContract.SPLIT_ENABLED, enabled)
+            putBoolean(ProfileContract.SPLIT_VISIBLE, shown)
+            putInt(ProfileContract.SPLIT_RATIO, ratio)
+            putString(ProfileContract.SPLIT_FIRST, first)
+            putString(ProfileContract.SPLIT_SECOND, second)
+        }
+    }
+
+    private fun activeAppPane(): DesktopAppPane =
+        if (splitEnabled && focusedPane == ProfileContract.PANE_SECOND) secondPane else pane
+
+    private fun clearSplit() {
+        splitObservationRevision.incrementAndGet()
+        splitEnabled = false
+        focusedPane = ProfileContract.PANE_FIRST
+        splitLaunchSerial[0]++
+        splitLaunchSerial[1]++
+        pendingPanePackages.fill(null)
+        secondGuidance.show(false)
+        if (::secondPane.isInitialized) {
+            secondPane.closeApp()
+            secondPane.view.visibility = View.GONE
+        }
+        if (::pane.isInitialized) pane.view.layoutParams = FrameLayout.LayoutParams(-1, -1)
+    }
+
+    private fun applySplitLayout(enabled: Boolean, ratio: Int, dockPx: Int) {
+        if (!enabled) {
+            clearSplit()
+            dockHeightPx = dockPx
+            layoutDashboard()
+            return
+        }
+        val geometry = SplitViewport.measure(workspace.width, workspace.height, dockPx, dp(96), ratio)
+        if (geometry == null || geometry.dock.height <= 0) {
+            showError("Not enough display space for two application windows and the dock.")
+            return
+        }
+        splitObservationRevision.incrementAndGet()
+        splitRatio = ratio
+        dockHeightPx = dockPx
+        splitEnabled = true
+        targetVisible = true
+        menu.visibility = View.GONE
+        layoutDashboard()
     }
 
     private fun enterDashboard() {
@@ -733,6 +859,31 @@ class AndroidDesktopActivity : Activity() {
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
+        val split = if (splitEnabled) SplitViewport.measure(width, height, dockHeightPx ?: dp(39), dp(96), splitRatio) else null
+        if (splitEnabled && (split == null || split.dock.height == 0)) clearSplit()
+        if (splitEnabled && split != null) {
+            profileExposed = !targetVisible || split.dock.height > 0
+            val outer = appsWindow.layoutParams as FrameLayout.LayoutParams
+            val gravity = Gravity.TOP or Gravity.LEFT
+            if (outer.width != width || outer.height != height - split.dock.height || outer.gravity != gravity)
+                appsWindow.layoutParams = FrameLayout.LayoutParams(width, height - split.dock.height, gravity)
+            fun place(view: View, bounds: SplitViewport.Bounds) {
+                val old = view.layoutParams as FrameLayout.LayoutParams
+                if (old.width != bounds.width || old.height != bounds.height || old.leftMargin != bounds.left || old.topMargin != bounds.top) {
+                    view.layoutParams = FrameLayout.LayoutParams(bounds.width, bounds.height, Gravity.TOP or Gravity.LEFT).apply {
+                        leftMargin = bounds.left; topMargin = bounds.top
+                    }
+                }
+            }
+            place(pane.view, split.first)
+            place(secondPane.view, split.second)
+            secondPane.view.visibility = View.VISIBLE
+            val front = if (targetVisible) appsWindow else musicPane.view
+            if (workspace.getChildAt(workspace.childCount - 1) !== front) front.bringToFront()
+            appsWindow.importantForAccessibility = if (targetVisible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            updateTargetGuidance()
+            return
+        }
         val viewport = DashboardViewport.measure(width, height, musicVisible, targetVisible, dockHeightPx ?: dp(39), dp(96))
         profileExposed = viewport.providerVisible
         val gravity = (if (musicOnRight) Gravity.LEFT else Gravity.RIGHT) or Gravity.TOP
@@ -747,8 +898,10 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun updateTargetGuidance() {
-        targetGuidance.show(visible && targetVisible && menu.visibility == View.GONE && appsWindow.isShown &&
-            workspace.getChildAt(workspace.childCount - 1) === appsWindow)
+        val shown = visible && targetVisible && menu.visibility == View.GONE && appsWindow.isShown &&
+            workspace.getChildAt(workspace.childCount - 1) === appsWindow
+        targetGuidance.show(shown)
+        secondGuidance.show(shown && splitEnabled)
     }
 
     private fun showTarget() { targetVisible = true; layoutDashboard() }
@@ -756,7 +909,7 @@ class AndroidDesktopActivity : Activity() {
 
     private fun dashboardAction(action: Int, provider: DesktopComponentEntry, current: () -> Boolean) {
         when (action) {
-            ProfileContract.DASH_BACK -> if (targetVisible && !menu.isShown) pane.back() else revealProfile()
+            ProfileContract.DASH_BACK -> if (targetVisible && !menu.isShown) activeAppPane().back() else revealProfile()
             ProfileContract.DASH_NAVIGATION -> { showTarget(); pane.home() }
             ProfileContract.DASH_PHONE_TOGGLE -> requestPhoneScreen(provider, current)
         }

@@ -45,4 +45,47 @@ class WirelessConnectionPolicyTest {
         assertFalse(WirelessConnectionPolicy.retainAutoAfterUsbDetach(true, false, true))
         assertFalse(WirelessConnectionPolicy.retainAutoAfterUsbDetach(true, true, false))
     }
+
+    @Test fun allTransportCombinationsRespectExplicitSelectionAndUsbPriority() {
+        for (mode in CarLifeConnectionMode.entries)
+            for (usb in listOf(false, true))
+                for (configured in listOf(false, true)) {
+                    val expected = when (mode) {
+                        CarLifeConnectionMode.USB -> CarLifeConnectionMode.USB
+                        CarLifeConnectionMode.WIFI -> CarLifeConnectionMode.WIFI
+                        CarLifeConnectionMode.AUTO -> if (!usb && configured) CarLifeConnectionMode.WIFI else CarLifeConnectionMode.USB
+                    }
+                    assertEquals("$mode usb=$usb configured=$configured", expected,
+                        WirelessConnectionPolicy.selectedTransport(mode, usb, configured))
+                }
+    }
+
+    @Test fun handoffAndFallbackRequireEveryPreconditionAcrossAllModes() {
+        val flags = listOf(false, true)
+        for (mode in CarLifeConnectionMode.entries) {
+            for (active in flags) for (compatible in flags) for (grant in flags) {
+                assertEquals("handoff: $mode $active $compatible $grant",
+                    mode == CarLifeConnectionMode.AUTO && active && compatible && grant,
+                    WirelessConnectionPolicy.mayHandoffToUsb(mode, active, compatible, grant))
+            }
+            for (configured in flags) for (auto in flags) {
+                val expected = when (mode) {
+                    CarLifeConnectionMode.USB -> false
+                    CarLifeConnectionMode.WIFI -> auto
+                    CarLifeConnectionMode.AUTO -> configured
+                }
+                assertEquals("fallback: $mode $configured $auto", expected,
+                    WirelessConnectionPolicy.fallbackAfterUsb(mode, configured, auto))
+            }
+        }
+    }
+
+    @Test fun attemptOwnershipRejectsAllStaleOrStoppingCombinations() {
+        for (attempt in listOf(6L, 7L, 8L))
+            for (stopping in listOf(false, true))
+                for (active in listOf(false, true))
+                    assertEquals("attempt=$attempt stopping=$stopping active=$active",
+                        attempt == 7L && !stopping && !active,
+                        WirelessConnectionPolicy.acceptAttempt(attempt, 7L, stopping, active))
+    }
 }

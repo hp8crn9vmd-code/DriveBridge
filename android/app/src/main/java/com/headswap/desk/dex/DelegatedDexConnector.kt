@@ -213,7 +213,7 @@ class DelegatedDexConnector(context: Context, private val core: AaBridgeCore,
             val lifetime = Binder()
             synchronized(stateLock) {
                 check(!stopping.get()) { "Connection stopped" }
-                inputGateway.beginGeneration(generation, lifetime, allowFullscreen = EmbeddedDisplayPolicy.supportsChildren(desktopMode))
+                inputGateway.beginGeneration(generation, lifetime, allowFullscreen = EmbeddedDisplayPolicy.supportsChildren(desktopMode), mode = desktopMode)
             }
             val id = bounded(25) {
                 check(remote.protocolVersion() == DexUserServicePolicy.PROTOCOL_VERSION) { "Desktop service version does not match the application. End access and reactivate HeadSwap." }

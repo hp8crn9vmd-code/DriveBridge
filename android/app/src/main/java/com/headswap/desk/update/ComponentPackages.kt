@@ -20,6 +20,14 @@ class ComponentApkProvider : FileProvider()
 
 data class PreparedComponent(val version: String, val code: Long, val file: File)
 
+internal object InstalledComponentPolicy {
+    fun canUse(publisherVerified: Boolean, code: Long, minCode: Long): Boolean =
+        publisherVerified && code >= minCode
+
+    fun canUpgrade(publisherVerified: Boolean, installedCode: Long?, targetCode: Long, minCode: Long): Boolean =
+        publisherVerified && targetCode >= minCode && (installedCode == null || targetCode > installedCode)
+}
+
 internal object ComponentPackages {
     private val sigFlags = PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
     private fun PackageInfo.signers() = signingInfo?.apkContentsSigners?.toSet().orEmpty()
@@ -28,10 +36,14 @@ internal object ComponentPackages {
         ctx.packageManager.getPackageInfo(spec.pkg, sigFlags)
     } catch (_: PackageManager.NameNotFoundException) { null }
 
-    /** A setup screen must not recommend sensitive access to an APK with an untrusted publisher. */
-    fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = installed(ctx, spec)?.also {
+    /** An older package from the correct publisher may be upgraded without uninstalling it. */
+    fun publisherVerifiedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = installed(ctx, spec)?.also {
         checkPublisher(ctx, spec, it)
-        check(it.longVersionCode >= spec.minCode) { "An incompatible component version is installed." }
+    }
+
+    /** Sensitive access and runtime use still require the supported minimum version. */
+    fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = publisherVerifiedInstalled(ctx, spec)?.also {
+        check(InstalledComponentPolicy.canUse(true, it.longVersionCode, spec.minCode)) { "An incompatible component version is installed." }
     }
 
     private fun dir(ctx: Context) = File(ctx.cacheDir, "verified-components").apply { mkdirs() }
@@ -117,8 +129,10 @@ internal object ComponentPackages {
             activity.permission.isNullOrEmpty() || ctx.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED, mode)
             && DesktopComponentPolicy.supportsIsolatedTask(activity.launchMode, activity.documentLaunchMode,
                 activity.flags and android.content.pm.ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
+        val dashboard = activity?.metaData?.get(com.headswap.desk.component.api.ProfileContract.META_DASHBOARD) == true
+        val chrome = dashboard && activity?.metaData?.get(com.headswap.desk.component.api.ProfileContract.META_PROFILE_CHROME) == true
         ProfileUpdatePolicy.checkArchive(entry.packageName, entry.signerSha256, installed.versionCode,
-            apk.packageName, pins, apk.longVersionCode, compatible)
+            apk.packageName, pins, apk.longVersionCode, compatible && dashboard == entry.dashboard && chrome == entry.profileChrome)
         check((apk.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This version requires a newer Android version." }
         return PreparedComponent(apk.versionName.orEmpty(), apk.longVersionCode, file)
     }

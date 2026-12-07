@@ -27,6 +27,9 @@ internal class InstalledProfileCards(private val activity: Activity, private val
     private var target = state?.getString("profileTarget")?.let(ComponentName::unflattenFromString)
     private var pins = state?.getStringArrayList("profilePins")?.toSet().orEmpty()
     private var mode = state?.getString("profileMode")
+    private var expectedCode = state?.getLong("profileExpectedCode", -1L) ?: -1L
+    private var expectedDashboard = state?.getBoolean("profileDashboard") ?: false
+    private var expectedChrome = state?.getBoolean("profileChrome") ?: false
     private var pending = ComponentPackages.restore(activity, state?.getString("profileFile"))
     private var message = state?.getString("profileMessage").orEmpty()
 
@@ -34,6 +37,9 @@ internal class InstalledProfileCards(private val activity: Activity, private val
         state.putString("profileTarget", target?.flattenToString())
         state.putStringArrayList("profilePins", ArrayList(pins))
         state.putString("profileMode", mode)
+        state.putLong("profileExpectedCode", expectedCode)
+        state.putBoolean("profileDashboard", expectedDashboard)
+        state.putBoolean("profileChrome", expectedChrome)
         state.putString("profileFile", pending?.name)
         if (!busy) state.putString("profileMessage", message)
     }
@@ -95,12 +101,14 @@ internal class InstalledProfileCards(private val activity: Activity, private val
 
     private fun select(entry: DesktopComponentEntry) {
         target = entry.componentName; pins = entry.signerSha256; mode = entry.modeId
+        expectedCode = -1L; expectedDashboard = entry.dashboard; expectedChrome = entry.profileChrome
         pending = null; message = ""
     }
 
     private fun live(): DesktopComponentEntry {
         val entry = target?.let { DesktopComponents.installed(activity, it) }
-        check(entry != null && entry.signerSha256 == pins && entry.modeId == mode) { "Component changed. Reopen its card." }
+        check(entry != null && entry.signerSha256 == pins && entry.modeId == mode &&
+            entry.dashboard == expectedDashboard && entry.profileChrome == expectedChrome) { "Component changed. Reopen its card." }
         check(!CarLifeState.running || DesktopComponents.selected(activity)?.packageName != entry.packageName) {
             "Stop projection with this component and retry."
         }
@@ -133,12 +141,13 @@ internal class InstalledProfileCards(private val activity: Activity, private val
 
     private fun prepared(apk: PreparedComponent) {
         pending = apk.file
+        expectedCode = apk.code
         message = "Verified version ${apk.version} (code ${apk.code})."
         if (!activity.hasWindowFocus()) return
         if (activity.packageManager.canRequestPackageInstalls()) {
             open(ComponentPackages.installerIntent(activity, apk), INSTALL)
         } else {
-            message = "Allow installation from HeadSwap."
+            message = "Allow installation from DriveBridge."
             open(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}")), SOURCE)
         }
     }
@@ -146,6 +155,27 @@ internal class InstalledProfileCards(private val activity: Activity, private val
     private fun verifyPending() {
         val file = pending ?: return
         work("Verifying APK…", { ComponentPackages.validateProfile(activity, live(), file) }, ::prepared)
+    }
+
+    private fun verifyInstalledResult() {
+        val component = target ?: return
+        val code = expectedCode
+        val signers = pins.toSet()
+        val profileMode = mode
+        val dashboard = expectedDashboard
+        val chrome = expectedChrome
+        work("Checking the installed package…", {
+            val actual = DesktopComponents.installed(activity, component)
+            ProfileUpdatePolicy.confirmsInstallation(code, signers, profileMode, dashboard, chrome,
+                actual?.versionCode, actual?.signerSha256.orEmpty(), actual?.modeId,
+                actual?.dashboard == true, actual?.profileChrome == true)
+        }) { verified ->
+            if (verified) {
+                pending = null
+                expectedCode = -1L
+                message = "Update installed and verified (code $code)."
+            } else message = "Installation not verified. Check the installed version or retry."
+        }
     }
 
     fun result(code: Int, result: Int, data: Intent?): Boolean {
@@ -159,8 +189,7 @@ internal class InstalledProfileCards(private val activity: Activity, private val
             }
             SOURCE -> if (activity.packageManager.canRequestPackageInstalls()) verifyPending()
                 else message = "Installation not authorized."
-            INSTALL -> if (result == Activity.RESULT_OK) { pending = null; message = "Update installed." }
-                else message = "Installation incomplete."
+            INSTALL -> verifyInstalledResult()
             REMOVE -> {
                 if (result == Activity.RESULT_OK) target?.let { DesktopComponents.clearIfRemoved(activity, it.packageName) }
                 else message = "Component remains installed."

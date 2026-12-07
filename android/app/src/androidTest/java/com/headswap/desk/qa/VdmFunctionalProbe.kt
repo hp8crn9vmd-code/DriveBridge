@@ -172,11 +172,11 @@ internal object VdmFunctionalProbe {
             }
             override fun onServiceDisconnected(name: ComponentName) { }
         }
-        fun start() {
+        fun start(threeChildren: Boolean = false) {
             lease = DelegatedDesktopAccess.begin { }
             host = VdmProbeHost.start(test, ui)
             val token = Binder()
-            gateway.beginGeneration(1, token, true)
+            gateway.beginGeneration(1, token, true, mode = if (threeChildren) DesktopModePolicy.ANDROID_DESKTOP else DesktopModePolicy.DRIVEDECK)
             val intent = Intent(context, DelegatedDesktopService::class.java)
                 .setAction(DelegatedDesktopService.BIND_ACTION_PREFIX + "vdm-functional-" + SystemClock.uptimeMillis())
                 .putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, gateway) })
@@ -185,8 +185,22 @@ internal object VdmFunctionalProbe {
             val parentPixels = Frames(1280, 720).also(frames::add)
             parent = remote.startDesktopSized(parentPixels.reader.surface, token, 1280, 720, 128,
                 DesktopModePolicy.ANDROID_DESKTOP)
-            group = checkNotNull(DesktopDisplayIsolation.groupId(displays.getDisplay(parent)))
-            check(group > 0 && (Build.VERSION.SDK_INT < 37 || VdmHostLink.ownsDisplay(parent)))
+            val parentDisplay = checkNotNull(displays.getDisplay(parent)) { "Parent display unavailable" }
+            check(parent > 0 && parentDisplay.isValid && parentDisplay.flags and 128 != 0) {
+                "Expected a live trusted projection display"
+            }
+            val reportedGroup = DesktopDisplayIsolation.groupId(parentDisplay)
+            if (threeChildren && Build.VERSION.SDK_INT < 37) {
+                // Local display split tests prove owned task placement, not wake-lock isolation.
+                // The authenticated gateway already verified the actual parent UID at registration.
+                // Retain the independent-group requirement for the dedicated isolation/VDM probes.
+                check(parent in DelegatedInputGateway.ownedDisplayIds()) { "Parent ownership registration missing" }
+                check(ShellPanelClient.verifiesDisplayOwner(parent)) { "Parent owner not confirmed by helper" }
+                group = reportedGroup ?: -1
+            } else {
+                group = checkNotNull(reportedGroup) { "Display group readback unavailable" }
+                check(group > 0 && (Build.VERSION.SDK_INT < 37 || VdmHostLink.ownsDisplay(parent)))
+            }
         }
         fun child(w: Int, h: Int): Pair<IBinder, Int> {
             val token = Binder()
@@ -241,6 +255,36 @@ internal object VdmFunctionalProbe {
                 for (x in 8 until frame.width - 8 step 8)
                     if ((frame.getPixel(x, y) and 0xffffff) != 0x164934) changed++
             return changed
+        }
+        /** Measure known test fixture colors in the actual composed parent frame. */
+        private fun matchesFixture(color: Int, touched: Boolean): Boolean =
+            kotlin.math.abs(android.graphics.Color.red(color) - if (touched) 168 else 12) <= 10 &&
+                kotlin.math.abs(android.graphics.Color.green(color) - if (touched) 45 else 89) <= 10 &&
+                kotlin.math.abs(android.graphics.Color.blue(color) - if (touched) 145 else 56) <= 10
+
+        @Synchronized fun fixtureColorFraction(touched: Boolean = false): Double {
+            val frame = bitmap ?: return 0.0
+            var hits = 0
+            var total = 0
+            for (y in 0 until frame.height step 8) for (x in 0 until frame.width step 8) {
+                if (matchesFixture(frame.getPixel(x, y), touched)) hits++
+                total++
+            }
+            return if (total == 0) 0.0 else hits.toDouble() / total
+        }
+
+        /** Pick a real matching pixel near the center of the fixture's visible region. */
+        @Synchronized fun fixtureTouchPoint(touched: Boolean): Pair<Float, Float>? {
+            val frame = bitmap ?: return null
+            val matches = mutableListOf<Pair<Int, Int>>()
+            for (y in 8 until frame.height - 8 step 8) for (x in 8 until frame.width - 8 step 8) {
+                if (matchesFixture(frame.getPixel(x, y), touched)) matches.add(x to y)
+            }
+            if (matches.size < 16) return null
+            val cx = matches.map { it.first }.average()
+            val cy = matches.map { it.second }.average()
+            val nearest = matches.minBy { (x, y) -> (x - cx) * (x - cx) + (y - cy) * (y - cy) }
+            return nearest.first.toFloat() to nearest.second.toFloat()
         }
         @Synchronized fun save(file: File) { file.outputStream().use { checkNotNull(bitmap).compress(Bitmap.CompressFormat.PNG, 100, it) } }
         override fun close() {

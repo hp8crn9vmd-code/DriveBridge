@@ -35,8 +35,8 @@ object EmbeddedGatewayPolicy {
     }
 
     /** Count includes leases being created or retired until their producer is confirmed closed. */
-    fun requireCanAllocate(activeLeaseCount: Int) {
-        require(activeLeaseCount in 0 until MAX_LEASES) { "No embedded display lease is available" }
+    fun requireCanAllocate(activeLeaseCount: Int, mode: Int = DesktopModePolicy.DRIVEDECK) {
+        require(activeLeaseCount in 0 until EmbeddedDisplayPolicy.childCapacity(mode)) { "No embedded display lease is available" }
     }
 
     internal fun requireFullscreenCaller(mode: Int, uid: Int, appUid: Int) {

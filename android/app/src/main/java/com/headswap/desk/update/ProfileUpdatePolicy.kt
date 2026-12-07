@@ -10,6 +10,14 @@ internal object ProfileUpdatePolicy {
             uri.rawUserInfo == null && uri.port in listOf(-1, 443) }
     }
 
+    /** An installer result is not proof that the exact verified package was installed. */
+    fun confirmsInstallation(expectedCode: Long, expectedPins: Set<String>, expectedMode: String?,
+        expectedDashboard: Boolean, expectedChrome: Boolean, actualCode: Long?, actualPins: Set<String>,
+        actualMode: String?, actualDashboard: Boolean, actualChrome: Boolean): Boolean =
+        expectedCode > 0 && actualCode == expectedCode && expectedPins.isNotEmpty() &&
+            actualPins == expectedPins && actualMode == expectedMode &&
+            actualDashboard == expectedDashboard && actualChrome == expectedChrome
+
     fun checkArchive(pkg: String, pins: Set<String>, currentCode: Long, archivePkg: String,
                      archivePins: Set<String>, archiveCode: Long, compatible: Boolean) {
         check(pkg == archivePkg) { "This APK belongs to a different application. Expected $pkg." }
