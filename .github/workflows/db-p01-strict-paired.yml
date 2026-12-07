@@ -58,6 +58,29 @@ jobs:
       - name: Build independent Launcher
         working-directory: independent-launcher
         run: ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - name: Inspect host packaged notices in the release APK
+        run: |
+          python3 - <<'PY' | tee baseline-evidence/host-packaged-notices.txt
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          root = Path("android/app/src/main/assets")
+          apks = sorted(Path("android/app/build/outputs/apk/release").glob("*.apk"))
+          if not apks:
+              raise SystemExit("No host release APK to inspect")
+          required = ["dex/NOTICE.txt", "dex/KADB-LICENSE.txt", "dex/SCRCPY-LICENSE.txt",
+                      "dex/SHIZUKU-API-LICENSE.txt", "dex/SPAKE2-JAVA-LICENSE.txt",
+                      "dex/BOUNCY-CASTLE-LICENSE.txt", "licenses/Golos-Text-OFL.txt",
+                      "licenses/JetBrains-Mono-OFL.txt"]
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  for rel in required:
+                      packaged = archive.read("assets/" + rel)
+                      if packaged != (root / rel).read_bytes():
+                          raise SystemExit("Packaged notice mismatch: " + rel)
+                      print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
+          PY
+        shell: bash
       - name: Prepare emulator evidence
         id: acceleration
         run: |
