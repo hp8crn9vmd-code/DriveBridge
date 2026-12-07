@@ -3,8 +3,8 @@ package com.headswap.desk.aa
 import com.headswap.desk.R
 
 /**
- * Настройка «Частота кадров»: Авто (как просит ГУ в VIDEO_ENCODER_INIT) или фиксированная; по умолчанию 15.
- * Читается один раз на подключение (SessionConfig), в passthrough не действует.
+ * Frame rate setting: Auto (as requested by the head unit in VIDEO_ENCODER_INIT) or fixed; default 15.
+ * Read once per connection (SessionConfig); not effective in passthrough.
  */
 enum class FpsSetting(val titleRes: Int, val subRes: Int, val fixed: Int?) {
     AUTO(R.string.fps_auto_title, R.string.fps_auto_sub, null),
@@ -15,28 +15,28 @@ enum class FpsSetting(val titleRes: Int, val subRes: Int, val fixed: Int?) {
     companion object {
         val DEFAULT = FPS15
 
-        /** По имени из prefs; неизвестное/пустое = по умолчанию. */
+        /** By name from preferences; unknown or empty values use the default. */
         fun parse(key: String?): FpsSetting = values().firstOrNull { it.name == key } ?: DEFAULT
     }
 }
 
 /**
- * Гейт кадров перед энкодером: по таймстемпам решает, отдавать ли кадр. Энкодер с Surface-входом кодирует
- * каждый swap, поэтому KEY_FRAME_RATE частоту не ограничивает - её режет только этот гейт.
- * По умолчанию цель >= 30 (или <= 0) пропускает всё; direct Surface задаёт limitHighFps=true.
- * Для AA: вход AA быстрее 30 не бывает, а допуск по таймстемпам на 30/30 терял бы кадры
- * от джиттера входа. Ниже 30 - сетка слотов: слот каждые period, кадр берётся за полпериода до слота и позже.
- * Вызывается с одной нити (GL-реле); targetFps можно менять с любой.
+ * Frame gate before the encoder: timestamps determine whether to forward a frame. A Surface-input encoder encodes
+ * each swap, so KEY_FRAME_RATE does not limit frame rate; only this gate does.
+ * By default a target >= 30 (or <= 0) passes everything; direct Surface sets limitHighFps=true.
+ * For AA: input never exceeds 30 fps, and timestamp gating at 30/30 would lose frames
+ * due to input jitter. Below 30, use a slot grid: a slot every period, accepting frames from half a period before the slot onward.
+ * Called from one thread (GL relay); targetFps can be changed from any thread.
  */
 class FrameGate(initialFps: Int, private val limitHighFps: Boolean = false) {
     @Volatile var targetFps: Int = initialFps
     private var nextNs = NONE
 
-    /** true = кадр отдать, false = пропустить. */
+    /** True forwards the frame; false skips it. */
     fun shouldEmit(nowNs: Long): Boolean {
         val fps = targetFps
         if (fps <= 0 || (!limitHighFps && fps >= PASS_ALL_FPS)) {
-            nextNs = NONE           // при переключении на меньшую цель сетка начнётся заново
+            nextNs = NONE           // switching to a lower target resets the slot grid
             return true
         }
         val period = 1_000_000_000L / fps
@@ -49,14 +49,14 @@ class FrameGate(initialFps: Int, private val limitHighFps: Boolean = false) {
         val tolerance = if (limitHighFps) minOf(1_000_000L, period / 2) else period / 2
         if (nowNs < nextNs - tolerance) return false
         nextNs += period
-        if (nowNs - nextNs > period) nextNs = nowNs + period     // отстали больше чем на период (вход медленнее цели): сетка заново
+        if (nowNs - nextNs > period) nextNs = nowNs + period     // more than one period behind (input slower than target): reset grid
         return true
     }
 
-    /** Период целевой частоты в нс (0 = без ограничения). */
+    /** Target frame-rate period in ns (0 = unlimited). */
     fun periodNs(): Long = targetFps.let { if (it <= 0) 0L else 1_000_000_000L / it }
 
-    /** Новая AA-сессия: первый кадр отдаётся сразу. */
+    /** New AA session: forward the first frame immediately. */
     fun reset() {
         nextNs = NONE
     }
