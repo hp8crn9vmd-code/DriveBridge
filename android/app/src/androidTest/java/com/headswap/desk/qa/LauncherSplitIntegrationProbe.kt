@@ -82,6 +82,9 @@ internal object LauncherSplitIntegrationProbe {
         val calls = Executors.newSingleThreadExecutor()
         try {
             scene.start(threeChildren = true)
+            result.putBoolean("${label}_parentOwnershipVerified", true)
+            result.putInt("${label}_parentDisplay", scene.parent)
+            result.putString("groupIsolationScope", "Not certified by this local split probe; dedicated isolation test unchanged")
             EmbeddedSessionRegistry.activate(owner, scene.remote, scene.parent, calls, DesktopModePolicy.ANDROID_DESKTOP,
                 128, false, nativeLifetime = scene.gateway.nativeProducerLifetime ?: scene.remote.asBinder())
             DexState.displayId = scene.parent; DexState.running = true; CarLifeState.running = true

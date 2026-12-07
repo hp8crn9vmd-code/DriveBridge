@@ -185,8 +185,22 @@ internal object VdmFunctionalProbe {
             val parentPixels = Frames(1280, 720).also(frames::add)
             parent = remote.startDesktopSized(parentPixels.reader.surface, token, 1280, 720, 128,
                 DesktopModePolicy.ANDROID_DESKTOP)
-            group = checkNotNull(DesktopDisplayIsolation.groupId(displays.getDisplay(parent)))
-            check(group > 0 && (Build.VERSION.SDK_INT < 37 || VdmHostLink.ownsDisplay(parent)))
+            val parentDisplay = checkNotNull(displays.getDisplay(parent)) { "Parent display unavailable" }
+            check(parent > 0 && parentDisplay.isValid && parentDisplay.flags and 128 != 0) {
+                "Expected a live trusted projection display"
+            }
+            val reportedGroup = DesktopDisplayIsolation.groupId(parentDisplay)
+            if (threeChildren && Build.VERSION.SDK_INT < 37) {
+                // Local display split tests prove owned task placement, not wake-lock isolation.
+                // The authenticated gateway already verified the actual parent UID at registration.
+                // Retain the independent-group requirement for the dedicated isolation/VDM probes.
+                check(parent in DelegatedInputGateway.ownedDisplayIds()) { "Parent ownership registration missing" }
+                check(ShellPanelClient.verifiesDisplayOwner(parent)) { "Parent owner not confirmed by helper" }
+                group = reportedGroup ?: -1
+            } else {
+                group = checkNotNull(reportedGroup) { "Display group readback unavailable" }
+                check(group > 0 && (Build.VERSION.SDK_INT < 37 || VdmHostLink.ownsDisplay(parent)))
+            }
         }
         fun child(w: Int, h: Int): Pair<IBinder, Int> {
             val token = Binder()

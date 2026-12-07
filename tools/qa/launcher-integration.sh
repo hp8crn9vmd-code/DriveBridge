@@ -78,4 +78,7 @@ helper_pid=$!
 timeout 300s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe launcher-split-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' runtime-evidence/instrumentation.txt
 grep -q 'reconnectUsesObservedRecord=true' runtime-evidence/instrumentation.txt
+grep -q 'initial_parentOwnershipVerified=true' runtime-evidence/instrumentation.txt
+grep -q 'reconnect_parentOwnershipVerified=true' runtime-evidence/instrumentation.txt
+grep -q 'ownershipNegativeControlsPassed=true' runtime-evidence/instrumentation.txt
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt
