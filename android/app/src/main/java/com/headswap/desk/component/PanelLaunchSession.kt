@@ -29,6 +29,7 @@ internal class PanelLaunchSession(
     private val onSplitStatus: (() -> Bundle?)? = null,
     private val onWorkspace: ((Int, Int, Boolean, Boolean, Int, Long) -> Unit)? = null,
     private val onWorkspaceStatus: (() -> Bundle?)? = null,
+    private val onCatalogWorkspace: ((Int, Int, Int, Boolean, Long) -> Unit)? = null,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -52,10 +53,11 @@ internal class PanelLaunchSession(
         val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT or
             (if (onSplitStatus != null) ProfileContract.CAP_SPLIT_STATUS else 0) else 0
         val workspaceCap = if (workspaceAvailable()) ProfileContract.CAP_EDGE_WORKSPACE else 0
+        val catalogCap = if (catalogWorkspaceAvailable()) ProfileContract.CAP_CATALOG_WORKSPACE else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or workspaceCap or ProfileContract.CAP_NOTIFICATIONS))
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or workspaceCap or catalogCap or ProfileContract.CAP_NOTIFICATIONS))
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
@@ -92,6 +94,19 @@ internal class PanelLaunchSession(
             if (parentProof != null &&
                 com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof))
                 onWorkspace?.invoke(edge, dockThicknessPx, targetVisible, split, dividerPermille, revision)
+        }
+    }
+
+    private fun catalogWorkspaceAvailable(): Boolean = workspaceAvailable() && onCatalogWorkspace != null
+
+    override fun requestCatalogWorkspace(edge: Int, dockThicknessPx: Int, appRatioPermille: Int,
+        catalogFirst: Boolean, revision: Long): Boolean {
+        if (!catalogWorkspaceAvailable() ||
+            !ProfileContract.validWorkspace(edge, dockThicknessPx, false, appRatioPermille, revision)) return false
+        return chromeRequest(layout = true) {
+            if (parentProof != null &&
+                com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof))
+                onCatalogWorkspace?.invoke(edge, dockThicknessPx, appRatioPermille, catalogFirst, revision)
         }
     }
 

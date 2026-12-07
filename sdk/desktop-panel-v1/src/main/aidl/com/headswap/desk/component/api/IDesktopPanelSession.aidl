@@ -21,4 +21,6 @@ interface IDesktopPanelSession {
     boolean requestWorkspace(int edge, int dockThicknessPx, boolean targetVisible, boolean split, int dividerPermille, long revision) = 10;
     /** Only observed bounds for the current authorized workspace, or null. */
     Bundle getWorkspaceStatus() = 11;
+    /** Optional CAP_CATALOG_WORKSPACE. Keeps the existing app task and reserves adjacent launcher space. */
+    boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille, boolean catalogFirst, long revision) = 12;
 }

@@ -46,7 +46,7 @@ public final class ProfileSession {
     /** Only one implemented SDK capability may be requested. An advertised unknown, reserved or composite bit is insufficient. */
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
-                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE;
+                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS || capability == ProfileContract.CAP_EDGE_WORKSPACE || capability == ProfileContract.CAP_CATALOG_WORKSPACE;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -82,6 +82,18 @@ public final class ProfileSession {
                                     boolean split, int dividerPermille, long revision) {
         if (!canUseEdgeWorkspace() || !ProfileContract.validWorkspace(edge, dockThicknessPx, split, dividerPermille, revision)) return false;
         try { return remote.requestWorkspace(edge, dockThicknessPx, targetVisible, split, dividerPermille, revision); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
+
+    public boolean canUseCatalogWorkspace() {
+        return canUseEdgeWorkspace() && supports(ProfileContract.CAP_CATALOG_WORKSPACE);
+    }
+
+    public boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille,
+                                           boolean catalogFirst, long revision) {
+        if (!canUseCatalogWorkspace() ||
+                !ProfileContract.validWorkspace(edge, dockThicknessPx, false, appRatioPermille, revision)) return false;
+        try { return remote.requestCatalogWorkspace(edge, dockThicknessPx, appRatioPermille, catalogFirst, revision); }
         catch (RemoteException | RuntimeException unavailable) { return false; }
     }
 

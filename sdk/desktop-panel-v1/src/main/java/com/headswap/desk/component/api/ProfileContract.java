@@ -38,6 +38,11 @@ public final class ProfileContract {
     public static final int CAP_SPLIT = 1 << 7;
     public static final int CAP_SPLIT_STATUS = 1 << 9;
     public static final int CAP_EDGE_WORKSPACE = 1 << 10;
+    public static final int CAP_CATALOG_WORKSPACE = 1 << 11;
+    public static final String WORKSPACE_CATALOG = "workspaceCatalog";
+    public static final String WORKSPACE_CATALOG_BOUNDS = "workspaceCatalogBounds";
+    public static final String WORKSPACE_CATALOG_FIRST = "workspaceCatalogFirst";
+    public static final int CATALOG_MIN_PANE_PX = 160;
     // Explicit wire values; do not serialize enum ordinals.
     public static final int EDGE_BOTTOM = 0, EDGE_TOP = 1, EDGE_LEFT = 2, EDGE_RIGHT = 3;
     public static final String WORKSPACE_REVISION = "workspaceRevision";

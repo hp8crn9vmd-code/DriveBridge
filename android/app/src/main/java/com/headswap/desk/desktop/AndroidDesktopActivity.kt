@@ -44,6 +44,7 @@ import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
 import com.headswap.desk.component.api.WorkspaceBounds
+import com.headswap.desk.component.api.CatalogWorkspace
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
@@ -82,6 +83,7 @@ class AndroidDesktopActivity : Activity() {
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var edgeWorkspace: EdgeWorkspaceRequest? = null
+    private var catalogFirst: Boolean? = null
     private var lastWorkspaceRevision = 0L
     @Volatile private var workspaceObservation: Bundle? = null
     private val workspaceLayoutObserver = android.view.ViewTreeObserver.OnGlobalLayoutListener {
@@ -698,7 +700,15 @@ class AndroidDesktopActivity : Activity() {
                         edge == ProfileContract.EDGE_LEFT || edge == ProfileContract.EDGE_RIGHT),
                         showTarget, split, ratio, revision)
                 }
-            }, onWorkspaceStatus = { workspaceObservation?.let { Bundle(it) } }, onCatalog = {
+            }, onWorkspaceStatus = { workspaceObservation?.let { Bundle(it) } },
+            onCatalogWorkspace = { edge, thickness, ratio, leading, revision ->
+                providerPane.ifComponentForeground(entry) {
+                    if (current() && dashboard && !splitEnabled && pane.requestedPackage() != null)
+                        applyEdgeWorkspace(edge, providerPane.viewportPixels(thickness,
+                            edge == ProfileContract.EDGE_LEFT || edge == ProfileContract.EDGE_RIGHT),
+                            true, false, ratio, revision, leading)
+                }
+            }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
                     if (current() && (!dashboard || profileExposed)) { if (dashboard) showTarget(); pane.home() }
                 }
@@ -888,7 +898,8 @@ class AndroidDesktopActivity : Activity() {
         val request = edgeWorkspace
         if (request != null) {
             val geometry = request.measure(width, height, dp(96))
-            if (geometry != null) {
+            if (geometry != null && (catalogFirst == null ||
+                    catalogPlan(geometry, request.ratio, requireNotNull(catalogFirst)) != null)) {
                 layoutEdgeWorkspace(geometry)
                 workspace.post { observeWorkspaceBounds() }
                 return
@@ -941,6 +952,7 @@ class AndroidDesktopActivity : Activity() {
     private fun resetEdgeWorkspace() {
         val wasEdge = edgeWorkspace != null
         edgeWorkspace = null
+        catalogFirst = null
         workspaceObservation = null
         if (wasEdge) {
             if (::appsWindow.isInitialized) appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
@@ -949,12 +961,14 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun applyEdgeWorkspace(edge: Int, thickness: Int, showTarget: Boolean,
-        split: Boolean, ratio: Int, revision: Long) {
+        split: Boolean, ratio: Int, revision: Long, catalog: Boolean? = null) {
         if (revision <= lastWorkspaceRevision) return
         lastWorkspaceRevision = revision
         workspaceObservation = null
         val request = EdgeWorkspaceRequest.fromWire(edge, thickness, ratio, revision) ?: return
-        if (request.measure(workspace.width, workspace.height, dp(96)) == null) return
+        val geometry = request.measure(workspace.width, workspace.height, dp(96)) ?: return
+        if (catalog != null && (split || !showTarget || pane.requestedPackage() == null ||
+                catalogPlan(geometry, ratio, catalog) == null)) return
         if (splitEnabled && !split) clearSplit()
         splitObservationRevision.incrementAndGet()
         splitEnabled = split
@@ -964,6 +978,7 @@ class AndroidDesktopActivity : Activity() {
         targetVisible = showTarget
         dockHeightPx = thickness
         edgeWorkspace = request
+        catalogFirst = catalog
         menu.visibility = View.GONE
         layoutDashboard()
     }
@@ -982,9 +997,16 @@ class AndroidDesktopActivity : Activity() {
     private fun relativeToContent(rect: WorkspaceBounds.Rect, content: WorkspaceBounds.Rect) =
         WorkspaceBounds.Rect(rect.left() - content.left(), rect.top() - content.top(), rect.width(), rect.height())
 
+    private fun catalogPlan(geometry: WorkspaceBounds.Layout, ratio: Int, leading: Boolean): CatalogWorkspace.Plan? =
+        CatalogWorkspace.measure(geometry.content(), ratio, leading,
+            ProfileContract.CATALOG_MIN_PANE_PX, ProfileContract.CATALOG_MIN_PANE_PX)
+
+    private fun activeCatalogPlan(geometry: WorkspaceBounds.Layout): CatalogWorkspace.Plan? =
+        catalogFirst?.let { catalogPlan(geometry, requireNotNull(edgeWorkspace).ratio, it) }
+
     private fun layoutEdgeWorkspace(geometry: WorkspaceBounds.Layout) {
         profileExposed = true
-        val content = geometry.content()
+        val content = activeCatalogPlan(geometry)?.app() ?: geometry.content()
         placeWorkspaceView(appsWindow, content)
         if (splitEnabled) {
             placeWorkspaceView(pane.view, relativeToContent(geometry.first(), content))
@@ -1010,7 +1032,9 @@ class AndroidDesktopActivity : Activity() {
             appsWindow.isLayoutRequested || pane.view.isLayoutRequested ||
             (splitEnabled && secondPane.view.isLayoutRequested)) return
         val geometry = request.measure(workspace.width, workspace.height, dp(96)) ?: return
-        val content = geometry.content()
+        val catalog = activeCatalogPlan(geometry)
+        if (catalogFirst != null && catalog == null) return
+        val content = catalog?.app() ?: geometry.content()
         fun actual(view: View) = WorkspaceBounds.Rect(view.left, view.top, view.width, view.height)
         val first = if (splitEnabled) geometry.first() else content
         if (actual(appsWindow) != content || actual(pane.view) != relativeToContent(first, content)) return
@@ -1025,7 +1049,12 @@ class AndroidDesktopActivity : Activity() {
             putLong(ProfileContract.WORKSPACE_REVISION, request.revision)
             putInt(ProfileContract.WORKSPACE_EDGE, request.edge)
             putIntArray(ProfileContract.WORKSPACE_DOCK, wire(geometry.dock()))
-            putIntArray(ProfileContract.WORKSPACE_CONTENT, wire(content))
+            putIntArray(ProfileContract.WORKSPACE_CONTENT, wire(geometry.content()))
+            putBoolean(ProfileContract.WORKSPACE_CATALOG, catalog != null)
+            if (catalog != null) {
+                putIntArray(ProfileContract.WORKSPACE_CATALOG_BOUNDS, wire(catalog.catalog()))
+                putBoolean(ProfileContract.WORKSPACE_CATALOG_FIRST, requireNotNull(catalogFirst))
+            }
             putIntArray(ProfileContract.WORKSPACE_FIRST, wire(first))
             if (second != null) putIntArray(ProfileContract.WORKSPACE_SECOND, wire(second))
             putBoolean(ProfileContract.WORKSPACE_VISIBLE, targetVisible)
