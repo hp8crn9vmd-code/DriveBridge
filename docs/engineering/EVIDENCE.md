@@ -53,3 +53,14 @@ This entry records candidate creation and static parity, not a passed runtime te
 - Remaining: review resolved transitive licenses, build/test dependencies and asset provenance; supply-chain verification gap (no verification-metadata.xml or wrapper distribution SHA-256 in candidates); verify runtime widget gestures; reconcile audit changes after baseline result. No merge, release or full acceptance. Next: inspect both CI results and resolve failures or missing metadata.
 
 No completed runtime or transitive license result is asserted.
+
+## EV-010 — Resolved runtime inventory and integrity candidates
+
+
+## DB-P01 resolved dependencies and integrity — 2026-12-07
+
+**IN_PROGRESS.** [Runtime inventory passed](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47895278938); inspected artifact 16094531753: 35 host and 2 Launcher selected Maven modules, zero unresolved edges, zero missing POMs. One host child POM (Guava ListenableFuture 1.0) inherits its license from guava-parent 26.0-android; published parent metadata identifies Apache-2.0, exact Maven Central parent check queued. Bundled scrcpy SHA-256 matched. Runtime declarations are not complete legal approval; review corresponding source, actual packaged notices, assets and build/test dependencies.
+
+- [Resolved runtime review](https://github.com/hp8crn9vmd-code/DriveBridge/blob/3b134bca830fb6eda9c143787c3994271297e5cf/docs/engineering/DB-P01_RUNTIME_REVIEW.md).
+- [Host integrity candidate](https://github.com/hp8crn9vmd-code/DriveBridge/commit/3b134bca830fb6eda9c143787c3994271297e5cf); [Launcher integrity candidate](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/commit/72b97e5d5ab8c98a160ab32a09323cbc01697baf). Both pin Gradle 9.8.0 ZIP checksum from the official release; separate audit branches retain tested runtime refs. Wrapper JAR verification and unreviewed dependency metadata generation: [CI](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47896200209) (in_progress). No strict verification completion claimed; independent trust review and strict rerun required.
+- [Joint baseline CI](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47894596669): completed, failure, Run split and reconnect on API 36. No new release or merge. Next: examine both runs, review metadata, resolve any failures, reconcile verified changes and complete remaining baseline gates.
