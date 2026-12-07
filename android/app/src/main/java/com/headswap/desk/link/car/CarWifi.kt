@@ -3,21 +3,21 @@ package com.headswap.desk.link.car
 import android.content.Context
 
 /**
- * Wi-Fi точка доступа машины (ГУ раздаёт её сам): по ней телефон входит в сеть машины через WifiNetworkSpecifier, не теряя
- * интернет основной сети. Отдельный файл prefs `car_wifi`, исключён из бэкапа (res/xml/backup_rules.xml, data_extraction_rules.xml).
- * SSID и пароль не пишем никуда, кроме этого файла и экрана настроек: ни в WLog, ни в AppLog, ни в отчёт.
+ * Car Wi-Fi hotspot (provided by the head unit): phone joins the car network via WifiNetworkSpecifier without losing
+ * primary network internet. Separate `car_wifi` preferences file excluded from backup (res/xml/backup_rules.xml, data_extraction_rules.xml).
+ * SSID and password are stored or shown only in this file and settings screen, never WLog, AppLog or reports.
  */
 class CarWifi(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("car_wifi", Context.MODE_PRIVATE)
 
     val ssid: String? get() = sp.getString("ssid", null)
 
-    /** Пароль WPA2/WPA3; пустая строка (или null) - открытая сеть. */
+    /** WPA2/WPA3 password; empty string or null means open network. */
     val pass: String get() = sp.getString("pass", null).orEmpty()
 
     val isSet: Boolean get() = !ssid.isNullOrEmpty()
 
-    /** 6/6 уже поднимались в этой сети: ГУ подключается через свой Wi-Fi, сеть машины просим без ожидания. Сбрасывается сменой SSID. */
+    /** All six channels previously connected on this network: head unit connects via its own Wi-Fi, so request the car network immediately. Reset when SSID changes. */
     val proven: Boolean get() = sp.getBoolean("proven", false)
 
     fun markProven() {
@@ -25,8 +25,8 @@ class CarWifi(ctx: Context) {
     }
 
     /**
-     * Защита, с которой вход в сеть машины уже удался ("open"/"wpa2"/"wpa3"), или null. Android считает WPA2 и WPA3 с одним
-     * SSID разными сетями и даёт им разные случайные MAC: ГУ видит новое устройство (Павел 2026-10-19: 4 дубля в Known devices).
+     * Security mode that previously succeeded on the car network ("open"/"wpa2"/"wpa3"), or null. Android treats WPA2 and WPA3 with the same
+     * SSID as different networks with different randomized MACs: the head unit sees a new device (Pavel, 2026-10-19: four duplicates in Known devices).
      */
     val sec: String? get() = sp.getString("sec", null)
 

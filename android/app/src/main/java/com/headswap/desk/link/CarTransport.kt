@@ -1,17 +1,17 @@
 package com.headswap.desk.link
 
 /**
- * Свойства транспорта CarLife. Для USB значения ровно те, что были до появления абстракции.
- * kind идёт в лог строкой «транспорт=…» и в WL-лог.
+ * CarLife transport properties. USB values match those before the abstraction was introduced.
+ * kind appears in the log as the legacy transport field and in the WL log.
  */
 class TransportCaps(
-    /** usb-aoa, tcp-debug (один поток с внешним заголовком), tcp6 (6 сокетов Baidu без внешнего заголовка). */
+    /** usb-aoa, tcp-debug (one stream with outer header), tcp6 (six Baidu sockets without outer header). */
     val kind: String,
-    /** Поток с внешним заголовком [chan u32][len u32] (USB AOA, debug-TCP). */
+    /** Stream with outer header [chan u32][len u32] (USB AOA, debug-TCP). */
     val outerHeader: Boolean,
-    /** Каждый канал свой сокет, писатель на канал. */
+    /** One socket and writer per channel. */
     val separateSockets: Boolean,
-    /** Обрыв приходит системным событием (USB_ACCESSORY_DETACHED), а не только EOF. */
+    /** Disconnection arrives as a system event (USB_ACCESSORY_DETACHED), not just EOF. */
     val nativeDetach: Boolean,
 ) {
     companion object {
@@ -22,8 +22,8 @@ class TransportCaps(
 }
 
 /**
- * Транспорт CarLife на уровне «канал + inner-сообщение» (inner = внутренний заголовок 8/12 байт + тело).
- * Протокол (CarLifeSession) не знает, как каналы лежат на проводе: один поток с внешним заголовком или свой сокет на канал.
+ * CarLife transport at the channel and inner-message level (inner = 8/12-byte inner header plus body).
+ * Protocol (CarLifeSession) is independent of wire layout: one stream with outer header or one socket per channel.
  */
 interface CarTransport {
     val caps: TransportCaps
@@ -32,12 +32,12 @@ interface CarTransport {
     /** A physical USB endpoint or a wireless channel was lost; explicit Stop is excluded. */
     val outputEndpointLost: Boolean get() = usbEndpointLost
 
-    /** Для лога и экрана: описание аксессуара или адреса ГУ. */
+    /** For log and screen: accessory or head unit address description. */
     val label: String
 
     /**
-     * Запуск чтения и записи. Вызовы sink сериализованы (одна нить за раз), onWritten тоже.
-     * onClosed вызывается не больше одного раза и только при обрыве со стороны транспорта, не после close().
+     * Start reading and writing. Sink calls are serialized (one thread at a time), including onWritten.
+     * onClosed runs at most once and only for transport-side disconnection, not after close().
      */
     fun start(
         sink: (chan: Int, inner: ByteArray) -> Unit,
@@ -46,12 +46,12 @@ interface CarTransport {
     )
 
     /**
-     * Запись как у Baidu: 8 байт внешнего заголовка одним write, весь inner одним write (h242, Mobis CCNC).
-     * Нужна только потоку с внешним заголовком; транспорты без него игнорируют.
+     * Baidu-style writing: eight-byte outer header in one write, entire inner in one write (h242, Mobis CCNC).
+     * Required only for streams with an outer header; transports without one ignore it.
      */
     fun setWholeWrites(on: Boolean) {}
 
-    /** Неблокирующая постановка inner в очередь канала. */
+    /** Nonblocking enqueue of inner message on the channel. */
     fun send(chan: Int, inner: ByteArray)
 
     /** Desktop frame: decide freshness immediately before writing its first fragment. */
@@ -63,18 +63,18 @@ interface CarTransport {
     /** Timed PCM evicted to enforce the waiting queue byte/packet budget. */
     val audioOverflowPackets: Long get() = 0L
 
-    /** Закрыть всё, разбудить нити. Идемпотентно, onClosed не зовёт. */
+    /** Close everything and wake threads. Idempotent; does not invoke onClosed. */
     fun close()
 
-    /** Принято байт от ГУ (все каналы). */
+    /** Bytes received from head unit (all channels). */
     val rxBytes: Long
 
-    /** Сообщений в очереди, где стоит канал chan (у потока одна общая очередь на все каналы). */
+    /** Queued messages for channel chan (stream uses one shared queue for all channels). */
     fun queueSize(chan: Int): Int
 
     /**
-     * Выбросить из очереди ещё не записанные inner канала chan, для которых [pred] истинен; сколько выброшено.
-     * Видео-счётчики не трогает (звук туда не входит). По умолчанию ничего не чистит.
+     * Discard unwritten inner messages on channel chan matching [pred]; return count discarded.
+     * Does not affect video counters (audio excluded). By default discards nothing.
      */
     fun dropQueued(chan: Int, pred: (ByteArray) -> Boolean): Int = 0
 
@@ -84,7 +84,7 @@ interface CarTransport {
     /** Age of the video write currently in progress, or zero when no video is being written. */
     val videoWriteAgeMs: Long get() = 0L
 
-    /** Скорость слива видео, байт/с (0 = ещё не измерена). */
+    /** Video drain rate, bytes/s (0 = not yet measured). */
     val drainBytesPerSec: Double
 }
 
