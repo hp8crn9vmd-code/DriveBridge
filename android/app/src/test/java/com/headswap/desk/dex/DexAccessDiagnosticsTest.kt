@@ -74,6 +74,16 @@ class DexAccessDiagnosticsTest {
             DexAccessDiagnostics.classify(SSLProtocolException("unknown provider error")))
     }
 
+    @Test fun activationBuildAndOwnershipFailuresDoNotAskForAnotherPairingCode() {
+        for (reason in listOf(DexAccessReason.ACTIVATION_BUILD_INCOMPATIBLE, DexAccessReason.INSTALLATION_PROOF_REJECTED)) {
+            val message = DexAccessException(DexAccessStage.PROBE_SHELL, reason).message!!
+            assertTrue(message.contains("run-as"))
+            assertTrue(message.contains("PROBE_SHELL"))
+            assertFalse(PhonePairingPromptPolicy.canRetryWithCode(reason))
+            assertFalse(message.contains("INTERNAL"))
+        }
+    }
+
     @Test fun tlsDiagnosticsExposeOnlyWhitelistedSignals() {
         val error = SSLProtocolException("654321 PRIVATE KEY secret SSLV3_ALERT_BAD_RECORD_MAC https://private")
         assertEquals("BAD_RECORD_MAC", DexAccessDiagnostics.tlsSignal(error).name)

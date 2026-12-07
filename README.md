@@ -4,7 +4,7 @@ Independent English edition of [HeadSwap Desktop](https://github.com/SadykovIV/h
 
 **[Download DriveBridge releases](https://github.com/hp8crn9vmd-code/DriveBridge/releases)** | Android 13 or later | Application ID `com.headswap.desk`.
 
-DriveBridge uses its own production signing key and update feed. Android Desktop is the built-in default; optional DriveDeck requires a companion signed with the same DriveBridge key. Existing profile choices remain unchanged. A differently signed upstream installation cannot be upgraded in place. Back up its data before manually removing it.
+DriveBridge uses its own production signing key and update feed. The 0.6.19 activation-compatible release explicitly enables Android app debugging because the existing activation and recovery architecture requires run-as. This allows authorized ADB hosts to inspect app-private data. Use trusted debugging hosts only; see the release notes. A non-debuggable build does not support local run-as activation. Android Desktop is the built-in default; optional DriveDeck requires a companion signed with the same DriveBridge key. Existing profile choices remain unchanged. A differently signed upstream installation cannot be upgraded in place. Back up its data before manually removing it.
 
 The historical upstream reference below is retained for protocol and setup information, not as the DriveBridge host download or update channel. Original authors and licensing notices remain intact.
 

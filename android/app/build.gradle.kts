@@ -19,8 +19,8 @@ android {
         minSdk = 33
         targetSdk = 37
         testInstrumentationRunner = "com.headswap.desk.qa.CompatibilityProbe"
-        versionCode = 61
-        versionName = "0.6.18"
+        versionCode = 62
+        versionName = "0.6.19"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
     }
@@ -51,6 +51,8 @@ android {
 
     buildTypes {
         release {
+            // The existing local activation architecture requires run-as. Opt in explicitly.
+            isDebuggable = providers.gradleProperty("drivebridge.activationCompatibility").orNull == "true"
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
         }

@@ -2,6 +2,7 @@ package com.headswap.desk.dex
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
@@ -128,6 +129,9 @@ object DexAccess {
                                       onConnection: (Kadb?) -> Unit = {},
                                       checkRequest: () -> Unit = {}): PhoneActivationLaunch = withContext(Dispatchers.IO) {
         val operation = Operation("phone-activation", endpoint.host, endpoint.port)
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            throw operation.failure(DexAccessException(DexAccessStage.PROBE_SHELL, DexAccessReason.ACTIVATION_BUILD_INCOMPATIBLE))
+        }
         val request = PhoneActivationStatus.begin(context, audio, screen)
         var submitted = false
         val coroutine = currentCoroutineContext()
@@ -139,17 +143,24 @@ object DexAccess {
         try {
             ensureActive()
             val address = operation.validate(endpoint.host, endpoint.port)
+            operation.stage(DexAccessStage.IDENTITY)
             configure(context)
+            operation.stage(DexAccessStage.PROBE_CONNECT)
             fun verifyRequest(adb: Kadb) {
                 ensureActive()
+                operation.stage(DexAccessStage.PROBE_SHELL)
                 verifyShell(adb, address, endpoint.port)
                 val uid = Process.myUid()
                 // The nonce exists only in this installation's private data. A service name,
                 // local-looking address or an identical package on another device is insufficient.
                 val proof = adb.shell("run-as ${ManualAccessPolicy.PACKAGE} --user ${uid / 100000} cat ${PhoneActivationPolicy.REQUEST}")
-                check(proof.exitCode == 0 && proof.output.length <= 4096) { "Could not verify this phone" }
-                val owned = JSONObject(proof.output)
-                check(owned.optString("token") == request.token && owned.optInt("uid") == uid) { "ADB belongs to another application installation" }
+                if (proof.exitCode != 0 || proof.output.length > 4096) {
+                    throw DexAccessException(DexAccessStage.PROBE_SHELL, DexAccessReason.INSTALLATION_PROOF_REJECTED)
+                }
+                val owned = runCatching { JSONObject(proof.output) }.getOrNull()
+                if (owned == null || owned.optString("token") != request.token || owned.optInt("uid") != uid) {
+                    throw DexAccessException(DexAccessStage.PROBE_SHELL, DexAccessReason.INSTALLATION_PROOF_REJECTED)
+                }
                 val path = context.applicationInfo.sourceDir
                 val installed = adb.shell("pm path ${ManualAccessPolicy.PACKAGE}")
                 check(installed.exitCode == 0 && installed.output.lineSequence().any { it.trim() == "package:$path" }) {
@@ -161,6 +172,7 @@ object DexAccess {
 
             }
             fun dispatch(adb: Kadb) {
+                operation.stage(DexAccessStage.CONNECT)
                 ensureActive()
                 val command = PhoneActivationPolicy.dispatchCommand(context.applicationInfo.sourceDir, Process.myUid(), request.token)
                 // The service can cancel all preflight work. Only this detached handoff

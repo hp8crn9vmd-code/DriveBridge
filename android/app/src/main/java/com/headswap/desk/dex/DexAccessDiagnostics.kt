@@ -21,7 +21,7 @@ enum class DexAccessReason {
     PERMISSION_DENIED, TLS_HANDSHAKE, TLS_PROTOCOL, TLS_PROVIDER, PAIR_REJECTED,
     CONNECTION_CLOSED, IDENTITY_FAILURE, SHELL_REJECTED, IO_FAILURE, INTERNAL,
     AUTHORIZATION_REJECTED, TLS_VERSION_UNSUPPORTED, LOCAL_ADB_CONFIGURATION, LOCAL_ADB_RESTORE_REQUIRED,
-    USB_DEBUGGING_DISABLED
+    USB_DEBUGGING_DISABLED, ACTIVATION_BUILD_INCOMPATIBLE, INSTALLATION_PROOF_REJECTED
 }
 
 /** Deliberately omits the raw cause: library errors can carry pairing material. */
@@ -66,6 +66,8 @@ internal object DexAccessDiagnostics {
         DexAccessReason.LOCAL_ADB_CONFIGURATION -> "could not enable recovery without Wi-Fi. HeadSwap's own pairing and normal debugging configuration are required; another application's existing configuration is not replaced. Send the log or disable this option and retry activation"
         DexAccessReason.LOCAL_ADB_RESTORE_REQUIRED -> "normal debugging mode not confirmed. Enable Wi-Fi and select Activation → Repair activation setup. If debugging is unavailable, run adb usb on a computer"
         DexAccessReason.USB_DEBUGGING_DISABLED -> DesktopUsbDebugging.MISSING
+        DexAccessReason.ACTIVATION_BUILD_INCOMPATIBLE -> "this build does not support local run-as activation. Use the officially signed activation-compatible DriveBridge release or the Shizuku backend"
+        DexAccessReason.INSTALLATION_PROOF_REJECTED -> "Android did not confirm this installation through run-as. Check the installed build and save the log; do not clear pairing data"
         DexAccessReason.INTERNAL -> "internal connection preparation error. Save the log"
         }
     }
