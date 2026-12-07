@@ -124,13 +124,13 @@ internal object DesktopSettingsProbe {
         val ui = DesktopSetupViews(ContextThemeWrapper(context.createConfigurationContext(config), R.style.Theme_Headswap_Dex))
         val root = ui.column().apply { setPadding(ui.dp(16), 0, ui.dp(16), 0) }
         val card = ui.section(root)
-        val longLabel = "Подсказки навигации на приборной панели и HUD"
+        val longLabel = "Navigation guidance on instrument cluster and HUD"
         val toggle = ui.toggle(card, longLabel, false) {}
-        val toggleHelp = ui.help(toggle.row, longLabel) { "Справка о подсказках" }
-        val first = ui.button(card, "Способ отключения: Затемнять экран ▾") {}
-        val firstHelp = ui.help(first, "Способ отключения экрана телефона") { "Справка о гашении" }
-        val next = ui.button(card, "Настройка уведомлений приложений") {}
-        val navigation = ui.navigation(card, "Приборная панель и HUD", "Повороты, расстояние и данные воспроизводимой музыки") {}
+        val toggleHelp = ui.help(toggle.row, longLabel) { "Help with guidance" }
+        val first = ui.button(card, "Blanking method: Dim screen ▾") {}
+        val firstHelp = ui.help(first, "Phone screen blanking method") { "Help with screen blanking" }
+        val next = ui.button(card, "Application notification settings") {}
+        val navigation = ui.navigation(card, "Instrument cluster and HUD", "Turns, distance and playing music information") {}
         root.measure(View.MeasureSpec.makeMeasureSpec(ui.dp(widthDp), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         root.layout(0, 0, root.measuredWidth, root.measuredHeight)
@@ -197,11 +197,11 @@ internal object DesktopSettingsProbe {
             prefs.dpiCorrectionPackages = com.headswap.desk.shared.DesktopRenderPolicy.DEFAULT_PACKAGES
             activity = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(context, DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var root = activity.window.decorView
-            onUi(test) { root.button("Настройки").performClick() }
+            onUi(test) { root.button("Settings").performClick() }
             test.waitForIdleSync()
             onUi(test) {
                 checkFlatSettings(root)
-                val shade = root.toggle("Показывать шторку уведомлений")
+                val shade = root.toggle("Show notification shade")
                 check(!shade.isChecked && !shade.isEnabled)
                 val shadeRow = shade.parent as View
                 check(!shadeRow.isEnabled)
@@ -213,18 +213,18 @@ internal object DesktopSettingsProbe {
             checkDpiMenu(test, root, prefs)
             onUi(test) {
                 for ((label, read) in listOf<Pair<String, () -> Boolean>>(
-                    "Автоматически продолжать музыку при подключении" to { prefs.autoMusicPlayback },
-                    "Передавать звук по USB (CarLife)" to { prefs.usbPlaybackAudio })) {
+                    "Automatically resume music on connection" to { prefs.autoMusicPlayback },
+                    "Send audio over USB (CarLife)" to { prefs.usbPlaybackAudio })) {
                     val toggle = root.toggle(label)
                     check(toggle.isEnabled)
                     val before = read()
                     toggle.performClick(); check(read() != before)
                     toggle.performClick(); check(read() == before)
                 }
-                root.button("Управление экраном телефона").performClick()
-                val screen = root.toggle("Управление дисплеем телефона")
-                val timer = root.buttonStarting("Способ отключения:")
-                val timeout = root.buttonStarting("Гасить через:")
+                root.button("Phone screen control").performClick()
+                val screen = root.toggle("Phone display control")
+                val timer = root.buttonStarting("Blanking method:")
+                val timeout = root.buttonStarting("Blank after:")
                 check(screen.isEnabled && screen.isChecked && timer.isEnabled && timeout.isEnabled)
                 screen.performClick()
                 check(!prefs.desktopPanelControl && timer.isShown && timeout.isShown && !timer.isEnabled && !timeout.isEnabled)
@@ -235,28 +235,28 @@ internal object DesktopSettingsProbe {
                     val options = android.view.inspector.WindowInspector.getGlobalWindowViews()
                         .flatMap { it.nodes().filterIsInstance<android.widget.ListView>().toList() }.last { it.isShown }
                     val labels = (0 until options.count).map { options.getItemAtPosition(it).toString() }
-                    check(labels == listOf("Выключать экран", "Затемнять экран"))
+                    check(labels == listOf("Turn off screen", "Dim screen"))
                     val index = labels.indexOf(mode.label)
                     options.performItemClick(null, index, options.getItemIdAtPosition(index))
                     check(prefs.phoneScreenMode == mode && prefs.phoneTimerEnabled)
-                    checkHelp(root, "Способ отключения экрана телефона",
-                        if (mode == PhoneIdleMode.CURTAIN) "Затемняется окно HeadSwap" else "панел")
+                    checkHelp(root, "Phone screen blanking method",
+                        if (mode == PhoneIdleMode.CURTAIN) "The HeadSwap window on the phone is dimmed" else "panel")
                 }
-                root.button("Назад").performClick()
-                root.toggle("Подсказки навигации на приборной панели и HUD").performClick()
+                root.button("Back").performClick()
+                root.toggle("Navigation guidance on instrument cluster and HUD").performClick()
                 check(!AaPrefs(context).metaNavi)
                 val appNotifications = test.addMonitor(IntentFilter(Settings.ACTION_ALL_APPS_NOTIFICATION_SETTINGS), null, true)
                 try {
-                    root.button("Настройка уведомлений приложений").performClick()
+                    root.button("Application notification settings").performClick()
                     check(appNotifications.hits == 1)
                 } finally { test.removeMonitor(appNotifications) }
             }
             // A permission is a live Android state, not a mutable in-app switch.
-            reveal(test, root.button("Разрешения приложения"))
+            reveal(test, root.button("Application permissions"))
             val flatScroll = root.nodes().filterIsInstance<ScrollView>().single { it.isShown }
             val savedScroll = flatScroll.scrollY
             check(savedScroll > 0)
-            onUi(test) { root.button("Разрешения приложения").performClick() }
+            onUi(test) { root.button("Application permissions").performClick() }
             test.waitForIdleSync()
             onUi(test) { checkPermissions(root) }
             val recreated = test.addMonitor(DexSetupActivity::class.java.name, null, false)
@@ -276,60 +276,60 @@ internal object DesktopSettingsProbe {
                 check(prefs.dpiCorrectionPackages == setOf("ru.yandex.yandexmaps", "com.android.settings"))
                 val listenerAccess = test.addMonitor(IntentFilter(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS), null, true)
                 try {
-                    root.navigation("Доступ HeadSwap к уведомлениям").performClick()
+                    root.navigation("HeadSwap notification access").performClick()
                     check(listenerAccess.hits == 1)
                 } finally { test.removeMonitor(listenerAccess) }
-                root.button("Назад").performClick()
+                root.button("Back").performClick()
             }
             test.waitForIdleSync()
             onUi(test) {
                 checkFlatSettings(root)
                 val restoredScroll = root.nodes().filterIsInstance<ScrollView>().single { it.isShown }.scrollY
                 check(restoredScroll == savedScroll) { "Settings scroll lost: $savedScroll -> $restoredScroll" }
-                root.button("Назад").performClick()
-                check(root.button("Подключить").isShown && root.button("Настройки").isShown)
+                root.button("Back").performClick()
+                check(root.button("Connect").isShown && root.button("Settings").isShown)
                 // Completed setup opens activation alone; initial onboarding must not return.
-                root.button("Активировать").performClick()
-                check(root.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == "Активация" })
-                check(root.nodes().filterIsInstance<TextView>().none { it.isShown && it.text == "Первоначальная настройка" })
-                check(!root.button("Настроить приложение").isShown)
-                check(root.button("На главный экран").isShown)
+                root.button("Activate").performClick()
+                check(root.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == "Activation" })
+                check(root.nodes().filterIsInstance<TextView>().none { it.isShown && it.text == "Initial setup" })
+                check(!root.button("Set up application").isShown)
+                check(root.button("Home screen").isShown)
                 checkActivationMethods(root, prefs)
-                root.button("На главный экран").performClick()
-                root.button("Настройки").performClick()
+                root.button("Home screen").performClick()
+                root.button("Settings").performClick()
             }
             test.waitForIdleSync()
             // A single permissions entry; no duplicate notification-access action in the HUD block.
             onUi(test) {
-                check(root.nodes().none { it.isShown && it.contentDescription == "Доступ HeadSwap к уведомлениям" })
-                root.button("Разрешения приложения").performClick()
+                check(root.nodes().none { it.isShown && it.contentDescription == "HeadSwap notification access" })
+                root.button("Application permissions").performClick()
                 checkPermissions(root)
-                root.navigation("Доступ к рабочему столу").performClick()
-                check(root.button("На главный экран").isShown)
-                check(!root.button("Настроить приложение").isShown)
-                root.button("На главный экран").performClick()
-                root.button("Настройки").performClick()
-                root.button("Установить и обновить компоненты").performClick()
+                root.navigation("Desktop access").performClick()
+                check(root.button("Home screen").isShown)
+                check(!root.button("Set up application").isShown)
+                root.button("Home screen").performClick()
+                root.button("Settings").performClick()
+                root.button("Install and update components").performClick()
             }
             components = checkNotNull(test.waitForMonitorWithTimeout(monitor, 5_000))
             test.waitForIdleSync()
             val detail = components.window.decorView
             val cards = mutableListOf<View>()
             onUi(test) {
-                check(detail.button("Проверить обновления HeadSwap Desktop").isShown)
-                check(detail.nodes().filterIsInstance<Button>().none { it.text == "Выбрать компонент" })
+                check(detail.button("Check HeadSwap Desktop updates").isShown)
+                check(detail.nodes().filterIsInstance<Button>().none { it.text == "Choose component" })
                 for (title in listOf("DriveDeck · HeadSwap", "CarBridge · HeadSwap")) {
                     val heading = detail.nodes().filterIsInstance<TextView>().single { it.text == title && it.isShown }
                     val card = heading.parent as View
-                    check(card.button("Проверить версии компонента").isEnabled)
-                    check(card.button("Установить из файла…").isEnabled)
+                    check(card.button("Check component versions").isEnabled)
+                    check(card.button("Install from file…").isEnabled)
                     cards.add(card)
                 }
                 check(cards[0] !== cards[1] && cards[0].parent === cards[1].parent)
                 check(cards[1].top > cards[0].bottom)
             }
             for (card in cards) {
-                val pick = card.button("Установить из файла…")
+                val pick = card.button("Install from file…")
                 reveal(test, pick)
                 val picker = test.addMonitor(IntentFilter(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -339,7 +339,7 @@ internal object DesktopSettingsProbe {
                 finally { test.removeMonitor(picker) }
             }
             // System pickers were intercepted; no network, download, or installer was started.
-            onUi(test) { detail.button("Назад").performClick() }
+            onUi(test) { detail.button("Back").performClick() }
             awaitVisibleWindow(test, root)
             onUi(test) { checkFlatSettings(root) }
             checkOnboardingPermissions(test, root)
@@ -372,42 +372,42 @@ internal object DesktopSettingsProbe {
     private fun checkSettingsHelp(test: Instrumentation, root: View, prefs: DexPrefs) {
         onUi(test) {
             check(root.nodes().filterIsInstance<TextView>().none { it.isShown &&
-                (it.text.startsWith("Частота кадров подстраивается") ||
-                    it.text.startsWith("В режиме «Доступ HeadSwap» музыка продолжается") ||
-                    it.text.startsWith("Разрешите HeadSwap доступ к уведомлениям и начните")) })
-            checkHelp(root, "Скорость видеопотока", "верхний предел видеопотока")
-            checkHelp(root, "Показывать шторку уведомлений", "Шторка временно отключена")
-            check(!root.toggle("Показывать шторку уведомлений").isEnabled)
-            root.button("Управление экраном телефона").performClick()
-            val screen = root.toggle("Управление дисплеем телефона")
+                (it.text.startsWith("Frame rate adapts") ||
+                    it.text.startsWith("In HeadSwap Access mode, music resumes") ||
+                    it.text.startsWith("Grant HeadSwap notification access and start")) })
+            checkHelp(root, "Video bitrate", "upper limit of the video stream")
+            checkHelp(root, "Show notification shade", "The notification shade is temporarily disabled")
+            check(!root.toggle("Show notification shade").isEnabled)
+            root.button("Phone screen control").performClick()
+            val screen = root.toggle("Phone display control")
             screen.performClick()
-            check(!prefs.desktopPanelControl && !root.buttonStarting("Способ отключения:").isEnabled)
-            checkHelp(root, "Управление дисплеем телефона", "Включите управление экраном")
-            checkHelp(root, "Способ отключения экрана телефона", "Затемняется окно HeadSwap")
+            check(!prefs.desktopPanelControl && !root.buttonStarting("Blanking method:").isEnabled)
+            checkHelp(root, "Phone display control", "Enable screen control")
+            checkHelp(root, "Phone screen blanking method", "The HeadSwap window on the phone is dimmed")
             check(!prefs.desktopPanelControl)
             screen.performClick()
             check(prefs.desktopPanelControl)
-            root.button("Назад").performClick()
-            val streets = root.toggle("Выводить подсказки улиц")
+            root.button("Back").performClick()
+            val streets = root.toggle("Show street names")
             check(!streets.isChecked)
             streets.performClick()
             check(AaPrefs(test.targetContext).metaNaviStreetNames && AaPrefs(test.targetContext).metaNavi)
         }
-        val hud = root.nodes().filterIsInstance<TextView>().single { it.isShown && it.text == "Приборная панель и HUD" }
+        val hud = root.nodes().filterIsInstance<TextView>().single { it.isShown && it.text == "Instrument cluster and HUD" }
         reveal(test, hud)
         saveScreenshot(test, "headswap-settings-hud.png")
         onUi(test) {
-            root.help("Выводить подсказки улиц").performClick()
-            val dialog = helpDialog("Выводить подсказки улиц")
+            root.help("Show street names").performClick()
+            val dialog = helpDialog("Show street names")
             check(dialog.nodes().filterIsInstance<TextView>().any {
-                it.text.contains("название улицы следующего манёвра") &&
-                    it.text.contains("зависят от автомобиля") && it.text.contains("Экспериментальная функция")
+                it.text.contains("street name of the next maneuver") &&
+                    it.text.contains("depend on the vehicle") && it.text.contains("Experimental feature")
             })
         }
         test.waitForIdleSync()
         saveScreenshot(test, "headswap-settings-streets-info.png")
         onUi(test) {
-            helpDialog("Выводить подсказки улиц").button("Понятно").performClick()
+            helpDialog("Show street names").button("OK").performClick()
             check(AaPrefs(test.targetContext).metaNaviStreetNames)
         }
         test.waitForIdleSync()
@@ -421,12 +421,12 @@ internal object DesktopSettingsProbe {
         check(dialog.nodes().filterIsInstance<TextView>().any { it.text.contains(expected) }) {
             "Missing current help for $title: $expected"
         }
-        dialog.button("Понятно").performClick()
+        dialog.button("OK").performClick()
     }
 
     private fun helpDialog(title: String): View = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
         view.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == title } &&
-            view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "Понятно" }
+            view.nodes().filterIsInstance<Button>().any { it.isShown && it.text == "OK" }
     }
 
     private fun saveScreenshot(test: Instrumentation, name: String) {
@@ -442,47 +442,47 @@ internal object DesktopSettingsProbe {
     private fun checkActivationMethods(root: View, prefs: DexPrefs) {
         fun shownButton(label: String) = root.nodes().filterIsInstance<Button>().single { it.isShown && it.text == label }
         fun choose(method: ActivationMethod) {
-            root.buttonStarting("Способ:").performClick()
+            root.buttonStarting("Method:").performClick()
             val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
                 view.nodes().filterIsInstance<android.widget.ListView>().any()
             }
             val list = dialog.nodes().filterIsInstance<android.widget.ListView>().single()
-            check((0 until list.count).map { list.getItemAtPosition(it).toString() } == listOf("Wi-Fi", "Shizuku", "С компьютера"))
+            check((0 until list.count).map { list.getItemAtPosition(it).toString() } == listOf("Wi-Fi", "Shizuku", "From a computer"))
             list.performItemClick(null, method.ordinal, list.getItemIdAtPosition(method.ordinal))
             check(prefs.activationMethod == method)
             check(!PhonePairingService.active && !prefs.independentRecoveryWithoutWifi)
         }
         check(prefs.activationMethod == ActivationMethod.WIFI)
-        check(shownButton("Активировать").isEnabled)
+        check(shownButton("Activate").isEnabled)
         check(root.nodes().filterIsInstance<Button>().none { it.isShown && it.text in listOf(
-            "Открыть настройки отладки", "Открыть отладку и ввод в уведомлении", "Сопрячь заново", "С компьютера", "Восстановить рабочий стол") })
-        check(root.nodes().filterIsInstance<Switch>().none { it.isShown && it.contentDescription == "Восстанавливать рабочий стол без Wi-Fi" })
-        check(!root.button("Скачать Android Platform Tools").isShown)
+            "Open debugging settings", "Open debugging and enter code in notification", "Pair again", "From a computer", "Restore desktop") })
+        check(root.nodes().filterIsInstance<Switch>().none { it.isShown && it.contentDescription == "Recover desktop without Wi-Fi" })
+        check(!root.button("Download Android Platform Tools").isShown)
         if (Build.VERSION.SDK_INT >= 37) {
-            shownButton("Активировать").performClick()
+            shownButton("Activate").performClick()
             val consent = android.view.inspector.WindowInspector.getGlobalWindowViews().last { view ->
-                view.nodes().filterIsInstance<TextView>().any { it.text == "Автоматическое восстановление" }
+                view.nodes().filterIsInstance<TextView>().any { it.text == "Automatic recovery" }
             }
             check(consent.nodes().filterIsInstance<TextView>().any {
-                it.text.contains("сетевые интерфейсы") && it.text.contains("без TLS")
+                it.text.contains("network interfaces") && it.text.contains("without TLS")
             })
             check(!PhonePairingService.active && !prefs.independentRecoveryWithoutWifi)
-            consent.button("Отмена").performClick()
+            consent.button("Cancel").performClick()
             check(!PhonePairingService.active && !prefs.independentRecoveryWithoutWifi)
         }
         choose(ActivationMethod.COMPUTER)
-        check(shownButton("Скачать Android Platform Tools").isEnabled)
+        check(shownButton("Download Android Platform Tools").isEnabled)
         check(root.nodes().filterIsInstance<TextView>().any {
             it.isShown && it.text.contains("./adb -d shell") &&
                 it.text.contains(".\\adb.exe -d shell") && it.text.contains("HEADSWAP_READY")
         })
-        check(root.nodes().filterIsInstance<Button>().none { it.isShown && it.text == "Активировать" })
+        check(root.nodes().filterIsInstance<Button>().none { it.isShown && it.text == "Activate" })
         choose(ActivationMethod.SHIZUKU)
-        check(shownButton("Разрешить доступ Shizuku").isEnabled)
-        check(!root.button("Скачать Android Platform Tools").isShown)
+        check(shownButton("Grant Shizuku access").isEnabled)
+        check(!root.button("Download Android Platform Tools").isShown)
         choose(ActivationMethod.WIFI)
-        check(shownButton("Активировать").isEnabled)
-        check(!root.button("Разрешить доступ Shizuku").isShown)
+        check(shownButton("Activate").isEnabled)
+        check(!root.button("Grant Shizuku access").isShown)
     }
 
     private fun checkOnboardingPermissions(test: Instrumentation, settings: View) {
@@ -491,25 +491,25 @@ internal object DesktopSettingsProbe {
         var activation: Activity? = null
         val step = test.addMonitor(DesktopWizardActivationActivity::class.java.name, null, false)
         try {
-            onUi(test) { settings.button("Повторить заново первоначальную настройку").performClick() }
+            onUi(test) { settings.button("Repeat initial setup").performClick() }
             val w = checkNotNull(test.waitForMonitorWithTimeout(wizardMonitor, 5000))
             wizard = w
             awaitVisibleWindow(test, w.window.decorView)
             onUi(test) {
                 val root = w.window.decorView
-                root.button("Далее").performClick()
-                check(root.navigation("Беспроводная отладка (Wi-Fi)").isShown)
-                check(root.navigation("Доступ HeadSwap к уведомлениям").isShown)
-                root.button("Далее").performClick()
+                root.button("Next").performClick()
+                check(root.navigation("Wireless debugging (Wi-Fi)").isShown)
+                check(root.navigation("HeadSwap notification access").isShown)
+                root.button("Next").performClick()
             }
             val a = checkNotNull(test.waitForMonitorWithTimeout(step, 5000))
             activation = a
             awaitVisibleWindow(test, a.window.decorView)
             onUi(test) {
                 val root = a.window.decorView
-                check(root.button("Завершить настройку").isShown)
-                check(root.nodes().none { it.isShown && it is Button && it.text.startsWith("Завершить доступ") })
-                root.button("Закрыть настройку").performClick()
+                check(root.button("Finish setup").isShown)
+                check(root.nodes().none { it.isShown && it is Button && it.text.startsWith("End access") })
+                root.button("Close setup").performClick()
             }
             awaitVisibleWindow(test, settings)
         } finally {
@@ -519,25 +519,25 @@ internal object DesktopSettingsProbe {
     }
 
     private fun checkFlatSettings(root: View) {
-        for (heading in listOf("Параметры изображения", "Звук", "Уведомления на экране ГУ",
-            "Приборная панель и HUD", "Компоненты HeadSwap Desktop", "Обслуживание")) {
+        for (heading in listOf("Video settings", "Audio", "Head unit notifications",
+            "Instrument cluster and HUD", "HeadSwap Desktop components", "Maintenance")) {
             check(root.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == heading }) { "Missing flat block: $heading" }
         }
-        for (prefix in listOf("Разрешение:", "Размер интерфейса:", "Скорость видеопотока:"))
+        for (prefix in listOf("Resolution:", "Interface size:", "Video bitrate:"))
             check(root.buttonStarting(prefix).isShown)
-        for (label in listOf("Передавать звук по USB (CarLife)", "Автоматически продолжать музыку при подключении",
-            "Подсказки навигации на приборной панели и HUD", "Выводить подсказки улиц")) check(root.toggle(label).isShown)
-        for (label in listOf("Активация", "Управление экраном телефона", "Синхронизация звука", "Исправить DPI приложения", "Разрешения приложения", "Установить и обновить компоненты",
-            "Повторить заново первоначальную настройку", "Отправить журнал")) check(root.button(label).isShown)
-        check(root.nodes().none { it.isShown && it.contentDescription?.startsWith("Открыть настройки:") == true })
-        check(root.nodes().filterIsInstance<TextView>().none { it.isShown && it.text == "Приложение" })
+        for (label in listOf("Send audio over USB (CarLife)", "Automatically resume music on connection",
+            "Navigation guidance on instrument cluster and HUD", "Show street names")) check(root.toggle(label).isShown)
+        for (label in listOf("Activation", "Phone screen control", "Audio synchronization", "Correct application DPI", "Application permissions", "Install and update components",
+            "Repeat initial setup", "Send log")) check(root.button(label).isShown)
+        check(root.nodes().none { it.isShown && it.contentDescription?.startsWith("Open settings:") == true })
+        check(root.nodes().filterIsInstance<TextView>().none { it.isShown && it.text == "Application" })
     }
 
     private fun checkPermissions(root: View) {
-        check(root.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == "Разрешения приложения" })
-        check(!root.toggle("Управление дисплеем телефона").isShown)
-        for (label in listOf("Доступ к рабочему столу", "Доступ HeadSwap к уведомлениям", "Показ поверх приложений",
-            "Уведомления HeadSwap", "Работа без ограничений батареи")) {
+        check(root.nodes().filterIsInstance<TextView>().any { it.isShown && it.text == "Application permissions" })
+        check(!root.toggle("Phone display control").isShown)
+        for (label in listOf("Desktop access", "HeadSwap notification access", "Display over other apps",
+            "HeadSwap notifications", "Unrestricted battery usage")) {
             val row = root.navigation(label)
             val info = row.createAccessibilityNodeInfo()
             try {
@@ -549,7 +549,7 @@ internal object DesktopSettingsProbe {
             val granted = mark.text == "✓"
             val color = mark.currentTextColor
             check(if (granted) Color.green(color) > Color.red(color) else Color.red(color) > Color.green(color))
-            check(row.stateDescription.toString().startsWith(if (granted) "Доступ есть." else "Нет доступа."))
+            check(row.stateDescription.toString().startsWith(if (granted) "Access granted." else "Access not granted."))
         }
     }
 
@@ -572,7 +572,7 @@ internal object DesktopSettingsProbe {
     private fun checkDpiMenu(test: Instrumentation, root: View, prefs: DexPrefs) {
         val monitor = test.addMonitor(DpiCorrectionActivity::class.java.name, null, false)
         val page = try {
-            onUi(test) { root.button("Исправить DPI приложения").performClick() }
+            onUi(test) { root.button("Correct application DPI").performClick() }
             checkNotNull(test.waitForMonitorWithTimeout(monitor, 4000))
         } finally { test.removeMonitor(monitor) }
         try {
@@ -581,12 +581,12 @@ internal object DesktopSettingsProbe {
             val deadline = android.os.SystemClock.elapsedRealtime() + 5000
             var ready = false
             while (!ready && android.os.SystemClock.elapsedRealtime() < deadline) {
-                onUi(test) { ready = view.button("Добавить приложение").isEnabled }
+                onUi(test) { ready = view.button("Add application").isEnabled }
                 if (!ready) android.os.SystemClock.sleep(40)
             }
             check(ready)
             onUi(test) {
-                val toggle = view.toggle("Включить исправление DPI")
+                val toggle = view.toggle("Enable DPI correction")
                 toggle.performClick()
                 check(!prefs.compactMapSymbols)
                 toggle.performClick()
@@ -594,9 +594,9 @@ internal object DesktopSettingsProbe {
                 val nav = view.nodes().filterIsInstance<TextView>().first { it.text == "ru.yandex.yandexnavi" }
                 ((nav.parent.parent as View).nodes().filterIsInstance<android.widget.ImageButton>().first()).performClick()
                 check(prefs.dpiCorrectionPackages == setOf("ru.yandex.yandexmaps"))
-                view.button("Добавить приложение").performClick()
+                view.button("Add application").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last {
-                    it.nodes().any { node -> node is android.widget.EditText && node.hint == "Поиск по названию или пакету" }
+                    it.nodes().any { node -> node is android.widget.EditText && node.hint == "Search by name or package" }
                 }
                 dialog.nodes().filterIsInstance<android.widget.EditText>().first().setText("com.android.settings")
                 val list = dialog.nodes().filterIsInstance<android.widget.ListView>().first()
@@ -638,7 +638,7 @@ internal object DesktopSettingsProbe {
     private fun View.button(text: String) = nodes().filterIsInstance<Button>().first { it.text == text }
     private fun View.buttonStarting(prefix: String) = nodes().filterIsInstance<Button>().first { it.isShown && it.text.startsWith(prefix) }
     private fun View.navigation(label: String) = nodes().first { it.isShown && it.isClickable && it.contentDescription == label }
-    private fun View.help(label: String) = nodes().filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Справка: $label" }
+    private fun View.help(label: String) = nodes().filterIsInstance<Button>().single { it.isShown && it.contentDescription == "Help: $label" }
     private fun View.toggle(label: String) = nodes().filterIsInstance<Switch>().first { it.contentDescription == label }
     private fun onUi(test: Instrumentation, run: () -> Unit) {
         var failure: Throwable? = null
