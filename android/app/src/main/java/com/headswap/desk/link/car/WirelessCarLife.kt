@@ -64,12 +64,12 @@ object WirelessCarLife {
 
     /** No sockets, Bluetooth listeners or activation are started before this check. */
     fun unavailableReason(context: Context): String? = when {
-        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Выберите подключение CarLife по Wi-Fi"
+        !BuildConfig.WIRELESS_BETA || !WirelessPrefs(context).enabled -> "Select CarLife over Wi-Fi"
         WirelessPrefs(context).mode == CarLifeConnectionMode.AUTO && !hasConfiguredCar(context) ->
-            "Настройте беспроводную магнитолу для автоматического подключения без USB"
-        missingPermissions(context).isNotEmpty() -> "Разрешите доступ к устройствам поблизости и локальной сети"
-        com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(context) -> "Завершаю проверку активации рабочего стола…"
-        !DesktopAccess.isReadyForProjection(context) -> "Сначала подготовьте выбранный способ доступа на главном экране HeadSwap"
+            "Configure the wireless head unit for automatic connection without USB"
+        missingPermissions(context).isNotEmpty() -> "Grant nearby device and local network access"
+        com.headswap.desk.dex.PhonePairingService.blocksProjectionForCommittedActivation(context) -> "Finishing desktop activation check…"
+        !DesktopAccess.isReadyForProjection(context) -> "Prepare the selected access method on the HeadSwap home screen first"
         else -> null
     }
 
@@ -97,7 +97,7 @@ object WirelessCarLife {
             context.startForegroundService(Intent(context, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B))
             true
         } catch (error: RuntimeException) {
-            CarLifeState.status = "Не удалось начать подключение по Wi-Fi. Откройте HeadSwap и повторите"
+            CarLifeState.status = "Could not start Wi-Fi connection. Open HeadSwap and retry"
             AppLog.i("WIRELESS start failed: ${error.javaClass.simpleName}", false)
             false
         }

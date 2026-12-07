@@ -6,25 +6,25 @@ import android.content.pm.PackageManager
 import com.headswap.desk.BuildConfig
 
 /**
- * Машина, выбранная пользователем: Bluetooth-устройство ГУ и привязка CompanionDeviceManager. Живёт в отдельном
- * файле prefs. Триггер (ресивер ACL, [CarAclReceiver]) включён только пока машина выбрана и сборка с бетой беспровода.
+ * User-selected car: head unit Bluetooth device and CompanionDeviceManager association. Stored in a separate
+ * preferences file. Enable the trigger (ACL receiver, [CarAclReceiver]) only when a car is selected and wireless beta is enabled in the build.
  */
 class CarProfile(ctx: Context) {
     private val sp = ctx.applicationContext.getSharedPreferences("car_profile", Context.MODE_PRIVATE)
 
-    /** MAC как пришёл от системы (регистр разный, сравнивать через [CarMac.same]). */
+    /** MAC as received from the system (case may vary; compare with [CarMac.same]). */
     val btMac: String? get() = sp.getString("btMac", null)
 
     val btName: String? get() = sp.getString("btName", null)
 
-    /** id привязки CDM (API 33+); -1 - нет (на API 29-32 id не выдаётся, привязка по MAC). */
+    /** CDM association ID (API 33+); -1 means absent (API 29–32 provides no ID; association uses MAC). */
     val cdmAssociationId: Int get() = sp.getInt("cdmAssociationId", -1)
 
     val isSet: Boolean get() = btMac != null
 
     /**
-     * Как эта машина подключается по воздуху. Привязан к [btMac]: другая машина или сброс - снова UNKNOWN.
-     * Без выбранной машины не пишется.
+     * Wireless connection mode for this car. Bound to [btMac]; another car or reset returns to UNKNOWN.
+     * Not saved without a selected car.
      */
     var connMode: CarConnMode
         get() = if (!isSet) CarConnMode.UNKNOWN else CarConnMode.entries.firstOrNull { it.name == sp.getString("connMode", null) } ?: CarConnMode.UNKNOWN
@@ -43,7 +43,7 @@ class CarProfile(ctx: Context) {
     }
 
     companion object {
-        /** Включить/выключить ресивер ACL. Включается, только если машина выбрана и сборка с бетой беспровода. */
+        /** Enable or disable the ACL receiver. Enabled only if a car is selected and the build has wireless beta enabled. */
         fun enableTrigger(ctx: Context, on: Boolean) {
             if (!BuildConfig.WIRELESS_BETA) return
             val enable = on && WirelessPrefs(ctx).enabled && CarProfile(ctx).isSet
@@ -54,7 +54,7 @@ class CarProfile(ctx: Context) {
             )
         }
 
-        /** Состояние ресивера для отчёта. DEFAULT = как в манифесте (enabled=false), то есть выключен. */
+        /** Receiver state for reporting. DEFAULT follows the manifest (enabled=false), meaning disabled. */
         fun triggerEnabled(ctx: Context): Boolean =
             BuildConfig.WIRELESS_BETA &&
                 ctx.packageManager.getComponentEnabledSetting(component(ctx)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED

@@ -4,29 +4,29 @@ import android.os.SystemClock
 import com.headswap.desk.AppLog
 
 /**
- * Структурный лог фаз связи (каркас Э6): строка `WL <фаза> <событие> ключ=значение … t=<мс от начала попытки>`
- * в общий лог (только файл и logcat, не экран). По этим строкам разбирается лог бета-тестера без вопросов к нему.
+ * Structured connection-phase log (E6 framework): `WL <phase> <event> key=value … t=<ms since attempt start>`
+ * in the common log (file and logcat only, not the screen). These lines allow analysis of beta tester logs without additional questions.
  *
- * Чего в WL нет и не должно появиться: SSID и пароли (хотспот, P2P-группа), p2pNetInfo и scanRecord (только наличие
- * и длина), ключи, сертификаты, подписи и случайные значения рукопожатия, hex-дампы. BT-MAC только через [maskMac].
+ * WL must never contain SSIDs or passwords (hotspot, P2P group), p2pNetInfo or scanRecord (only presence
+ * and length), keys, certificates, signatures, handshake random values or hex dumps. BT MAC addresses only through [maskMac].
  */
 object WLog {
-    /** Фазы связи. */
+    /** Connection phases. */
     const val LINK = "link"
     const val TCP = "tcp"
     const val HS = "hs"
     const val VIDEO = "video"
     const val BT = "bt"
-    /** Вход телефона в Wi-Fi Direct-группу ГУ (ветка A). */
+    /** Phone joining the head unit Wi-Fi Direct group (branch A). */
     const val P2P = "p2p"
-    /** Автостарт по Bluetooth машины (выбор, ACL, авторежим сервиса). */
+    /** Automatic startup via car Bluetooth (selection, ACL, automatic service mode). */
     const val TRIGGER = "trigger"
 
     @Volatile var clock: () -> Long = { SystemClock.elapsedRealtime() }
     @Volatile var sink: (String) -> Unit = { AppLog.i(it, ui = false) }
     @Volatile private var t0 = 0L
 
-    /** Начало попытки подключения: от него считается t. */
+    /** Connection attempt start: the reference point for t. */
     fun begin(kind: String, vararg kv: Pair<String, Any?>) {
         t0 = clock()
         ev(LINK, "begin", "transport" to kind, *kv)
@@ -42,14 +42,14 @@ object WLog {
         return sb.append(" t=").append(tMs).toString()
     }
 
-    /** Значение в одно слово: пробелы и кавычки экранируются, длинное режется. */
+    /** Single-word value: escape spaces and quotes; truncate long values. */
     private fun value(v: Any?): String {
         val s = (v ?: "-").toString().replace('\n', ' ')
         val cut = if (s.length > MAX_VALUE) s.take(MAX_VALUE) + "…" else s
         return if (cut.isEmpty() || cut.any { it == ' ' || it == '"' || it == '=' }) "\"" + cut.replace("\"", "'") + "\"" else cut
     }
 
-    /** BT-MAC: первые три октета (производитель), остальное скрыто. */
+    /** BT MAC: first three octets (manufacturer); mask the rest. */
     fun maskMac(mac: String?): String {
         if (mac == null) return "-"
         val p = mac.split(':')
