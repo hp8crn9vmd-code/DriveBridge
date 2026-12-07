@@ -121,6 +121,29 @@ internal object LauncherSplitIntegrationProbe {
                 coverage >= 0.03
             }
             result.putBoolean("${label}_fixtureRendered", true)
+            // Send a finger through the production parent touch path, not through adb
+            // or the child's token. A visible color change proves actual child delivery.
+            fun tapFixture(touched: Boolean) {
+                val point = checkNotNull(pixels.fixtureTouchPoint(touched)) { "$label: fixture touch target unavailable" }
+                for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                    scene.remote.injectTouchPoints(action, 0, intArrayOf(0), floatArrayOf(point.first), floatArrayOf(point.second))
+                    if (action == android.view.MotionEvent.ACTION_DOWN) SystemClock.sleep(80)
+                }
+            }
+            check(pixels.fixtureColorFraction(true) < 0.03) { "$label: unexpected initial touch color" }
+            tapFixture(false)
+            await(12000L, "$label: parent touch did not reach the second window") {
+                pixels.fixtureColorFraction(true) >= 0.03 && pixels.fixtureColorFraction(false) < 0.03
+            }
+            result.putBoolean("${label}_parentTouchReachedFixture", true)
+            // Restore the original fixture appearance before reconnect and verify the
+            // first application's task remains on its original distinct display.
+            tapFixture(true)
+            await(12000L, "$label: second touch or first pane continuity failed") {
+                pixels.fixtureColorFraction(false) >= 0.03 && pixels.fixtureColorFraction(true) < 0.03 &&
+                    tasks(scene.context).any { it.first == placement[first.packageName] && it.second == first.packageName }
+            }
+            result.putBoolean("${label}_firstPaneRetainedAfterTouch", true)
             result.putString("${label}_displays", placement.toString())
             result.putLong("${label}_observedTimestamp", saved)
             scene.frames.first().save(File(scene.context.filesDir, "qa-launcher-$label.png"))

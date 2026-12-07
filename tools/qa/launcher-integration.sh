@@ -88,5 +88,7 @@ grep -q 'ownershipNegativeControlsPassed=true' runtime-evidence/instrumentation.
 for scene in initial reconnect; do
   grep -q "${scene}_childOwnershipVerified=true" runtime-evidence/instrumentation.txt
   grep -q "${scene}_fixtureRendered=true" runtime-evidence/instrumentation.txt
+  grep -q "${scene}_parentTouchReachedFixture=true" runtime-evidence/instrumentation.txt
+  grep -q "${scene}_firstPaneRetainedAfterTouch=true" runtime-evidence/instrumentation.txt
 done
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt

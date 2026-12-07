@@ -256,19 +256,35 @@ internal object VdmFunctionalProbe {
                     if ((frame.getPixel(x, y) and 0xffffff) != 0x164934) changed++
             return changed
         }
-        /** Measure a known test fixture color in the actual composed parent frame. */
-        @Synchronized fun fixtureColorFraction(): Double {
+        /** Measure known test fixture colors in the actual composed parent frame. */
+        private fun matchesFixture(color: Int, touched: Boolean): Boolean =
+            kotlin.math.abs(android.graphics.Color.red(color) - if (touched) 168 else 12) <= 10 &&
+                kotlin.math.abs(android.graphics.Color.green(color) - if (touched) 45 else 89) <= 10 &&
+                kotlin.math.abs(android.graphics.Color.blue(color) - if (touched) 145 else 56) <= 10
+
+        @Synchronized fun fixtureColorFraction(touched: Boolean = false): Double {
             val frame = bitmap ?: return 0.0
             var hits = 0
             var total = 0
             for (y in 0 until frame.height step 8) for (x in 0 until frame.width step 8) {
-                val color = frame.getPixel(x, y)
-                if (kotlin.math.abs(android.graphics.Color.red(color) - 12) <= 10 &&
-                    kotlin.math.abs(android.graphics.Color.green(color) - 89) <= 10 &&
-                    kotlin.math.abs(android.graphics.Color.blue(color) - 56) <= 10) hits++
+                if (matchesFixture(frame.getPixel(x, y), touched)) hits++
                 total++
             }
             return if (total == 0) 0.0 else hits.toDouble() / total
+        }
+
+        /** Pick a real matching pixel near the center of the fixture's visible region. */
+        @Synchronized fun fixtureTouchPoint(touched: Boolean): Pair<Float, Float>? {
+            val frame = bitmap ?: return null
+            val matches = mutableListOf<Pair<Int, Int>>()
+            for (y in 8 until frame.height - 8 step 8) for (x in 8 until frame.width - 8 step 8) {
+                if (matchesFixture(frame.getPixel(x, y), touched)) matches.add(x to y)
+            }
+            if (matches.size < 16) return null
+            val cx = matches.map { it.first }.average()
+            val cy = matches.map { it.second }.average()
+            val nearest = matches.minBy { (x, y) -> (x - cx) * (x - cx) + (y - cy) * (y - cy) }
+            return nearest.first.toFloat() to nearest.second.toFloat()
         }
         @Synchronized fun save(file: File) { file.outputStream().use { checkNotNull(bitmap).compress(Bitmap.CompressFormat.PNG, 100, it) } }
         override fun close() {

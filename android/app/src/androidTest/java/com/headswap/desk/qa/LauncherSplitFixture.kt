@@ -16,7 +16,12 @@ class LauncherSplitFixture : Activity() {
             textSize = 24f
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.rgb(12, 89, 56))
-            setOnClickListener { text = "QA touch received" }
+            var touched = false
+            setOnClickListener {
+                touched = !touched
+                text = if (touched) "QA touch received" else "QA split window"
+                setBackgroundColor(if (touched) Color.rgb(168, 45, 145) else Color.rgb(12, 89, 56))
+            }
         })
     }
 }
