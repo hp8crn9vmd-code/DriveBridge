@@ -1307,22 +1307,22 @@ class AaBridgeCore(
         }
     }
 
-    // --- звук AA ---
+    // --- AA audio ---
     private fun carlifeChannel(aaChan: Int): Int? = when (aaChan) {
         AapMessages.CH_AUDIO_MEDIA -> CarlifeAudio.CH_MEDIA
-        AapMessages.CH_AUDIO_SPEECH -> CarlifeAudio.CH_TTS      // навигационные подсказки / голос
-        else -> null                                              // SYSTEM (5): сигналы AA на ГУ не шлём
+        AapMessages.CH_AUDIO_SPEECH -> CarlifeAudio.CH_TTS      // navigation prompts / voice
+        else -> null                                              // SYSTEM (5): do not forward AA sounds to the HU
     }
 
     private fun chName(ch: Int) = if (ch == CarlifeAudio.CH_MEDIA) "MEDIA" else "TTS"
 
     @Synchronized
     override fun onAudioStart(chan: Int) {
-        log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "не пересылается"}", true)
+        log("BRIDGE AA audio START ch$chan (${AapMessages.channelName(chan)}) -> CarLife ${carlifeChannel(chan)?.let { chName(it) } ?: "not forwarded"}", true)
         if (carlifeChannel(chan) == CarlifeAudio.CH_MEDIA) releaseHuPause("AA MEDIA START")
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS) ttsPendingStop = false
         if (carlifeChannel(chan) == CarlifeAudio.CH_TTS && ttsStopTimer.cancel()) {
-            log("BRIDGE TTS STOP отменён: SPEECH START до истечения ${TTS_STOP_DELAY_MS} мс, INIT не повторяю", true)
+            log("BRIDGE TTS STOP canceled: SPEECH START before ${TTS_STOP_DELAY_MS} ms elapsed, not repeating INIT", true)
         }
     }
 
@@ -1333,11 +1333,11 @@ class AaBridgeCore(
             audioDropped++
             if (audioDropped <= 2 || audioDropped % 500 == 0L) {
                 val why = when {
-                    ch == null -> "SYSTEM-канал"
-                    !audioViaUsb -> "звук по USB выключен/BT"
-                    else -> "CarLife ещё не START"
+                    ch == null -> "SYSTEM channel"
+                    !audioViaUsb -> "USB audio disabled/BT"
+                    else -> "CarLife not started yet"
                 }
-                log("BRIDGE AA audio ch$chan ${pcm.size} Б не пересылаю ($why), всего отброшено $audioDropped", false)
+                log("BRIDGE AA audio ch$chan ${pcm.size} B not forwarded ($why), total dropped $audioDropped", false)
             }
             return
         }
@@ -1346,7 +1346,7 @@ class AaBridgeCore(
             return
         }
         if (ch == CarlifeAudio.CH_TTS) {
-            if (ttsStopTimer.cancel()) log("BRIDGE TTS STOP отменён: данные ch$chan до истечения ${TTS_STOP_DELAY_MS} мс, INIT не повторяю", true)
+            if (ttsStopTimer.cancel()) log("BRIDGE TTS STOP canceled: ch$chan data before ${TTS_STOP_DELAY_MS} ms elapsed, not repeating INIT", true)
         } else if (!admitMedia()) {
             return
         }
@@ -1354,24 +1354,24 @@ class AaBridgeCore(
             val setting = if (ch == CarlifeAudio.CH_MEDIA) musicRateProvider() else MusicRate.AUTO
             val rate = when {
                 ch != CarlifeAudio.CH_MEDIA -> 16000
-                huPioneerRm56 -> MEDIA_RATE_PIONEER_RM56    // независимо от настройки: USB ГУ не тянет видео + музыку
+                huPioneerRm56 -> MEDIA_RATE_PIONEER_RM56    // regardless of setting: HU USB cannot handle video and music together
                 else -> setting.hz ?: if (huHyundaiCn7) MEDIA_RATE_CN7 else MEDIA_RATE
             }
             val channels = if (ch == CarlifeAudio.CH_MEDIA) 2 else 1
             if (ch == CarlifeAudio.CH_TTS && NAVI_STATUS_ENABLED) {
                 ttsNaviHeld = true
-                // как MD: перед TTS шлёт MODULE_STATUS NAVI=1 и держит его
+                // like MD: send MODULE_STATUS NAVI=1 before TTS and keep it active
                 if (!naviSent && link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
                     naviSent = true
                     naviRaised()
-                    log("BRIDGE CarLife MODULE_STATUS NAVI=1 (перед TTS INIT)", true)
+                    log("BRIDGE CarLife MODULE_STATUS NAVI=1 (before TTS INIT)", true)
                 }
             }
             if (ch == CarlifeAudio.CH_TTS && huVwCns2Delphi && naviSent) {
                 val wait = TTS_INIT_AFTER_NAVI_MS - (clockMs() - naviRaisedAt)
                 if (ttsInitTimer.pending || wait > 0) {
                     if (!ttsInitTimer.pending) {
-                        log("BRIDGE TTS INIT через $wait мс после NAVI=1 (h425), речь коплю", true)
+                        log("BRIDGE TTS INIT $wait ms after NAVI=1 (h425), buffering speech", true)
                         ttsInitTimer.start(wait) { flushTtsPending() }
                     }
                     ttsPendingChan = chan
@@ -1384,7 +1384,7 @@ class AaBridgeCore(
                 return
             }
             audioInited[ch] = true
-            log("BRIDGE CarLife ${chName(ch)} INIT ${rate}Гц ${channels}к 16бит (0x%08x)".format(CarlifeAudio.initType(ch)), true)
+            log("BRIDGE CarLife ${chName(ch)} INIT ${rate} Hz ${channels} ch 16-bit (0x%08x)".format(CarlifeAudio.initType(ch)), true)
             if (ch == CarlifeAudio.CH_TTS) {
                 val prerollMs = ttsPrerollProvider().ms ?: if (huVw20082120) TTS_PREROLL_MS else 0
                 if (prerollMs > 0) sendTtsPreroll(prerollMs)
@@ -1394,15 +1394,15 @@ class AaBridgeCore(
             } else {
                 mediaPaused = false
                 mediaGateDrops = 0
-                // частота фиксируется на MEDIA INIT; каждый новый INIT - поток с чистого листа
+                // rate is fixed at MEDIA INIT; each new INIT starts a fresh stream
                 resampler = if (rate == MEDIA_RATE) null else resampler?.takeIf { it.outRate == rate }?.also { it.reset() } ?: MusicResampler(rate)
                 if (rate != MEDIA_RATE && rate != mediaRateLogged) {
                     val why = when {
-                        huPioneerRm56 -> "авто: Pioneer RM56E8B"
-                        setting.hz != null -> "настройка"
-                        else -> "авто: Hyundai CN7"
+                        huPioneerRm56 -> "auto: Pioneer RM56E8B"
+                        setting.hz != null -> "setting"
+                        else -> "auto: Hyundai CN7"
                     }
-                    log("BRIDGE музыка $rate Гц, ресэмпл $MEDIA_RATE→$rate ($why)", true)
+                    log("BRIDGE music $rate Hz, resampling $MEDIA_RATE→$rate ($why)", true)
                 }
                 mediaRateLogged = rate
                 musicStatus(1)
@@ -1413,7 +1413,7 @@ class AaBridgeCore(
             val eq = eqProvider()
             if (eq != eqLogged) {
                 eqLogged = eq
-                log("BRIDGE EQ: ${if (eq.isFlat) "без обработки" else "полосы ${eq.bandsCsv()} дБ, preamp ${eq.preamp} дБ"}", false)
+                log("BRIDGE EQ: ${if (eq.isFlat) "no processing" else "bands ${eq.bandsCsv()} dB, preamp ${eq.preamp} dB"}", false)
             }
             equalizer.update(eq)
             equalizer.process(pcm)
@@ -1430,7 +1430,7 @@ class AaBridgeCore(
         }
         if (ch == CarlifeAudio.CH_MEDIA && chunkMax != mediaChunkLogged) {
             mediaChunkLogged = chunkMax
-            log("BRIDGE музыка: пакеты по $chunkMax Б (настройка)", true)
+            log("BRIDGE music: packets of $chunkMax B (setting)", true)
         }
         var off = 0
         while (off < out.size) {
@@ -1449,10 +1449,10 @@ class AaBridgeCore(
         }
         val c = (audioLogged[ch] ?: 0L) + 1
         audioLogged[ch] = c
-        if (c <= 2 || c % 200 == 0L) log("BRIDGE AA audio ch$chan ${pcm.size} Б -> CarLife ${chName(ch)} (#$c, всего ${audioBytes / 1024} КиБ)", false)
+        if (c <= 2 || c % 200 == 0L) log("BRIDGE AA audio ch$chan ${pcm.size} B -> CarLife ${chName(ch)} (#$c, total ${audioBytes / 1024} KiB)", false)
         if (ch == CarlifeAudio.CH_TTS && ++ttsPackets <= TTS_DIAG_PACKETS) {
             val (peak, rms) = CarlifeAudio.pcm16Stats(pcm)
-            log("BRIDGE TTS пакет #$ttsPackets: ${pcm.size} Б, peak=$peak rms=%.1f${if (peak == 0) " (ВСЕ НУЛИ)" else ""}".format(rms), false)
+            log("BRIDGE TTS packet #$ttsPackets: ${pcm.size} B, peak=$peak rms=%.1f${if (peak == 0) " (ALL ZEROS)" else ""}".format(rms), false)
         }
     }
 
@@ -1462,21 +1462,21 @@ class AaBridgeCore(
         log("BRIDGE AA audio STOP ch$chan", true)
         if (ch == CarlifeAudio.CH_TTS && ttsInitTimer.pending) {
             ttsPendingStop = true
-            log("BRIDGE TTS STOP после выдачи накопленной речи (${ttsPending.sumOf { it.size }} Б)", true)
+            log("BRIDGE TTS STOP after flushing buffered speech (${ttsPending.sumOf { it.size }} B)", true)
             return
         }
         if (vrReply && ch == CarlifeAudio.CH_TTS) {
             vrReply = false
             link.sendAudio(CarlifeAudio.CH_VR, CarlifeAudio.VR_STOP, ByteArray(0))
             log("BRIDGE CarLife VR STOP (0x%08x)".format(CarlifeAudio.VR_STOP), true)
-            vrModuleOff("последний VR STOP после голосовой сессии")
+            vrModuleOff("last VR STOP after voice session")
             return
         }
         if (ch == CarlifeAudio.CH_MEDIA) {
             requestMediaPause("AA STOP ch$chan")
         } else if (TTS_DEBOUNCE_ENABLED) {
             if (audioInited[ch] == true && !ttsStopTimer.pending) {
-                log("BRIDGE CarLife TTS STOP отложен на ${TTS_STOP_DELAY_MS} мс", true)
+                log("BRIDGE CarLife TTS STOP deferred by ${TTS_STOP_DELAY_MS} ms", true)
                 ttsStopTimer.start(TTS_STOP_DELAY_MS) { ttsStopNow() }
             }
         } else {
@@ -1485,8 +1485,8 @@ class AaBridgeCore(
     }
 
     /**
-     * Речь AA во время голосовой сессии -> канал VR (VR_INIT 16 кГц моно, VR_DATA), как ответ помощника Baidu.
-     * VW CNS2 Delphi (h425) речь ассистента, пришедшую в TTS сразу после записи микрофона, не играет.
+     * AA speech during a voice session -> VR channel (VR_INIT 16 kHz mono, VR_DATA), like the Baidu assistant response.
+     * VW CNS2 Delphi (h425) does not play assistant speech received on TTS immediately after microphone recording.
      */
     private fun sendVrReply(chan: Int, pcm: ByteArray) {
         if (!vrReply) {
@@ -1497,7 +1497,7 @@ class AaBridgeCore(
             }
             vrReply = true
             ttsPackets = 0
-            log("BRIDGE CarLife VR INIT 16000Гц 1к 16бит (0x%08x): речь AA ch$chan в голосовой сессии".format(CarlifeAudio.VR_INIT), true)
+            log("BRIDGE CarLife VR INIT 16000 Hz 1 ch 16-bit (0x%08x): AA speech ch$chan in voice session".format(CarlifeAudio.VR_INIT), true)
         }
         val chunkMax = voiceChunkMax()
         var off = 0
@@ -1508,20 +1508,20 @@ class AaBridgeCore(
             off += n
         }
         AaState.audioBytes = audioBytes
-        if (++ttsPackets <= TTS_DIAG_PACKETS) log("BRIDGE VR пакет #$ttsPackets: ${pcm.size} Б", false)
+        if (++ttsPackets <= TTS_DIAG_PACKETS) log("BRIDGE VR packet #$ttsPackets: ${pcm.size} B", false)
     }
 
     /**
-     * h425: VW CNS2 Delphi после ответа в канале VR оставляет кнопки громкости на голосовом канале, пока не переткнуть
-     * кабель. MODULE_STATUS VR=0 уходит при закрытии микрофона, но ответ в VR идёт уже после него: повторяем VR=0,
-     * когда и голосовая сессия AA кончилась, и поток VR закрыт.
+     * h425: after a VR channel response, VW CNS2 Delphi leaves volume controls on the voice channel until the cable
+     * is reconnected. MODULE_STATUS VR=0 is sent when the microphone closes, but the VR response follows it: repeat VR=0
+     * once both the AA voice session has ended and the VR stream has closed.
      */
     private fun vrModuleOff(why: String) {
         if (!huVwCns2Delphi || voice || vrReply) return
         if (link.sendModuleStatus(CarlifeAudio.MODULE_VR, 0)) log("BRIDGE CarLife MODULE_STATUS VR=0 ($why)", true)
     }
 
-    // --- голосовая сессия Ассистента: MEDIA на паузу, данные не пересылаем; выход со сглаживанием пачки 2/2/1/2/2 ---
+    // --- Assistant voice session: pause MEDIA, do not forward data; exit with batch smoothing 2/2/1/2/2 ---
     @Synchronized
     override fun onVoiceSession(status: Int) {
         if (!VOICE_SESSION_ENABLED) return
@@ -1530,27 +1530,27 @@ class AaBridgeCore(
                 val cancelled = voiceExitTimer.cancel()
                 if (!voice) {
                     voice = true
-                    log("BRIDGE голосовая сессия: старт, MEDIA на паузу, данные MEDIA не пересылаю", true)
-                    requestMediaPause("голосовая сессия")
+                    log("BRIDGE voice session: start, MEDIA paused, not forwarding MEDIA data", true)
+                    requestMediaPause("voice session")
                 } else if (cancelled) {
-                    log("BRIDGE голосовая сессия: выход отменён (снова status=1)", true)
+                    log("BRIDGE voice session: exit canceled (status=1 again)", true)
                 }
             }
             2 -> if (voice && !voiceExitTimer.pending) {
                 voiceExitTimer.start(VOICE_EXIT_DELAY_MS) {
                     voice = false
-                    log("BRIDGE голосовая сессия: выход, MEDIA поднимется через INIT на первых данных", true)
-                    vrModuleOff("выход из голосовой сессии")
+                    log("BRIDGE voice session: exit, MEDIA will restart via INIT on first data", true)
+                    vrModuleOff("voice session exit")
                 }
             }
-            else -> log("BRIDGE голосовая сессия: status=$status не знаю, игнор", false)
+            else -> log("BRIDGE voice session: unknown status=$status, ignored", false)
         }
     }
 
-    // --- управляющие пакеты MEDIA (PAUSE) идут по очереди: не пока TTS инициализирован или до TTS_STOP+300 мс ---
+    // --- MEDIA control packets (PAUSE) are queued: not while TTS is initialized or before TTS_STOP+300 ms ---
     private fun mediaBlocked() = TTS_DEBOUNCE_ENABLED && (audioInited[CarlifeAudio.CH_TTS] == true || mediaGuard)
 
-    /** Желаемое состояние MEDIA = пауза: сразу или, пока занят TTS, после TTS_STOP+300 мс. */
+    /** Desired MEDIA state = paused: immediately, or after TTS_STOP+300 ms if TTS is busy. */
     private fun requestMediaPause(why: String) {
         if (audioInited[CarlifeAudio.CH_MEDIA] != true) {
             pendingMediaPause = false
@@ -1558,7 +1558,7 @@ class AaBridgeCore(
         }
         if (mediaBlocked()) {
             pendingMediaPause = true
-            log("BRIDGE MEDIA пауза отложена ($why): TTS занят, применю после TTS_STOP+${MEDIA_AFTER_TTS_MS} мс", true)
+            log("BRIDGE MEDIA pause deferred ($why): TTS busy, applying after TTS_STOP+${MEDIA_AFTER_TTS_MS} ms", true)
             return
         }
         pendingMediaPause = false
@@ -1577,25 +1577,25 @@ class AaBridgeCore(
         musicStatus(0)
     }
 
-    /** Размер пакета речи, который задан явно или выбирается по ГУ; null = как отдаёт AA (Авто на остальных ГУ). */
+    /** Speech packet size explicitly configured or selected for the HU; null = as supplied by AA (Auto on other HUs). */
     private fun voiceChunkOverride(): Int? = voiceChunkProvider().bytes ?: if (huVwCns2Delphi) VOICE_CHUNK_DELPHI else null
 
-    /** Размер пакета речи (VR-ответ и TTS) для текущей отправки; смену значения пишет в лог один раз. */
+    /** Speech packet size (VR response and TTS) for the current send; log value changes once. */
     private fun voiceChunkMax(): Int {
         val size = voiceChunkOverride() ?: CarlifeAudio.MAX_CHUNK
         if (size != voiceChunkLogged) {
             voiceChunkLogged = size
-            log("BRIDGE голос: пакеты по $size Б (${if (voiceChunkProvider().bytes != null) "настройка" else "авто ГУ"})", true)
+            log("BRIDGE voice: packets of $size B (${if (voiceChunkProvider().bytes != null) "setting" else "HU auto"})", true)
         }
         return size
     }
 
     /**
-     * Тишина сразу после TTS_INIT (VW CNS3 20082122, h222: шипение в начале подсказки). Baidu копит фразу
-     * и шлёт её пачкой по 4096 Б быстрее реального времени (NaviTTSController.splitAndSendTTSData), у ГУ
-     * есть запас; AA отдаёт речь в реальном времени с первого пакета, запаса нет. Нули дают ГУ открыть
-     * тракт на тишине и держат буфер на [ms] впереди до конца фразы. Куски нулей режутся размером пакета
-     * голоса, если он задан (настройка или авто-1024 на Delphi), иначе TTS_PREROLL_CHUNK.
+     * Silence immediately after TTS_INIT (VW CNS3 20082122, h222: hiss at the start of a prompt). Baidu buffers a phrase
+     * and sends it in 4096 B chunks faster than real time (NaviTTSController.splitAndSendTTSData), giving the HU
+     * a buffer reserve; AA sends speech in real time from the first packet, with no reserve. Zeros let the HU open
+     * the audio path in silence and keep the buffer [ms] ahead until the phrase ends. Zero chunks use the speech
+     * packet size when specified (setting or auto-1024 on Delphi), otherwise TTS_PREROLL_CHUNK.
      */
     private fun sendTtsPreroll(ms: Int) {
         val zeros = ByteArray((ms * TTS_BYTES_PER_SEC / 1000) and 1.inv())
@@ -1604,21 +1604,21 @@ class AaBridgeCore(
         while (off < zeros.size) {
             val n = minOf(chunkMax, zeros.size - off)
             if (!link.sendAudio(CarlifeAudio.CH_TTS, CarlifeAudio.TTS_DATA, zeros.copyOfRange(off, off + n))) {
-                log("BRIDGE TTS пре-ролл: очередь полна, отправлено ${off * 1000 / TTS_BYTES_PER_SEC} из $ms мс", true)
+                log("BRIDGE TTS pre-roll: queue full, sent ${off * 1000 / TTS_BYTES_PER_SEC} of $ms ms", true)
                 return
             }
             off += n
         }
-        log("BRIDGE TTS пре-ролл $ms мс тишины (${zeros.size} Б) после INIT", true)
+        log("BRIDGE TTS pre-roll $ms ms of silence (${zeros.size} B) after INIT", true)
     }
 
-    /** Таймер [ttsInitTimer] истёк: накопленная речь идёт обычным путём (INIT, пре-ролл, данные), затем отложенный STOP. */
+    /** Timer [ttsInitTimer] expired: buffered speech follows the normal path (INIT, pre-roll, data), then deferred STOP. */
     private fun flushTtsPending() {
         val chunks = ttsPending.toList()
         ttsPending.clear()
         val stop = ttsPendingStop
         ttsPendingStop = false
-        log("BRIDGE TTS: выдаю накопленную речь ${chunks.sumOf { it.size }} Б (${chunks.size} пакетов)", true)
+        log("BRIDGE TTS: flushing buffered speech ${chunks.sumOf { it.size }} B (${chunks.size} packets)", true)
         for (c in chunks) onAudioData(ttsPendingChan, c, 0)
         if (stop) onAudioStop(ttsPendingChan)
     }
@@ -1629,7 +1629,7 @@ class AaBridgeCore(
         ttsPendingStop = false
     }
 
-    /** Фактический TTS_STOP (таймер debounce); после него MEDIA-пакеты ждут ещё MEDIA_AFTER_TTS_MS. */
+    /** Actual TTS_STOP (debounce timer); MEDIA packets wait another MEDIA_AFTER_TTS_MS afterward. */
     private fun ttsStopNow() {
         stopAudio(CarlifeAudio.CH_TTS)
         mediaGuard = true
@@ -1637,15 +1637,15 @@ class AaBridgeCore(
             mediaGuard = false
             if (pendingMediaPause) {
                 pendingMediaPause = false
-                if (audioInited[CarlifeAudio.CH_MEDIA] == true) pauseMedia("отложенная пауза после TTS")
+                if (audioInited[CarlifeAudio.CH_MEDIA] == true) pauseMedia("deferred pause after TTS")
             }
         }
     }
 
     /**
-     * VW CNS2 Delphi (h425): на входящем ГУ уходит в свой звонок и перестаёт брать MEDIA. Хвост музыки AA (~3 с до
-     * MEDIA_STOP) забивал общий USB-поток: видео и звук стояли ~20 с, иногда EIO. Если музыка на паузе заранее,
-     * проблемы нет (Дмитрий, лог 24.10 22:13). Поэтому при звонке сразу MEDIA PAUSE и хвост не пересылаем до play AA.
+     * VW CNS2 Delphi (h425): on an incoming call the HU switches to its own call and stops accepting MEDIA. Remaining AA music (~3 s before
+     * MEDIA_STOP) clogged the shared USB stream: video and audio stalled for ~20 s, sometimes EIO. If music was paused beforehand,
+     * no problem occurred (Dmitry, log 24.10 22:13). Therefore pause MEDIA immediately on a call and do not forward trailing data until AA plays.
      */
     @Synchronized
     private fun muteMediaOnCall(why: String) {
@@ -1655,21 +1655,21 @@ class AaBridgeCore(
         muteMedia(call, why)
     }
 
-    /** Ядро [muteMediaOnCall]: звонок уже признан; хвост MEDIA_DATA из очереди USB выбрасываем, пока он не забил ГУ. */
+    /** Core of [muteMediaOnCall]: call already recognized; discard remaining MEDIA_DATA from the USB queue before it clogs the HU. */
     private fun muteMedia(call: PhoneCall, why: String) {
         huPausedAa = true
         callPausedAa = true
         resumeOnHuMusic = false
         val dropped = link.dropQueuedMedia()
-        log("BRIDGE звонок ${call.name} ($why): MEDIA на паузу, хвост музыки AA не пересылаю, из очереди USB выброшено MEDIA_DATA: $dropped (h425)", true)
-        requestMediaPause("звонок на телефоне")
+        log("BRIDGE call ${call.name} ($why): MEDIA paused, not forwarding trailing AA music, MEDIA_DATA discarded from USB queue: $dropped (h425)", true)
+        requestMediaPause("phone call")
     }
 
     /**
-     * Состояние звонка из TelephonyManager (CALL_STATE_*: 0 IDLE, 1 RINGING, 2 OFFHOOK), зовёт CarLifeSession раньше, чем
-     * сообщит звонок ГУ. На Delphi RINGING/OFFHOOK сразу глушит MEDIA, не дожидаясь смены плеера AA и AudioManager.mode.
-     * IDLE после нашей паузы по звонку: если плеер AA играет, паузу снимаем сами - события play может и не быть,
-     * когда звонок сбросили раньше, чем плеер встал.
+     * Call state from TelephonyManager (CALL_STATE_*: 0 IDLE, 1 RINGING, 2 OFFHOOK), called by CarLifeSession before
+     * the HU reports a call. On Delphi, RINGING/OFFHOOK immediately mutes MEDIA without waiting for AA player or AudioManager.mode changes.
+     * IDLE after our call-induced pause: if AA is playing, release the pause ourselves; a play event may never arrive
+     * if the call ended before the player stopped.
      */
     @Synchronized
     fun onPhoneCallState(state: Int) {
@@ -1683,35 +1683,35 @@ class AaBridgeCore(
         if (prev == call) return
         if (call != PhoneCall.IDLE) {
             when {
-                !huVwCns2Delphi -> log("BRIDGE звонок ${call.name} (телефония): не VW CNS2 Delphi, MEDIA не трогаю", true)
-                !carlifeStarted -> log("BRIDGE звонок ${call.name} (телефония): CarLife ещё не START, гасить нечего", true)
-                huPausedAa -> log("BRIDGE звонок ${call.name} (телефония): MEDIA уже на паузе", true)
-                else -> muteMedia(call, "телефония")
+                !huVwCns2Delphi -> log("BRIDGE call ${call.name} (telephony): not VW CNS2 Delphi, leaving MEDIA unchanged", true)
+                !carlifeStarted -> log("BRIDGE call ${call.name} (telephony): CarLife not started yet, nothing to mute", true)
+                huPausedAa -> log("BRIDGE call ${call.name} (telephony): MEDIA already paused", true)
+                else -> muteMedia(call, "telephony")
             }
         } else if (callPausedAa) {
-            if (meta.playing) releaseHuPause("звонок закончен, плеер AA играет")
-            else log("BRIDGE звонок закончен: плеер AA стоит, MEDIA держу на паузе до play", true)
+            if (meta.playing) releaseHuPause("call ended, AA player is playing")
+            else log("BRIDGE call ended: AA player stopped, keeping MEDIA paused until play", true)
         } else if (prev != null) {
-            log("BRIDGE звонок закончен (телефония): пауза MEDIA была не от звонка, не трогаю", false)
+            log("BRIDGE call ended (telephony): MEDIA pause was not caused by the call, leaving unchanged", false)
         }
     }
 
-    /** Пускать ли MEDIA_DATA дальше; нет = данные отброшены (голос / ждём INIT после TTS). */
+    /** Whether to forward MEDIA_DATA; false = data discarded (voice / waiting for INIT after TTS). */
     private fun admitMedia(): Boolean {
         val why = when {
-            VOICE_SESSION_ENABLED && voice -> "идёт голосовая сессия"
-            huPausedAa -> "ГУ на своём источнике, AA на паузе (хвост буфера)"
-            audioInited[CarlifeAudio.CH_MEDIA] != true && mediaBlocked() -> "TTS занят, MEDIA ждёт INIT"
+            VOICE_SESSION_ENABLED && voice -> "voice session active"
+            huPausedAa -> "HU on its own source, AA paused (buffer tail)"
+            audioInited[CarlifeAudio.CH_MEDIA] != true && mediaBlocked() -> "TTS busy, MEDIA waiting for INIT"
             else -> null
         }
         if (why != null) {
             mediaGateDrops++
-            if (mediaGateDrops == 1L || mediaGateDrops % 500 == 0L) log("BRIDGE AA audio MEDIA данные отброшены: $why (#$mediaGateDrops)", false)
+            if (mediaGateDrops == 1L || mediaGateDrops % 500 == 0L) log("BRIDGE AA audio MEDIA data dropped: $why (#$mediaGateDrops)", false)
             return false
         }
         if (pendingMediaPause) {
             pendingMediaPause = false
-            log("BRIDGE отложенная пауза MEDIA отменена: данные снова идут", true)
+            log("BRIDGE deferred MEDIA pause canceled: data flowing again", true)
         }
         return true
     }
@@ -1720,29 +1720,29 @@ class AaBridgeCore(
         if (MODULE_MUSIC_ENABLED) link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, status)
     }
 
-    /** Плеер AA сменил состояние (ch9). MUSIC по нему - только когда звук не по USB: иначе им владеет MEDIA INIT/PAUSE. */
+    /** AA player state changed (ch9). Use it for MUSIC only when audio is not via USB; otherwise MEDIA INIT/PAUSE owns it. */
     private fun musicByState(playing: Boolean) {
-        if (playing) releaseHuPause("AA заиграл")
+        if (playing) releaseHuPause("AA started playing")
         else {
-            log("BRIDGE AA плеер остановился: наш KEYCODE $KEYCODE_MEDIA_PAUSE ${ago(lastPauseKeyMs)}, ввод пользователя ${ago(lastUserInputMs)}, BT HFP ${ago(lastHfpConnectMs)}", true)
-            muteMediaOnCall("плеер AA остановился")
+            log("BRIDGE AA player stopped: our KEYCODE $KEYCODE_MEDIA_PAUSE ${ago(lastPauseKeyMs)}, user input ${ago(lastUserInputMs)}, BT HFP ${ago(lastHfpConnectMs)}", true)
+            muteMediaOnCall("AA player stopped")
         }
         if (audioViaUsb || !MODULE_MUSIC_ENABLED || !carlifeStarted) return
         if (link.sendModuleStatus(CarlifeAudio.MODULE_MUSIC, if (playing) 1 else 0)) {
-            log("BRIDGE CarLife MODULE_STATUS MUSIC=${if (playing) 1 else 0} (плеер AA, звук не по USB)", true)
+            log("BRIDGE CarLife MODULE_STATUS MUSIC=${if (playing) 1 else 0} (AA player, audio not via USB)", true)
         }
     }
 
-    /** Маршрут держит / отпускает NAVI. NAVI=0 уходит, только когда его не держит и TTS. */
+    /** Route holds/releases NAVI. NAVI=0 is sent only when TTS is no longer holding it either. */
     private fun routeNavi(on: Boolean) {
         if (!ROUTE_NAVI_STATUS_ENABLED) {
             routeNaviHeld = false
-            if (on) log("BRIDGE маршрут: MODULE_STATUS NAVI=1 не шлю (только вокруг TTS)", false)
+            if (on) log("BRIDGE route: not sending MODULE_STATUS NAVI=1 (only around TTS)", false)
             return
         }
         if (huDesayG6S) {
             routeNaviHeld = false
-            if (on) log("BRIDGE маршрут: MODULE_STATUS NAVI=1 не шлю (Desay G6S: глушит радио)", false)
+            if (on) log("BRIDGE route: not sending MODULE_STATUS NAVI=1 (Desay G6S: mutes radio)", false)
             return
         }
         routeNaviHeld = on
@@ -1751,15 +1751,15 @@ class AaBridgeCore(
             if (link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
                 naviSent = true
                 naviRaised()
-                log("BRIDGE CarLife MODULE_STATUS NAVI=1 (маршрут)", true)
+                log("BRIDGE CarLife MODULE_STATUS NAVI=1 (route)", true)
             }
         } else if (!on && naviSent && !ttsNaviHeld) {
             naviSent = false
             link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 0)
-            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (маршрут закончен)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (route ended)", true)
         } else if (!on && naviSent) {
             naviEndPending = true
-            log("BRIDGE маршрут закончен, NAVI=1 держит TTS", false)
+            log("BRIDGE route ended, TTS holding NAVI=1", false)
         }
     }
 
@@ -1782,8 +1782,8 @@ class AaBridgeCore(
     }
 
     /**
-     * TTS закончился: NAVI больше не нужен ради него. Если маршрут уже кончился (последнее «Вы прибыли» играло
-     * после INACTIVE), NAVI=0 уходит здесь, иначе приборка остаётся в навигации до конца сессии.
+     * TTS ended: it no longer needs NAVI. If the route already ended (the final "You have arrived" played
+     * after INACTIVE), send NAVI=0 here; otherwise the instrument cluster stays in navigation until the session ends.
      */
     private fun releaseTtsNavi() {
         ttsNaviHeld = false
@@ -1791,11 +1791,11 @@ class AaBridgeCore(
             naviEndPending = false
             naviSent = false
             link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 0)
-            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (TTS закончился, маршрута нет)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI=0 (TTS ended, no route)", true)
         }
     }
 
-    /** Сброс звукового состояния CarLife-сессии (START / закрытие): ссылка уже новая или мёртвая, ничего не шлём. */
+    /** Reset CarLife session audio state (START / close): link is already new or dead, do not send anything. */
     private fun resetAudio() {
         audioInited.clear()
         ttsStopTimer.cancel()
@@ -1817,7 +1817,7 @@ class AaBridgeCore(
         voice = false
         mediaGuard = false
         pendingMediaPause = false
-        if (audioInited.values.any { it } || mediaPaused) log("BRIDGE останавливаю звук CarLife: $why", true)
+        if (audioInited.values.any { it } || mediaPaused) log("BRIDGE stopping CarLife audio: $why", true)
         stopAudio(CarlifeAudio.CH_MEDIA)
         stopAudio(CarlifeAudio.CH_TTS)
         ttsNaviHeld = false
@@ -1828,7 +1828,7 @@ class AaBridgeCore(
         }
     }
 
-    // --- метаданные AA ---
+    // --- AA metadata ---
     @Synchronized
     override fun onMediaStatus(s: AaMediaStatus) = meta.onMediaStatus(s)
 

@@ -971,7 +971,7 @@ class AaBridgeAudioTest {
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
         assertEquals(listOf(0x30001, 0x30006, 0x30003), link.audio.map { it.type })
         assertEquals(1, link.mediaDrops)
-        assertTrue(logs.any { it.contains("BRIDGE звонок RINGING (телефония)") })
+        assertTrue(logs.any { it.contains("BRIDGE call RINGING (telephony)") })
     }
 
     @Test
@@ -987,7 +987,7 @@ class AaBridgeAudioTest {
         core.onPhoneCallState(0)                                                    // IDLE, плеер всё это время playing
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x30001, 0x30006), link.audio.map { it.type })
-        assertTrue(logs.any { it.contains("BRIDGE звонок закончен, плеер AA играет") })
+        assertTrue(logs.any { it.contains("BRIDGE call ended, AA player is playing") })
     }
 
     @Test
@@ -1060,7 +1060,7 @@ class AaBridgeAudioTest {
         assertEquals(List(4) { 0x00030006 }, data.map { it.type })
         assertEquals(List(4) { 2048 }, data.map { it.payload.size })
         assertArrayEquals(d, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("пакеты по 2048 Б") })
+        assertEquals(1, logs.count { it.contains("packets of 2048 B") })
     }
 
     @Test
@@ -1070,7 +1070,7 @@ class AaBridgeAudioTest {
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(8192), 1)
         assertEquals(listOf(0x00030001, 0x00030006), link.audio.map { it.type })
         assertEquals(8192, link.audio[1].payload.size)
-        assertEquals(0, logs.count { it.contains("пакеты по") })
+        assertEquals(0, logs.count { it.contains("packets of") })
     }
 
     @Test
@@ -1290,7 +1290,7 @@ class AaBridgeAudioTest {
         assertEquals(listOf(0x40001, 0x40003, 0x40003), tts.map { it.type })
         assertEquals(3200, tts[1].payload.size)                          // 100 мс 16 кГц моно, одним куском (< 4096)
         assertTrue(tts[1].payload.all { it == 0.toByte() })
-        assertEquals(1, logs.count { it.contains("пре-ролл 100 мс тишины (3200 Б)") })
+        assertEquals(1, logs.count { it.contains("pre-roll 100 ms of silence (3200 B)") })
         // Авто на не-VW: пре-ролла нет
         val link2 = FakeLink()
         val c2 = AaBridgeCore({ _, _ -> }, audioSchedule = timers::schedule).also { it.attach(link2) }
@@ -1320,7 +1320,7 @@ class AaBridgeAudioTest {
         val data = link.audio.filter { it.type == 0x50003 }
         assertEquals(listOf(1024, 1024), data.map { it.payload.size })
         assertArrayEquals(s, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("BRIDGE голос: пакеты по 1024 Б (авто ГУ)") })
+        assertEquals(1, logs.count { it.contains("BRIDGE voice: packets of 1024 B (HU auto)") })
     }
 
     @Test
@@ -1334,7 +1334,7 @@ class AaBridgeAudioTest {
         assertEquals(List(4) { 0x40003 }, data.map { it.type })
         assertEquals(List(4) { 512 }, data.map { it.payload.size })
         assertArrayEquals(s, data.flatMap { it.payload.toList() }.toByteArray())
-        assertEquals(1, logs.count { it.contains("BRIDGE голос: пакеты по 512 Б (настройка)") })
+        assertEquals(1, logs.count { it.contains("BRIDGE voice: packets of 512 B (setting)") })
     }
 
     @Test
@@ -1343,7 +1343,7 @@ class AaBridgeAudioTest {
         core.onAudioData(SPEECH, pcm(2048), 1)
         assertEquals(listOf(0x40001, 0x40003), link.audio.map { it.type })
         assertEquals(2048, link.audio[1].payload.size)
-        assertEquals(0, logs.count { it.contains("BRIDGE голос") })
+        assertEquals(0, logs.count { it.contains("BRIDGE voice") })
     }
 
     @Test
@@ -1419,7 +1419,7 @@ class AaBridgeAudioTest {
         core.onAudioData(SPEECH, pcm(100), 2)
         for (i in 0 until 1001) core.onAudioData(MEDIA, pcm(100), 10L + i)   // MEDIA не инициализирован, TTS занят
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x40001, 0x40003), link.audio.map { it.type })
-        assertEquals(3, logs.count { it.contains("MEDIA данные отброшены") })   // #1, #500, #1000
+        assertEquals(3, logs.count { it.contains("MEDIA data dropped") })   // #1, #500, #1000
         core.onAudioStop(SPEECH)
         timers.advance(1500 + 299)
         core.onAudioData(MEDIA, pcm(100), 3)                             // ещё в окне +300
@@ -1452,7 +1452,7 @@ class AaBridgeAudioTest {
         val vr = link.audio.filter { it.chan == 5 }
         assertEquals(listOf(0x50002, 0x50003, 0x50003, 0x50003, 0x50003, 0x50004), vr.map { it.type })
         assertEquals("08807d10011810", hexs(vr[0].payload))             // {16000, 1, 16}
-        assertArrayEquals(s.copyOfRange(0, 1024), vr[1].payload)        // Авто на Delphi: пакеты по 1024 Б
+        assertArrayEquals(s.copyOfRange(0, 1024), vr[1].payload)        // Авто на Delphi: packets of 1024 Б
         assertArrayEquals(s.copyOfRange(1024, 2048), vr[2].payload)
         assertTrue(link.audio.none { it.chan == 4 })
         assertTrue("VR=0 не раньше выхода из голоса", "M4=0" !in link.events)
@@ -1561,11 +1561,11 @@ class AaBridgeAudioTest {
         core.onAudioData(MEDIA, pcm(100), 4)
         assertEquals(3, link.audio.size)
         timers.advance(1)
-        assertEquals(1, logs.count { it.contains("голосовая сессия: выход, ") })
+        assertEquals(1, logs.count { it.contains("voice session: exit, ") })
         core.onAudioData(MEDIA, pcm(100), 5)                             // после выхода: INIT на первых данных
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x30001, 0x30006), link.audio.map { it.type })
         timers.advance(5000)
-        assertEquals(1, logs.count { it.contains("голосовая сессия: выход, ") })
+        assertEquals(1, logs.count { it.contains("voice session: exit, ") })
     }
 
     @Test
@@ -1589,18 +1589,18 @@ class AaBridgeAudioTest {
         pcm[2] = (1000 and 0xFF).toByte(); pcm[3] = (1000 shr 8).toByte()
         pcm[4] = ((-2000) and 0xFF).toByte(); pcm[5] = ((-2000) shr 8).toByte()
         for (i in 1..5) core.onAudioData(SPEECH, pcm, i.toLong())
-        val diag = logs.filter { it.contains("BRIDGE TTS пакет") }
+        val diag = logs.filter { it.contains("BRIDGE TTS packet") }
         assertEquals(3, diag.size)
         assertTrue(diag[0].contains("peak=2000") && diag[0].contains("rms=1118"))
         core.onAudioData(SPEECH, ByteArray(8), 6L)
-        assertEquals(3, logs.count { it.contains("BRIDGE TTS пакет") })
+        assertEquals(3, logs.count { it.contains("BRIDGE TTS packet") })
         // новая TTS-сессия: снова три пакета, нули помечены
         core.onAudioStop(SPEECH)
         timers.advance(1500)
         for (i in 1..4) core.onAudioData(SPEECH, ByteArray(8), i.toLong())
-        val diag2 = logs.filter { it.contains("BRIDGE TTS пакет") }.drop(3)
+        val diag2 = logs.filter { it.contains("BRIDGE TTS packet") }.drop(3)
         assertEquals(3, diag2.size)
-        assertTrue(diag2.all { it.contains("peak=0") && it.contains("ВСЕ НУЛИ") })
+        assertTrue(diag2.all { it.contains("peak=0") && it.contains("ALL ZEROS") })
     }
 
     @Test
