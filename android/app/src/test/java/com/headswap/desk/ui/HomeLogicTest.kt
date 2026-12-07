@@ -152,6 +152,21 @@ class HomeLogicTest {
     }
 
     @Test
+    fun desktopSurfaceStatusIsConnectedWithoutStartingAnAaServer() {
+        val desktop = "bridge: DeX -> CarLife (1280x720, single encode)"
+        for (wireless in listOf(false, true)) {
+            val state = HomeLogic.compute(inp(running = true, status = desktop, protocol = true, wireless = wireless))
+            assertEquals(Phase.CONNECTED, state.phase)
+            assertEquals(null, state.primary)
+            assertEquals(if (wireless) HeroIcon.CAR_WIFI else HeroIcon.CAR_USB, state.icon)
+        }
+        assertEquals(false, HomeLogic.isConnectedStatus("bridge: DeX -> CarLife"))
+        assertEquals(false, HomeLogic.isConnectedStatus("bridge: AA -> CarLife disconnected"))
+        assertEquals(false, HomeLogic.isConnectedStatus("bridge: USB lost, AA alive for 8 s"))
+        assertEquals(false, HomeLogic.compute(inp(running = false, status = desktop)).phase == Phase.CONNECTED)
+    }
+
+    @Test
     fun connectedOverWifiShowsWifi() {
         val s = HomeLogic.compute(inp(running = true, status = "bridge: AA -> CarLife (transcoding)", wireless = true))
         assertEquals(Phase.CONNECTED, s.phase)

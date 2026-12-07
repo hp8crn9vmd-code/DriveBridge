@@ -106,6 +106,13 @@ class ComponentUpdatesActivity : Activity() {
                     ComponentPackages.download(this@ComponentUpdatesActivity, spec, asset)
                 }, ::prepared)
             }
+            if (spec == DesktopComponent.DRIVEDECK) {
+                button("Get compatible DriveDeck") {
+                    val url = android.net.Uri.parse("https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/component-drivedeck-334")
+                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) }
+                        .onFailure { status.text = "Open the DriveBridge component release page in a browser." }
+                }
+            }
             pick = button("Install from file…") {
                 launchSystem(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType(APK_TYPE), PICK)

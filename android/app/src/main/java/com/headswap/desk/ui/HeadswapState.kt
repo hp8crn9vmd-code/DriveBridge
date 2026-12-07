@@ -86,10 +86,14 @@ object HomeLogic {
     private val CARLIFE_WIFI = UiText.raw("CarLife 2.0 · Wi-Fi")
     private val TEXT_START_CHAIN = UiText.res(R.string.home_sub_start_chain)
 
+    internal fun isConnectedStatus(status: String): Boolean =
+        status == "bridge: AA -> CarLife" || status.startsWith("bridge: AA -> CarLife (") ||
+            status.startsWith("bridge: DeX -> CarLife (")
+
     fun compute(i: Inputs): HomeState {
         val st = i.aaStatus
         val reconnecting = i.bridgeRunning && "USB lost" in st
-        val connected = i.bridgeRunning && st.startsWith("bridge: AA -> CarLife")
+        val connected = i.bridgeRunning && isConnectedStatus(st)
         val refused = i.bridgeRunning && "waiting for AA head unit server" in st
         val total = if (i.graceTotalS > 0) i.graceTotalS else 8
         // cable connected, bridge attempting connection, but previously working server fails to respond to actual attempts
@@ -274,7 +278,7 @@ object HeadswapStatus {
         val now = SystemClock.elapsedRealtime()
         val running = CarLifeState.running
         val st = AaState.status
-        val connectedNow = running && st.startsWith("bridge: AA -> CarLife")
+        val connectedNow = running && HomeLogic.isConnectedStatus(st)
         val reconnectingNow = running && "USB lost" in st
 
         if (running && !prevRunning) {

@@ -66,7 +66,7 @@ class DesktopOnboardingActivity : Activity() {
             body.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.brand(header, 64)
-        ui.text(header, "HeadSwap Desktop", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        ui.text(header, "DriveBridge", 27f, true).layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         ui.text(body, "Initial setup · ${step + 1} of 3", 15f)
         ui.text(body, "Components → Permissions → Activation", 13f)
         when (step) {
@@ -81,7 +81,7 @@ class DesktopOnboardingActivity : Activity() {
     }
     private fun permissions(parent: LinearLayout) {
         val list = DesktopPermissionList(this, ui)
-        list.headswap(ui.section(parent, "HeadSwap Desktop permissions"))
+        list.headswap(ui.section(parent, "DriveBridge permissions"))
         list.drivedeck(ui.section(parent, "DriveDesk permissions"))
     }
     private fun components(parent: LinearLayout) {
@@ -94,12 +94,12 @@ class DesktopOnboardingActivity : Activity() {
         }
         ui.text(card, "Desktop: $name", 18f, true)
         ui.text(card, when (prefs.desktopMode) {
-            DesktopModePolicy.DRIVEDECK -> "For the selected desktop, install DriveDeck · HeadSwap from the package or catalog below. It displays the map and music side by side. The regular DriveDeck build cannot replace the adapted component."
+            DesktopModePolicy.DRIVEDECK -> "For the selected desktop, install DriveDeck for DriveBridge using the component setup instructions. It displays the map and music side by side. The regular DriveDeck build cannot replace the adapted component."
             DesktopModePolicy.SAMSUNG_DEX -> "The Samsung desktop is selected. It does not require a separate component; select the access method during activation."
             else -> if (selected != null) "An installed compatible component is selected. Its updates and permissions are available in the catalog."
                 else "Android Desktop is built in. Installing additional components is optional."
         })
-        ui.button(card, "HeadSwap Desktop components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
+        ui.button(card, "DriveBridge components") { startActivity(Intent(this, ComponentUpdatesActivity::class.java)) }
         ui.button(card, "Choose desktop") { chooseProfile() }
         ui.text(card, if (profileAvailable()) "Desktop ready for setup ✓"
             else "Install the selected component or choose built-in Android Desktop to continue.", 14f)
@@ -174,7 +174,7 @@ class DesktopOnboardingActivity : Activity() {
                 try { activity.startActivity(intent); return } catch (_: RuntimeException) { }
             }
             AlertDialog.Builder(activity).setTitle("Background operation")
-                .setMessage("Open phone Settings → Apps → HeadSwap Desktop → Battery and allow unrestricted operation.")
+                .setMessage("Open phone Settings → Apps → DriveBridge → Battery and allow unrestricted operation.")
                 .setPositiveButton("OK", null).show()
         }
     }
