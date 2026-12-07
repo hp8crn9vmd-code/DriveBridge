@@ -100,6 +100,7 @@ class BridgeService : Service() {
     private var unobserveWirelessEnabled: (() -> Unit)? = null
     private var host: BridgeHost? = null
     private var powerDiagnostics: com.headswap.desk.dex.DesktopPowerDiagnostics? = null
+    private var resourceMonitor: com.headswap.desk.diag.ResourceSessionMonitor? = null
     private var phoneIdleTimer: com.headswap.desk.dex.CarLifePhoneIdleTimer? = null
     private val desktopAudio by lazy { DesktopAudioCapture(applicationContext) }
     private var stopRequested = false
@@ -1084,6 +1085,8 @@ class BridgeService : Service() {
         }
         powerDiagnostics?.stop()
         powerDiagnostics = if (desktopOutput) com.headswap.desk.dex.DesktopPowerDiagnostics(this).also { it.start() } else null
+        val monitor = resourceMonitor ?: com.headswap.desk.diag.ResourceSessionMonitor(this).also { resourceMonitor = it }
+        monitor.start()
         phoneIdleTimer?.stop()
         phoneIdleTimer = if (desktopOutput) {
             com.headswap.desk.dex.CarLifePhoneIdleTimer(this,
@@ -1320,6 +1323,7 @@ class BridgeService : Service() {
         }
         powerDiagnostics?.stop()
         powerDiagnostics = null
+        resourceMonitor?.stop()
         phoneIdleTimer?.stop()
         phoneIdleTimer = null
         com.headswap.desk.dex.DelegatedPanelAccess.detachOutput(s)
@@ -1417,6 +1421,8 @@ class BridgeService : Service() {
         btProbe.stop("service destroyed")
         powerDiagnostics?.stop()
         powerDiagnostics = null
+        resourceMonitor?.close()
+        resourceMonitor = null
         phoneIdleTimer?.stop()
         phoneIdleTimer = null
         audioDiag.stop()
