@@ -3,10 +3,10 @@ on:
   push:
     branches: [audit/db-p01-strict-preparation]
     paths:
-      - 'android/gradle/verification-metadata.xml'
-      - 'docs/engineering/db-p01-reviewed-checksums.json'
+      - '.github/workflows/db-p01-strict-paired.yml'
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: db-p01-strict-${{ github.ref }}
   cancel-in-progress: true
@@ -24,6 +24,35 @@ jobs:
           ref: 3cda859d65038176aad6747e3aa6dd3013bd307d
           path: independent-launcher
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-unreviewed-verification-candidates
+          run-id: 47896988058
+          github-token: ${{ github.token }}
+          path: checksum-candidates
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-complete-consistency-report
+          run-id: 47904867150
+          github-token: ${{ github.token }}
+          path: checksum-review
+      - name: Stage exact reviewed-for-consistency candidate metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p baseline-evidence
+          printf '%s\n' '848ee813ec501143597fd27928a1de2f88369d3fb317d79308a8393821d76663  checksum-candidates/host/verification-metadata.xml' '9c292754deab5aeaa09af2f48b9a46533b385274b7c3e3b83c703b2dfbdcc97c  checksum-candidates/launcher/verification-metadata.xml' '16855bfec22a083b7c213d1e0ae9cd9a6b0fa931fe462349d1d6e0fdcbc412e8  checksum-review/report.json' '260471a6e5c9d10e6893bf4e39ac6b889708ec9a4b7bb6fc3dc4331e6f726d16  checksum-review/kadb-android-2.1.5.module' | sha256sum -c - | tee baseline-evidence/pinned-inputs.txt
+          grep -Fx '4184778857bf56d954e73f300e56725833aaa8e8' checksum-candidates/host-sha.txt
+          grep -Fx '72b97e5d5ab8c98a160ab32a09323cbc01697baf' checksum-candidates/launcher-sha.txt
+          test ! -e android/gradle/verification-metadata.xml
+          test ! -e independent-launcher/gradle/verification-metadata.xml
+          install -m 644 checksum-candidates/host/verification-metadata.xml android/gradle/verification-metadata.xml
+          install -m 644 checksum-candidates/launcher/verification-metadata.xml independent-launcher/gradle/verification-metadata.xml
+          install -m 644 checksum-review/report.json docs/engineering/db-p01-reviewed-checksums.json
+          cp checksum-candidates/host/verification-metadata.xml baseline-evidence/host-verification-metadata.xml
+          cp checksum-candidates/launcher/verification-metadata.xml baseline-evidence/launcher-verification-metadata.xml
+          cp checksum-review/report.json baseline-evidence/published-consistency-report.json
+          printf '%s\n' 'Candidate strict run only; no metadata approval, release signing, publication or phase closure.' > baseline-evidence/scope.txt
       - name: Require reviewed metadata and exact report before any Gradle execution
         run: |
           set -euo pipefail
