@@ -2,9 +2,6 @@ name: DB-P01 published dependency consistency
 on:
   push:
     branches: [audit/db-p01-checksum-review]
-    paths:
-      - 'tools/qa/review-dependency-checksums.py'
-      - '.github/workflows/db-p01-checksum-review.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -13,31 +10,24 @@ concurrency:
   group: db-p01-checksum-review-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  consistency:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: db-p01-unreviewed-verification-candidates
-          run-id: 47896988058
+          name: db-p01-published-checksum-consistency
+          run-id: 47898888703
           github-token: ${{ github.token }}
-          path: candidates
-      - name: Check exact source revisions and structurally valid fingerprints
-        run: |
-          grep -Fx '4184778857bf56d954e73f300e56725833aaa8e8' candidates/host-sha.txt
-          grep -Fx '72b97e5d5ab8c98a160ab32a09323cbc01697baf' candidates/launcher-sha.txt
-          python3 -m py_compile tools/qa/review-dependency-checksums.py
-      - name: Compare against public repository digests or freshly fetched bytes
-        run: |
-          mkdir -p checksum-evidence
-          python3 tools/qa/review-dependency-checksums.py candidates/host/verification-metadata.xml candidates/launcher/verification-metadata.xml checksum-evidence/report.json
-      - name: Save consistency report
+          path: original-report
+      - name: Resolve artifact through verified module metadata
+        run: python3 tools/qa/verify-kadb-artifact-alias.py original-report/report.json alias-evidence
+      - name: Preserve combined report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: db-p01-published-checksum-consistency
-          path: checksum-evidence/
+          name: db-p01-complete-consistency-report
+          path: alias-evidence/
