@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-/** Ручная проба сервера ГУ на фейковом транспорте, пассивные счётчики отказов, классификация и настоящая проба по loopback. */
+/** Manual head unit server probe on fake transport, passive refusal counters, classification and real loopback probe. */
 class AaServerCheckTest {
     private class FakeProbe(private val result: ProbeResult = ProbeResult.ALIVE) : ServerProbe {
         val calls = AtomicInteger()
@@ -50,7 +50,7 @@ class AaServerCheckTest {
         }
     }
 
-    // --- ручная проба ---
+    // --- manual probe ---
 
     @Test
     fun manualProbeRunsOnceAndReportsResult() {
@@ -61,7 +61,7 @@ class AaServerCheckTest {
         assertEquals(1, p.calls.get())
         assertEquals(ProbeResult.REFUSED, done.result.get())
         assertNull(done.detail.get())
-        assertTrue(logs.toString(), logs.any { it.contains("ИТОГ: REFUSED") })
+        assertTrue(logs.toString(), logs.any { it.contains("RESULT: REFUSED") })
     }
 
     @Test
@@ -72,7 +72,7 @@ class AaServerCheckTest {
         assertEquals(ManualServerCheck.Refusal.BRIDGE, c.start { _, _ -> })
         busy = ManualServerCheck.Refusal.USB
         assertEquals(ManualServerCheck.Refusal.USB, c.start { _, _ -> })
-        assertEquals("проба не запускалась", 0, p.calls.get())
+        assertEquals("probe was not started", 0, p.calls.get())
         busy = null
         val done = Done()
         assertNull(c.start(done.callback))
@@ -91,7 +91,7 @@ class AaServerCheckTest {
         assertEquals(ManualServerCheck.Refusal.RUNNING, c.start { _, _ -> })
         p.gate!!.countDown()
         assertTrue(done.latch.await(5, TimeUnit.SECONDS))
-        assertEquals("одна проба за раз", 1, p.calls.get())
+        assertEquals("one probe at a time", 1, p.calls.get())
     }
 
     @Test
@@ -117,7 +117,7 @@ class AaServerCheckTest {
         }
         t.start()
         Thread.sleep(150)
-        assertEquals("мост не должен подключаться, пока попытка держит сервер", 0L, returned.get())
+        assertEquals("bridge must not connect while attempt holds server", 0L, returned.get())
         val released = System.nanoTime()
         p.gate!!.countDown()
         t.join(5000)
@@ -137,7 +137,7 @@ class AaServerCheckTest {
         assertTrue(c.awaitIdle(5000))
     }
 
-    // --- пассивные счётчики отказов ---
+    // --- passive refusal counters ---
 
     @Test
     fun refusedStreakCountsFromFirstRefusal() {
@@ -147,7 +147,7 @@ class AaServerCheckTest {
         f.onRefused()
         clock.addAndGet(6_000)
         f.onRefused()
-        assertEquals("отсчёт от первого отказа, а не от последнего", 6_000L, f.refusedForMs)
+        assertEquals("measure from first refusal, not last", 6_000L, f.refusedForMs)
         clock.addAndGet(10_000)
         f.onRefused()
         assertEquals(16_000L, f.refusedForMs)
@@ -163,7 +163,7 @@ class AaServerCheckTest {
         assertEquals(0L, f.refusedForMs)
         f.onRefused()
         clock.addAndGet(1_000)
-        assertEquals("новая серия начинается заново", 1_000L, f.refusedForMs)
+        assertEquals("new series starts from zero", 1_000L, f.refusedForMs)
     }
 
     @Test
@@ -173,7 +173,7 @@ class AaServerCheckTest {
         f.onNoVersionResponse()
         assertEquals(2, f.versionHangs)
         f.onRefused()
-        assertEquals("отказ между зависаниями рвёт серию", 0, f.versionHangs)
+        assertEquals("refusal between hangs breaks series", 0, f.versionHangs)
         f.onNoVersionResponse()
         f.reset()
         assertEquals(0, f.versionHangs)
@@ -191,7 +191,7 @@ class AaServerCheckTest {
         assertEquals(0, f.versionHangs)
         assertTrue(f.worked)
         f.reset()
-        assertTrue("reset не забывает, что сервер работал", f.worked)
+        assertTrue("reset retains previously working server state", f.worked)
     }
 
     @Test
@@ -202,10 +202,10 @@ class AaServerCheckTest {
         f.onSessionEnded()
         clock.set(3_000)
         f.onRefused()
-        assertFalse("отказ через 3 с после своего ByeBye - AA ещё поднимает порт", f.refusedFresh)
+        assertFalse("refusal 3 s after own ByeBye: AA still reopening port", f.refusedFresh)
         assertFalse(f.needsStart())
         clock.set(18_000)
-        assertTrue("дольше 15 с - всё равно просим запустить", f.needsStart())
+        assertTrue("longer than 15 s: prompt to start anyway", f.needsStart())
     }
 
     @Test
@@ -216,7 +216,7 @@ class AaServerCheckTest {
         f.onEstablished()
         f.onRefused()
         assertTrue(f.refusedFresh)
-        assertTrue("свежий старт моста: работавший сервер не ждём", f.needsStart())
+        assertTrue("fresh bridge startup: do not wait for previously working server", f.needsStart())
     }
 
     @Test
@@ -229,7 +229,7 @@ class AaServerCheckTest {
         f.onRefused()
         assertTrue(f.refusedFresh)
         assertTrue(f.needsStart())
-        // окно переживает reset() цикла коннектора
+        // window survives connector cycle reset()
         val g = ServerFailures { clock.get() }
         g.onEstablished()
         g.onSessionEnded()
@@ -239,30 +239,30 @@ class AaServerCheckTest {
         assertFalse(g.refusedFresh)
     }
 
-    // --- классификация итога настоящей пробы ---
+    // --- classification of real probe result ---
 
     @Test
     fun classifyConnectFailures() {
         val refusedAndroid = ConnectException("failed to connect to /127.0.0.1 (port 5277) from /:: (port 4242) after 3000ms: isConnectionRefused failed: ECONNREFUSED (Connection refused)")
         val c = AaSessionProbe.Companion
-        assertEquals(ProbeResult.REFUSED, c.classify(refusedAndroid, false, false, "сервер недоступен"))
+        assertEquals(ProbeResult.REFUSED, c.classify(refusedAndroid, false, false, "server unavailable"))
         assertEquals(ProbeResult.REFUSED, c.classify(ConnectException("Connection refused: connect"), false, false, "-"))
         assertEquals(ProbeResult.HUNG, c.classify(SocketTimeoutException("failed to connect after 3000ms"), false, false, "-"))
         assertEquals(ProbeResult.ERROR, c.classify(SocketException("socket failed: EPERM (Operation not permitted)"), false, false, "-"))
-        assertEquals(ProbeResult.ERROR, c.classify(null, false, false, "не подключено"))
+        assertEquals(ProbeResult.ERROR, c.classify(null, false, false, "not connected"))
     }
 
     @Test
     fun classifyHandshakeOutcomes() {
         val c = AaSessionProbe.Companion
-        assertEquals(ProbeResult.ALIVE, c.classify(null, true, true, "проба: сессия отработала"))
+        assertEquals(ProbeResult.ALIVE, c.classify(null, true, true, "probe: session completed"))
         assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "нет VERSION_RESPONSE. Если соединение открыто, но тишина: сервер ГУ завис"))
         assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "TLS handshake: таймаут"))
-        assertEquals("сервер сразу закрыл соединение (h224): не утверждаем, что он умер", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: телефон закрыл соединение (EOF)"))
+        assertEquals("server closed connection immediately (h224): do not assert server is dead", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: телефон закрыл соединение (EOF)"))
         assertEquals(ProbeResult.ERROR, c.classify(null, true, false, "TLS handshake не прошёл: SSLHandshakeException"))
     }
 
-    // --- настоящая AapSession против фейкового "телефона" по loopback (как AapSessionTest) ---
+    // --- real AapSession against fake phone over loopback (as in AapSessionTest) ---
 
     private val creds by lazy { AapCerts.load(TestAssets.opener, "jvc") }
 
@@ -289,12 +289,12 @@ class AaServerCheckTest {
             assertEquals(logs.joinToString("\n"), ProbeResult.ALIVE, r)
             assertTrue(accepted.await(5, TimeUnit.SECONDS))
             phone.join(10_000)
-            assertFalse("скрипт телефона завис", phone.isAlive)
-            // скрипт no_video проверяет: SDR получил ответ, затем пришёл именно ByeBye, и только потом EOF
-            assertNull("ошибка телефона: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
-            assertTrue("HU не закрыл сокет штатно (EOF)", phone.sawEof && !phone.reset)
-            assertTrue(logs.any { it.contains("SRVCHECK сессия: connected=true established=true закрытие чистое=true") })
-            // строки сессии пробы не должны совпасть с маркерами моста в LogDiag ("AA TCP подключено" и т.п.)
+            assertFalse("phone script hung", phone.isAlive)
+            // no_video script checks: SDR received response, then specifically ByeBye, and only afterward EOF
+            assertNull("phone error: ${phone.error}\n" + logs.joinToString("\n"), phone.error)
+            assertTrue("HU did not close socket cleanly (EOF)", phone.sawEof && !phone.reset)
+            assertTrue(logs.any { it.contains("SRVCHECK session: connected=true established=true clean close=true") })
+            // probe session lines must not match bridge markers in LogDiag (including TCP connected)
             assertTrue(logs.any { it.contains("SRVCHECK | aa TCP подключено") })
             assertFalse(logs.any { it.contains("AA TCP подключено") || it.contains("AA сессия установлена") })
         }

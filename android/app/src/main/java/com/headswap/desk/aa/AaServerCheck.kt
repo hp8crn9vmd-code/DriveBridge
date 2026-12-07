@@ -15,33 +15,33 @@ import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
-/** Итог одной пробы сервера ГУ (127.0.0.1:5277). */
+/** Result of one head unit server probe (127.0.0.1:5277). */
 enum class ProbeResult {
-    /** Полное рукопожатие прошло, сессия закрыта штатно. */
+    /** Full handshake completed; session closed cleanly. */
     ALIVE,
 
-    /** ECONNREFUSED: порт никто не слушает. */
+    /** ECONNREFUSED: nothing is listening on the port. */
     REFUSED,
 
-    /** TCP принят, но VERSION_RESPONSE или TLS не пришли (или порт не принимает подключения). */
+    /** TCP accepted but VERSION_RESPONSE or TLS did not arrive (or the port is not accepting connections). */
     HUNG,
 
-    /** Прочее: нет сертификатов, сервер сразу закрыл соединение, TLS отвергнут, сбой сокета. */
+    /** Other: missing certificates, immediate server closure, TLS rejection or socket failure. */
     ERROR,
 }
 
-/** Одна попытка пробы. Настоящая - AaSessionProbe, в тестах подменяется. */
+/** One probe attempt. Real implementation is AaSessionProbe; replaced in tests. */
 fun interface ServerProbe {
     fun probeOnce(): ProbeResult
 }
 
 /**
- * Проба живости сервера ГУ: настоящая AA-сессия (AapSession, как в мосте и AaProbe), а не голый connect.
- * Голое connect/close без рукопожатия вешает сервер 5277, поэтому после TCP попытка идёт до конца:
- * VERSION, TLS, AuthComplete, SDR, открытие каналов (видеофокус NATIVE, видео не идёт), через [HOLD_MS] штатное
- * закрытие (ByeBye, EOF, close). Закрытие ровно на SDR сервер вешает: 85+ с без VERSION_RESPONSE и ручной перезапуск
- * (стенд aa_gap 30.10; поездка 24.10 на noa11y5). Секунду после AuthComplete сервер переживает: следующая сессия через 1-5 с.
- * Возвращается только когда сессия закрылась полностью (onEnd): иначе мост подключился бы поверх неё.
+ * Head unit server liveness probe: real AA session (AapSession, as in bridge and AaProbe), not a bare connect.
+ * Bare connect/close without handshake stalls server 5277, so after TCP the attempt proceeds to completion:
+ * VERSION, TLS, AuthComplete, SDR, channel opening (NATIVE video focus, no video), then after [HOLD_MS] clean
+ * closure (ByeBye, EOF, close). Closing exactly at SDR stalls server: 85+ s without VERSION_RESPONSE and manual restart
+ * (aa_gap bench Oct 30; Oct 24 drive on noa11y5). Server survives one second after AuthComplete: next session in 1–5 s.
+ * Returns only once session closes fully (onEnd); otherwise bridge would connect over it.
  */
 class AaSessionProbe(
     private val loadCreds: () -> AapCredentials,
@@ -57,7 +57,7 @@ class AaSessionProbe(
         override fun onFrame(annexB: ByteArray, ptsUs: Long) {}
     }
 
-    /** Чем кончилась последняя попытка (ошибка подключения или причина конца сессии): для тоста при ERROR. */
+    /** Last attempt outcome (connection error or session end reason): for toast on ERROR. */
     @Volatile var lastDetail: String = ""
         private set
 
@@ -67,7 +67,7 @@ class AaSessionProbe(
             loadCreds()
         } catch (e: Throwable) {
             lastDetail = "${e.javaClass.simpleName}: ${e.message}"
-            log("SRVCHECK сертификаты не загрузились: $lastDetail", true)
+            log("SRVCHECK certificates failed to load: $lastDetail", true)
             return ProbeResult.ERROR
         }
         val ended = CountDownLatch(1)
@@ -76,7 +76,7 @@ class AaSessionProbe(
         val session = AapSession(
             creds, NoSink, AapOptions(host = host, port = port, sdProvider = sd, videoFocus = false),
             log = { line, _ ->
-                // "AA " -> "aa ": LogDiag/logdiag.py ищут маркеры моста ("AA TCP подключено", "AA сервер ... недоступен") подстрокой по всей строке
+                // "AA " -> "aa ": LogDiag/logdiag.py look for bridge event markers as substrings anywhere in the line
                 log("SRVCHECK | " + (if (line.startsWith("AA ")) "aa " + line.substring(3) else line), false)
             },
             socketFactory = {
@@ -99,8 +99,8 @@ class AaSessionProbe(
             },
         )
         session.start()
-        // Пока TCP принят, прерывать нельзя: stop до TLS закрыл бы сокет без ByeBye. Сессия сама ограничена
-        // таймаутами (version 10 с, TLS 15 с, bye и EOF ещё несколько секунд), поэтому ждём её конца.
+        // Once TCP is accepted, do not interrupt: stop before TLS would close socket without ByeBye. Session is itself bounded
+        // by timeouts (version 10 s, TLS 15 s, bye and EOF another few seconds), so wait for its end.
         var establishedAtMs = 0L
         var stopAsked = false
         var interrupted = false
@@ -109,18 +109,18 @@ class AaSessionProbe(
             try {
                 if (ended.await(50, TimeUnit.MILLISECONDS)) break
             } catch (_: InterruptedException) {
-                interrupted = true      // нить не бросаем: сессия ещё держит сокет
+                interrupted = true      // do not abandon thread: session still holds socket
             }
             if (session.established && !stopAsked) {
                 val nowMs = System.nanoTime() / 1_000_000
                 if (establishedAtMs == 0L) establishedAtMs = nowMs
                 if (nowMs - establishedAtMs >= holdMs) {
                     stopAsked = true
-                    session.requestStop("проба: сессия отработала")
+                    session.requestStop("probe: session completed")
                 }
             }
             if (++polls > MAX_POLLS) {
-                log("SRVCHECK сессия не закрылась за ${MAX_POLLS * 50 / 1000} с, выхожу не дожидаясь", true)
+                log("SRVCHECK session did not close within ${MAX_POLLS * 50 / 1000} s, exiting without waiting", true)
                 break
             }
         }
@@ -128,8 +128,8 @@ class AaSessionProbe(
         val result = classify(connectError.get(), session.connected, session.established, endReason.get())
         lastDetail = connectError.get()?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: endReason.get()
         log(
-            "SRVCHECK сессия: connected=${session.connected} established=${session.established} закрытие чистое=${session.exitOk} " +
-                "rx=${session.stats.rxFrames} tx=${session.stats.txFrames}, причина: ${endReason.get()}",
+            "SRVCHECK session: connected=${session.connected} established=${session.established} clean close=${session.exitOk} " +
+                "rx=${session.stats.rxFrames} tx=${session.stats.txFrames}, reason: ${endReason.get()}",
             true,
         )
         return result
@@ -137,15 +137,15 @@ class AaSessionProbe(
 
     companion object {
         const val CONNECT_TIMEOUT_MS = 3000
-        /** Сколько держать сессию после AuthComplete: телефон успевает спросить SDR и открыть каналы. */
+        /** Session hold duration after AuthComplete: phone has time to request SDR and open channels. */
         const val HOLD_MS = 1000L
-        private const val MAX_POLLS = 120 * 20      // 120 с при опросе раз в 50 мс
+        private const val MAX_POLLS = 120 * 20      // 120 s with polling every 50 ms
 
-        /** Итог по тому, докуда дошла сессия. Таймауты рукопожатия = HUNG, всё остальное необычное = ERROR. */
+        /** Result based on session progress. Handshake timeouts = HUNG, other unusual outcomes = ERROR. */
         fun classify(connectError: Throwable?, connected: Boolean, established: Boolean, endReason: String): ProbeResult = when {
             !connected -> when {
                 connectError is ConnectException && connectError.message?.contains("refused", ignoreCase = true) == true -> ProbeResult.REFUSED
-                connectError is SocketTimeoutException -> ProbeResult.HUNG       // backlog полон: порт не принимает
+                connectError is SocketTimeoutException -> ProbeResult.HUNG       // backlog full: port not accepting
                 else -> ProbeResult.ERROR
             }
             established -> ProbeResult.ALIVE
@@ -156,23 +156,23 @@ class AaSessionProbe(
 }
 
 /**
- * Проба по запросу (кнопка или открытие экрана): одна попытка в фоновой нити, без серий и повторов.
- * Не стартует при живом мосте и подключённом USB (одноразовый сервер 5277 тогда нужен им) и не параллельно с другой.
- * Попытку, дошедшую до TCP, прервать нельзя, поэтому мост перед подключением ждёт её конца (awaitIdle).
+ * On-demand probe (button or screen opening): one attempt on background thread, no series or retries.
+ * Do not start with live bridge or connected USB (single-use server 5277 is needed by them), or alongside another probe.
+ * An attempt that reached TCP cannot be interrupted, so bridge waits for completion before connecting (awaitIdle).
  */
 class ManualServerCheck(
     private val probe: ServerProbe,
     private val busy: () -> Refusal?,
     private val log: (String) -> Unit,
 ) {
-    /** Почему пробу не запустили. */
+    /** Reason probe did not start. */
     enum class Refusal { BRIDGE, USB, RUNNING }
 
     private val lock = ReentrantLock()
     private val idle = lock.newCondition()
     private var running = false
 
-    /** null = проба запущена, onDone позовётся из рабочей нити (detail - текст сбоя, если проба упала исключением); иначе причина отказа. */
+    /** null means probe started; onDone called from worker thread (detail is failure text if probe threw); otherwise rejection reason. */
     fun start(onDone: (ProbeResult, String?) -> Unit): Refusal? {
         lock.withLock {
             if (running) return Refusal.RUNNING
@@ -183,18 +183,18 @@ class ManualServerCheck(
             var result = ProbeResult.ERROR
             var detail: String? = null
             try {
-                log("SRVCHECK ручная проба: старт")
+                log("SRVCHECK manual probe: start")
                 result = probe.probeOnce()
             } catch (e: Throwable) {
                 detail = "${e.javaClass.simpleName}: ${e.message}"
-                log("SRVCHECK сбой: $detail")
+                log("SRVCHECK failure: $detail")
             } finally {
                 lock.withLock {
                     running = false
                     idle.signalAll()
                 }
             }
-            log("SRVCHECK ИТОГ: $result")
+            log("SRVCHECK RESULT: $result")
             onDone(result, detail)
         }, "aa-srvcheck")
         t.isDaemon = true
@@ -202,7 +202,7 @@ class ManualServerCheck(
         return null
     }
 
-    /** Дождаться конца идущей пробы; false = не закончилась за timeoutMs. */
+    /** Wait for current probe to end; false means not finished within timeoutMs. */
     fun awaitIdle(timeoutMs: Long): Boolean = lock.withLock {
         var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         var interrupted = false
@@ -219,26 +219,26 @@ class ManualServerCheck(
 }
 
 /**
- * Пассивная диагностика сервера ГУ по настоящим подключениям моста (AaConnector), сама к серверу не ходит:
- * как долго он подряд отказывает (ECONNREFUSED) и сколько раз подряд принял TCP, но не прислал VERSION_RESPONSE.
- * Короткие отказы (~6 с после ByeBye, пока AA снова слушает порт) норма: решает главный экран (HomeLogic) по порогам.
- * Серия принадлежит одному циклу коннектора: reset() в начале и в конце, старые отказы в новую поездку не попадают.
+ * Passive head unit server diagnostics from actual bridge connections (AaConnector), without independent server connections:
+ * continuous refusal duration (ECONNREFUSED) and consecutive TCP accepts without VERSION_RESPONSE.
+ * Short refusals (~6 s after ByeBye while AA resumes listening) are normal: home screen (HomeLogic) decides by thresholds.
+ * Series belongs to one connector cycle: reset() at start and end; old refusals do not carry into a new trip.
  */
 class ServerFailures(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     @Volatile private var refusedSince = NONE
 
-    /** Когда закончилась последняя установленная сессия (наш ByeBye или обрыв); NONE - в этом цикле такой не было. */
+    /** End time of last established session (our ByeBye or disconnect); NONE means none in this cycle. */
     @Volatile private var lastEndAt = NONE
 
-    /** Подряд принятых по TCP подключений без VERSION_RESPONSE. */
+    /** Consecutive TCP connections accepted without VERSION_RESPONSE. */
     @Volatile var versionHangs = 0
         private set
 
-    /** Хоть раз за процесс установилась настоящая AA-сессия: сервер работал. Не сбрасывается. */
+    /** At least one real AA session established during process lifetime: server has worked. Not reset. */
     @Volatile var worked = false
         private set
 
-    /** Сколько миллисекунд сервер отказывает без перерыва (0 = не отказывает). */
+    /** Continuous server refusal duration in milliseconds (0 means no refusal). */
     val refusedForMs: Long get() = refusedSince.let { if (it == NONE) 0L else now() - it }
 
     fun onRefused() {
@@ -246,7 +246,7 @@ class ServerFailures(private val now: () -> Long = { System.nanoTime() / 1_000_0
         versionHangs = 0
     }
 
-    /** TCP принят: порт уже не отказывает (дальше решит VERSION_RESPONSE). */
+    /** TCP accepted: port no longer refuses (VERSION_RESPONSE determines next outcome). */
     fun onTcpAccepted() {
         refusedSince = NONE
     }
@@ -256,37 +256,37 @@ class ServerFailures(private val now: () -> Long = { System.nanoTime() / 1_000_0
         versionHangs++
     }
 
-    /** Сессия установилась: сервер работает, серии обнуляются. */
+    /** Session established: server works; reset series. */
     fun onEstablished() {
         reset()
         worked = true
     }
 
-    /** Установленная сессия закончилась (наш ByeBye или обрыв): ближайшие [RELISTEN_MS] отказ - норма, AA снова поднимает порт. */
+    /** Established session ended (our ByeBye or disconnect): refusals during next [RELISTEN_MS] are normal while AA reopens port. */
     fun onSessionEnded() {
         lastEndAt = now()
     }
 
-    /** Наша установленная сессия закончилась меньше [RELISTEN_MS] назад: AA ещё может не слушать порт. */
+    /** Our established session ended less than [RELISTEN_MS] ago: AA may not yet be listening. */
     fun inRelistenWindow(): Boolean = lastEndAt.let { it != NONE && now() - it < RELISTEN_MS }
 
     /**
-     * Сервер отказывает, и это не окно [RELISTEN_MS] после закрытия нашей же сессии: на свежем старте моста отказ
-     * значит, что сервер не запущен. Запас на перезапуск порта нужен только сразу после своего ByeBye.
+     * Server refuses outside [RELISTEN_MS] window after our own session closed: on fresh bridge startup refusal
+     * means server is not running. Allow port restart time only immediately after our own ByeBye.
      */
     val refusedFresh: Boolean
         get() = refusedSince != NONE && (lastEndAt == NONE || refusedSince - lastEndAt >= RELISTEN_MS)
 
     /**
-     * Пора просить пользователя включить сервер (текст заглушки на ГУ): зависания подряд, отказ у сервера, который
-     * в этом процессе ещё не работал, отказ вне окна после закрытия своей сессии ([refusedFresh]) или отказ дольше
-     * [START_HINT_REFUSED_MS] у работавшего (как HomeLogic.REFUSED_DOWN_MS).
+     * Prompt user to start server (placeholder text on head unit): consecutive hangs, refusal from server that
+     * has never worked in this process, refusal outside own-session closure window ([refusedFresh]) or refusal longer than
+     * [START_HINT_REFUSED_MS] for previously working server (like HomeLogic.REFUSED_DOWN_MS).
      */
     fun needsStart(): Boolean =
         versionHangs >= START_HINT_HANGS ||
             (refusedSince != NONE && (!worked || refusedFresh || refusedForMs >= START_HINT_REFUSED_MS))
 
-    /** Любой другой исход (голый EOF, TLS и т.п.), начало и конец цикла коннектора. */
+    /** Any other outcome (bare EOF, TLS, etc.), connector cycle start and end. */
     fun reset() {
         refusedSince = NONE
         versionHangs = 0
@@ -301,44 +301,44 @@ class ServerFailures(private val now: () -> Long = { System.nanoTime() / 1_000_0
 }
 
 /**
- * Проба сервера ГУ: кнопка в «Для разработчиков» (Actions.checkServer) и автопроба при открытии главного экрана.
- * Мост перед подключением ждёт конца идущей пробы.
+ * Head unit server probe: developer button (Actions.checkServer) and automatic probe when opening home screen.
+ * Bridge waits for active probe to finish before connecting.
  */
 object AaServerCheck {
     @Volatile private var manual: ManualServerCheck? = null
     @Volatile private var probe: AaSessionProbe? = null
 
-    /** Сколько мост ждёт конец ручной пробы перед подключением. Попытка сама укладывается в ~35 с. */
+    /** Time bridge waits for manual probe completion before connecting. Attempt itself takes up to about 35 s. */
     private const val AWAIT_MS = 45_000L
 
-    /** Повторно открытый экран чаще этого сервер не трогает: каждая проба - короткая сессия AA. */
+    /** Reopening screen more often than this does not contact server: every probe is a short AA session. */
     private const val AUTO_EVERY_MS = 15_000L
 
-    /** Итог автопробы: true - сессия установилась, false - отказ или зависание, null - не проверяли, сбой или забыли. */
+    /** Auto-probe result: true means session established, false refusal or hang, null untested, failed or forgotten. */
     @Volatile var autoRunning: Boolean? = null
         private set
 
-    /** Автопроба сейчас идёт (экран показывает «Проверяю сервер ГУ»). */
+    /** Auto-probe in progress (screen shows Checking head unit server). */
     @Volatile var autoBusy = false
         private set
 
     @Volatile private var autoWanted = false
     @Volatile private var autoAtMs = 0L
 
-    /** Главный экран открыт: проверить сервер, как только можно (autoTick). */
+    /** Home screen opened: probe server as soon as possible (autoTick). */
     fun wantAuto() {
         autoWanted = true
     }
 
-    /** Итог устарел (пользователь пошёл включать сервер, начался мост): при следующем открытии проверить заново. */
+    /** Result stale (user went to start server, bridge started): recheck next time screen opens. */
     fun forgetAuto() {
         autoRunning = null
         autoAtMs = 0L
     }
 
     /**
-     * Тик главного экрана (main). Пробует, только если мост не идёт, USB не подключён
-     * и своя сессия моста закрылась не только что (иначе отказ - просто AA ещё не слушает порт).
+     * Home screen tick (main). Probe only if bridge is not running, USB disconnected
+     * and own bridge session did not just end (otherwise refusal merely means AA is not yet listening).
      */
     fun autoTick(ctx: Context) {
         if (!autoWanted || autoBusy) return
@@ -353,13 +353,13 @@ object AaServerCheck {
             autoRunning = when (result) {
                 ProbeResult.ALIVE -> true
                 ProbeResult.REFUSED, ProbeResult.HUNG -> false
-                ProbeResult.ERROR -> null       // сервер сразу закрыл и т.п.: не утверждаем ни того, ни другого
+                ProbeResult.ERROR -> null       // server immediately closed, etc.: do not assert either outcome
             }
             autoAtMs = System.nanoTime() / 1_000_000
             autoBusy = false
         }
         if (refusal != null) {
-            autoBusy = false        // мост, USB или ручная проба: попробуем на следующем тике, когда освободится
+            autoBusy = false        // bridge, USB or manual probe: retry on next tick when available
             return
         }
         autoWanted = false
@@ -393,13 +393,13 @@ object AaServerCheck {
         }
     }
 
-    /** Кнопка в «Для разработчиков». null = проба пошла, onDone позовётся из рабочей нити (detail - причина при ERROR). */
+    /** Developer button. null means probe started; onDone called from worker thread (detail is reason on ERROR). */
     fun start(ctx: Context, onDone: (ProbeResult, String?) -> Unit): ManualServerCheck.Refusal? =
         checker(ctx).start { result, err -> onDone(result, err ?: if (result == ProbeResult.ERROR) probe?.lastDetail else null) }
 
-    /** AaConnector перед каждым подключением к серверу ГУ (нить коннектора, не main): ручная проба не должна держать сервер. */
+    /** AaConnector before each head unit server connection (connector thread, not main): manual probe must not hold server. */
     fun beforeBridgeConnect() {
         val c = manual ?: return
-        if (!c.awaitIdle(AWAIT_MS)) AppLog.i("SRVCHECK проба не закончилась за $AWAIT_MS мс, подключаюсь всё равно")
+        if (!c.awaitIdle(AWAIT_MS)) AppLog.i("SRVCHECK probe did not finish within $AWAIT_MS ms, connecting anyway")
     }
 }
