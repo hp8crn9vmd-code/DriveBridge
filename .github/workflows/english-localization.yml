@@ -1,0 +1,79 @@
+name: English localization verification
+on:
+  push:
+    branches: [localization/english-only]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: english-localization
+  cancel-in-progress: true
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inventory non-English scripts without altering protocol data
+        run: |
+          python3 - <<'PY'
+          import collections, json, pathlib, re, subprocess
+          # Detect non-Latin letter scripts, not punctuation or math symbols.
+          import unicodedata
+          def foreign(c):
+              return unicodedata.category(c).startswith('L') and not ('LATIN' in unicodedata.name(c, '') or ord(c)<128)
+          files=subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          report=[]
+          for name in filter(None,files):
+              p=pathlib.Path(name)
+              try:
+                  data=p.read_bytes()
+                  if b'\0' in data: continue
+                  lines=data.decode('utf-8').splitlines()
+              except (UnicodeDecodeError, OSError): continue
+              hits=[i for i,line in enumerate(lines,1) if any(map(foreign,line))]
+              if hits:
+                  kind='test or captured evidence' if '/src/test/' in name or '/src/androidTest/' in name or name.endswith('.log') else 'documentation' if name.endswith('.md') else 'source or resources'
+                  report.append({'path':name,'kind':kind,'lines':hits})
+          pathlib.Path('language-inventory.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(collections.Counter(r['kind'] for r in report),indent=2))
+          print('Files with non-Latin letters:',len(report))
+          for r in report: print(r['path'],len(r['lines']))
+          with open(__import__('os').environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f'## Translation inventory\n{len(report)} files contain non-Latin letters. This is an inventory, not a complete English-language certification. Review foreign-language protocol literals, fixtures and legal notices individually.\n')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: language-inventory
+          path: language-inventory.json
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          PLAT=$("$SDKM" --list 2>/dev/null | grep -o 'platforms;android-37[0-9A-Za-z.-]*' | sort -uV | head -1)
+          "$SDKM" --install "${PLAT:?no android-37 platform}" > /dev/null
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Run unit tests
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: localization-verification
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/test-results/testDebugUnitTest/**/*.xml
