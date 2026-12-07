@@ -1,7 +1,7 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation]
+    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,7 +69,7 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:assembleDebug
       - name: Fetch exact companion fixtures on preparation branch
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless'
         run: |
           mkdir -p tools/.companion-ci
           curl -fLsS --retry 3 -o tools/.companion-ci/source.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
@@ -78,14 +78,25 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest
       - name: Verify exact locally reconstructed companion
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless'
         run: |
           echo "7dd473a02eba308c9ba6476b51a0af31206f8bcf08adb8034d309d0af545aba7  tools/.companion-ci/verified.apk" | sha256sum -c
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           "$APKSIGNER" verify --verbose --print-certs tools/.companion-ci/verified.apk
+          # The production APK is verified above, unchanged. For instrumentation only,
+          # derive a separate companion signed by the same ephemeral debug key as the host.
+          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ]; then
+            mkdir -p android/app/build/ci-fixtures
+            "$APKSIGNER" sign --ks "$HOME/.android/debug.keystore" --ks-key-alias androiddebugkey \
+              --ks-pass pass:android --key-pass pass:android \
+              --out android/app/build/ci-fixtures/debug-companion.apk tools/.companion-ci/verified.apk
+            HOST_SIGNER=$("$APKSIGNER" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep '^Signer #1 certificate SHA-256 digest:')
+            FIXTURE_SIGNER=$("$APKSIGNER" verify --print-certs android/app/build/ci-fixtures/debug-companion.apk | grep '^Signer #1 certificate SHA-256 digest:')
+            test -n "$HOST_SIGNER" && test "$HOST_SIGNER" = "$FIXTURE_SIGNER"
+          fi
           rm -rf tools/.companion-ci
       - name: Additional quality checks
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless'
         working-directory: android
         run: ./gradlew --no-daemon :desktop-panel-sdk:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v4
@@ -95,10 +106,11 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/*.apk
             android/app/build/outputs/apk/androidTest/debug/*.apk
+            android/app/build/ci-fixtures/debug-companion.apk
             android/app/build/test-results/testDebugUnitTest/**/*.xml
 
   runtime-compatibility:
-    if: github.ref == 'refs/heads/fix/drivedeck-local-preparation'
+    if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -124,7 +136,7 @@ jobs:
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           "$SDKM" --list --channel=3 > runtime-evidence/sdk-packages.txt
           IMAGE="system-images;android-${{ matrix.api }};google_apis;x86_64"
-          if ! grep -Fq "$IMAGE " runtime-evidence/sdk-packages.txt; then
+          if ! awk -F'|' -v image="$IMAGE" '{ gsub(/^[[:space:]]+|[[:space:]]+$/, "", $1); if ($1 == image) found=1 } END { exit !found }' runtime-evidence/sdk-packages.txt; then
             echo "NOT TESTED: exact emulator image unavailable: $IMAGE" | tee runtime-evidence/unavailable.txt
             exit 1
           fi
@@ -142,8 +154,16 @@ jobs:
           test -n "$APP" && test -n "$TEST"
           adb install "$APP"
           adb install -t "$TEST"
+          probes=(branding activation-flow wireless-opt-out av-playout surface-timing)
+          if [ "$GITHUB_REF" = "refs/heads/fix/runtime-evidence-and-wireless" ]; then
+            COMPANION=$(find runtime-apks -type f -name 'debug-companion.apk' -print -quit)
+            test -n "$COMPANION"
+            adb install "$COMPANION"
+            echo "Debug-signed companion installed; not a production-release test" | tee runtime-evidence/companion-scope.txt
+            probes+=(components)
+          fi
           failed=0
-          for probe in branding activation-flow wireless-opt-out av-playout surface-timing; do
+          for probe in "${probes[@]}"; do
             adb shell am force-stop com.headswap.desk
             adb shell am force-stop com.headswap.desk.test
             log="runtime-evidence/$probe.txt"
