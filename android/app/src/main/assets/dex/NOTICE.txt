@@ -61,3 +61,13 @@ License: CURVE25519-ELISABETH-LICENSE.txt.
 Ed25519-Elisabeth 0.1.0 — MIT, copyright (c) 2019 Jack Grigg.
 Source revision: https://github.com/cryptography-cafe/ed25519-elisabeth/tree/88726844298cb42c6a37ed537bb3c387b15f246c
 License: ED25519-ELISABETH-LICENSE.txt.
+
+Okio 3.18.2 (okio and okio-jvm).
+Publication POM source: https://github.com/lysine-dev/okio/
+Release tag: parent-3.18.2; source revision: 9403a094ac98d5a6ba8bad4ec3301399796fad67.
+Copyright attribution: Square, Inc. and contributors; Apache-2.0, see OKIO-LICENSE.txt.
+
+Shizuku API 13.1.5 (aidl, api, provider, shared):
+All four archived publication POMs declare MIT and link RikkaApps/Shizuku-API.
+Version-5 server patch source reference: https://github.com/RikkaApps/Shizuku-API/commit/fc653fa67b73388be5643763d30a5b11fec2c7cb.
+Its LICENSE is identical to the bundled SHIZUKU-API-LICENSE.txt. Exact Maven binary-to-source revision remains unproven.
