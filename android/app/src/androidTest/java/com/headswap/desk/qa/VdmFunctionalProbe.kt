@@ -172,11 +172,11 @@ internal object VdmFunctionalProbe {
             }
             override fun onServiceDisconnected(name: ComponentName) { }
         }
-        fun start() {
+        fun start(threeChildren: Boolean = false) {
             lease = DelegatedDesktopAccess.begin { }
             host = VdmProbeHost.start(test, ui)
             val token = Binder()
-            gateway.beginGeneration(1, token, true)
+            gateway.beginGeneration(1, token, true, mode = if (threeChildren) DesktopModePolicy.ANDROID_DESKTOP else DesktopModePolicy.DRIVEDECK)
             val intent = Intent(context, DelegatedDesktopService::class.java)
                 .setAction(DelegatedDesktopService.BIND_ACTION_PREFIX + "vdm-functional-" + SystemClock.uptimeMillis())
                 .putExtras(Bundle().apply { putBinder(DelegatedInputGateway.EXTRA_BINDER, gateway) })

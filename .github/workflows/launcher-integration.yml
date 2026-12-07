@@ -1,0 +1,73 @@
+name: Independent Launcher runtime integration
+on:
+  push:
+    branches: [fix/launcher-runtime-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: launcher-runtime-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 32f9b6fb88f35a94b9f4b3447c4dc11bd63c048c
+          path: independent-launcher
+          persist-credentials: false
+      - name: Verify exact SDK match
+        run: |
+          diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install platforms\;android-37
+      - name: Build host and instrumentation APK
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Build independent Launcher
+        working-directory: independent-launcher
+        run: ./gradlew --no-daemon :app:assembleDebug
+      - name: Prepare emulator evidence
+        id: acceleration
+        run: |
+          mkdir -p runtime-evidence
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"
+            echo KVM > runtime-evidence/acceleration.txt
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"
+            echo Software > runtime-evidence/acceleration.txt
+          fi
+      - name: Run actual Launcher integration on API 36
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash tools/qa/launcher-integration.sh
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-integration-evidence
+          path: runtime-evidence/

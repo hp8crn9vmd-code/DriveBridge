@@ -1,0 +1,120 @@
+package com.headswap.desk.qa
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.content.ComponentName
+import android.content.Context
+import android.os.*
+import com.headswap.desk.CarLifeState
+import com.headswap.desk.component.DesktopComponents
+import com.headswap.desk.component.OfficialLauncher
+import com.headswap.desk.dex.*
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import java.io.File
+import java.util.concurrent.Executors
+
+/** Actual independent debug Launcher, production provider discovery and task placement on an owned projection.
+ * Disposable AVD only. The initial resume record is seeded; the second session must use the record saved by the Launcher. */
+internal object LauncherSplitIntegrationProbe {
+    @JvmStatic fun run(test: Instrumentation) {
+        val result = Bundle()
+        var ui: UiAutomation? = null
+        try {
+            check(Build.HARDWARE in listOf("ranchu", "goldfish")) { "Disposable emulator required" }
+            val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+            ui = automation
+            automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
+                DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
+                DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL,
+                ShellDisplayIme.PERMISSION, "android.permission.DUMP", "android.permission.WAKE_LOCK")
+            val context = test.targetContext
+            val provider = checkNotNull(DesktopComponents.installed(context,
+                ComponentName(OfficialLauncher.PACKAGE, OfficialLauncher.ACTIVITY))) { "Install the pinned independent Launcher debug APK" }
+            check(OfficialLauncher.matches(provider))
+            check(DesktopComponents.select(context, provider))
+            val settings = checkNotNull(context.packageManager.getLaunchIntentForPackage("com.android.settings")?.component)
+            val fixture = ComponentName(test.context.packageName, "com.headswap.desk.qa.KnobTarget00")
+            val seedTime = System.currentTimeMillis() - 1000L
+            val xml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name="auto_map" value="false"/><string name="resume_first">${settings.flattenToString()}</string><string name="resume_second">${fixture.flattenToString()}</string><int name="resume_ratio" value="500"/><long name="resume_observed_at" value="$seedTime"/></map>"""
+            shell(automation, "am force-stop ${OfficialLauncher.PACKAGE}")
+            val encoded = android.util.Base64.encodeToString(xml.toByteArray(), android.util.Base64.NO_WRAP)
+            shell(automation, "run-as ${OfficialLauncher.PACKAGE} sh -c 'mkdir -p shared_prefs && echo $encoded | base64 -d > shared_prefs/launcher.xml'")
+            check(readPrefs(automation).contains(settings.flattenToString())) { "Could not seed disposable Launcher prefs" }
+            shell(automation, "am force-stop com.android.settings")
+            val firstSaved = runScene(test, automation, settings, fixture, seedTime, "initial", result)
+            // No re-seeding: restart the actual projection and use the persisted observed record.
+            shell(automation, "am force-stop ${OfficialLauncher.PACKAGE}")
+            shell(automation, "am force-stop com.android.settings")
+            runScene(test, automation, settings, fixture, firstSaved, "reconnect", result)
+            result.putBoolean("reconnectUsesObservedRecord", true)
+            result.putString("scope", "Emulator only: actual Launcher APK, Settings and QA application; no physical CarLife link")
+        } catch (error: Throwable) {
+            result.putString("error", android.util.Log.getStackTraceString(error))
+        } finally {
+            DesktopComponents.clear(test.targetContext)
+            DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
+            ui?.dropShellPermissionIdentity()
+        }
+        test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
+    }
+
+    private fun runScene(test: Instrumentation, ui: UiAutomation, first: ComponentName, second: ComponentName,
+        previousTimestamp: Long, label: String, result: Bundle): Long {
+        val scene = VdmFunctionalProbe.Scene(test, ui)
+        val owner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        try {
+            scene.start(threeChildren = true)
+            EmbeddedSessionRegistry.activate(owner, scene.remote, scene.parent, calls, DesktopModePolicy.ANDROID_DESKTOP,
+                128, false, nativeLifetime = scene.gateway.nativeProducerLifetime ?: scene.remote.asBinder())
+            DexState.displayId = scene.parent; DexState.running = true; CarLifeState.running = true
+            var saved = 0L
+            var placement = emptyMap<String, Int>()
+            await(75000L, "$label: two observed tasks and saved record") {
+                val tasks = tasks(scene.context)
+                val wanted = listOf(OfficialLauncher.PACKAGE, first.packageName, second.packageName)
+                val found = wanted.associateWith { pkg ->
+                    tasks.filter { it.second == pkg && it.first > 0 && it.first != scene.parent }
+                        .map { it.first }.distinct().singleOrNull() ?: -1
+                }
+                val prefs = readPrefs(ui)
+                saved = Regex("""name="resume_observed_at" value="([0-9]+)"""").find(prefs)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                placement = found
+                found.values.all { it > 0 } && found.values.toSet().size == 3 &&
+                    saved > previousTimestamp && prefs.contains(first.flattenToString()) && prefs.contains(second.flattenToString()) &&
+                    tasks.none { it.first == 0 && it.second == OfficialLauncher.PACKAGE }
+            }
+            result.putString("${label}_displays", placement.toString())
+            result.putLong("${label}_observedTimestamp", saved)
+            scene.frames.first().save(File(scene.context.filesDir, "qa-launcher-$label.png"))
+            return saved
+        } finally {
+            EmbeddedSessionRegistry.deactivate(owner)
+            try { scene.close() } finally {
+                EmbeddedSessionRegistry.producerStopped(owner)
+                calls.shutdownNow()
+                DexState.displayId = -1; DexState.running = false; CarLifeState.running = false
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun tasks(context: Context): List<Pair<Int, String>> =
+        context.getSystemService(ActivityManager::class.java).getRunningTasks(100).mapNotNull {
+            val id = FrameworkTaskIdentityReader.read(it)?.displayId ?: return@mapNotNull null
+            id to (it.topActivity?.packageName ?: "")
+        }
+
+    private fun readPrefs(ui: UiAutomation): String = shell(ui, "run-as ${OfficialLauncher.PACKAGE} cat shared_prefs/launcher.xml")
+    private fun shell(ui: UiAutomation, command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
+    private fun await(timeout: Long, description: String, condition: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + timeout
+        while (!condition()) {
+            check(SystemClock.elapsedRealtime() < end) { description }
+            SystemClock.sleep(400)
+        }
+    }
+}
