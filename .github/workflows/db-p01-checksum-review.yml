@@ -1,4 +1,4 @@
-name: DB-P01 published dependency consistency
+name: DB-P01 Kadb targeted checksum verification
 on:
   push:
     branches: [audit/db-p01-checksum-review]
@@ -23,8 +23,21 @@ jobs:
           run-id: 47898888703
           github-token: ${{ github.token }}
           path: original-report
-      - name: Resolve artifact through verified module metadata
-        run: python3 tools/qa/verify-kadb-artifact-alias.py original-report/report.json alias-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-unreviewed-verification-candidates
+          run-id: 47896988058
+          github-token: ${{ github.token }}
+          path: candidates
+      - name: Validate pinned inputs and resolve artifact through verified module metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fx '4184778857bf56d954e73f300e56725833aaa8e8' candidates/host-sha.txt
+          grep -Fx '72b97e5d5ab8c98a160ab32a09323cbc01697baf' candidates/launcher-sha.txt
+          python3 -m py_compile tools/qa/verify-kadb-artifact-alias.py tools/qa/check-reviewed-dependency-metadata.py
+          python3 tools/qa/verify-kadb-artifact-alias.py original-report/report.json alias-evidence
+          python3 tools/qa/check-reviewed-dependency-metadata.py candidates/host/verification-metadata.xml candidates/launcher/verification-metadata.xml alias-evidence/report.json | tee alias-evidence/metadata-consistency.txt
       - name: Preserve combined report
         if: always()
         uses: actions/upload-artifact@v4
