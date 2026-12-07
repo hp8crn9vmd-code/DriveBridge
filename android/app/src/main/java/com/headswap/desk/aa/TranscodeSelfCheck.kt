@@ -165,7 +165,7 @@ object TranscodeSelfCheck {
         var dropSum = 0L                                // drop count from statsLine (windows reset on each call)
         fun stats(): String {
             val s = t.statsLine()
-            dropSum += Regex("""потеряно (\d+)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            dropSum += Regex("""dropped (\d+)""").find(s)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
             return s
         }
         t.feedConfig(cfg)
