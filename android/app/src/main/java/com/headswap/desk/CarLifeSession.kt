@@ -47,20 +47,20 @@ import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.TransportCaps
 import com.headswap.desk.link.diag.WLog
 
-/** Настройки сессии, снятые в момент старта. */
+/** Session settings captured at startup. */
 class SessionConfig(
     val screenOn: Boolean = true,
-    /** Вместе с MIC_RECORD_* слать MODULE_STATUS VR 1/0, как Baidu (prepareShowVr / prepareCloseVr). */
+    /** Send MODULE_STATUS VR 1/0 alongside MIC_RECORD_*, as Baidu does (prepareShowVr / prepareCloseVr). */
     val micVrStatus: Boolean = true,
-    /** Частота кадров: Авто (как просит ГУ) или фиксированная. В passthrough не действует. */
+    /** Frame rate: Auto (as requested by HU) or fixed. Does not apply to passthrough. */
     val fpsSetting: FpsSetting = FpsSetting.DEFAULT,
-    /** Трек, обложка и прогресс из AA (MEDIA_INFO / MEDIA_PROGRESS_BAR). */
+    /** Track, artwork and progress from AA (MEDIA_INFO / MEDIA_PROGRESS_BAR). */
     val metaMusic: Boolean = true,
-    /** Подсказки поворотов из AA (NAVI_NEXT_TURN_INFO по подписке ГУ moduleID=0). */
+    /** Turn guidance from AA (NAVI_NEXT_TURN_INFO upon HU subscription moduleID=0). */
     val metaNavi: Boolean = true,
     /** Experimental next-street text, independently switchable during the current route. */
     val metaNaviStreetNames: Boolean = false,
-    /** Поле 6 NAVI_NEXT_TURN_INFO: иконка и/или time. */
+    /** Field 6 of NAVI_NEXT_TURN_INFO: icon and/or time. */
     val naviField6: NaviField6 = NaviField6.BOTH,
     val desktopVideo: DesktopVideoSelection? = null,
     val desktopBitrateBps: Int = DesktopVideoQuality.BITRATE_CEILING_BPS,
@@ -68,20 +68,20 @@ class SessionConfig(
 )
 
 /**
- * Одна сессия с ГУ поверх транспорта (USB-поток или 6 сокетов): отвечает как MD, отдаёт мосту видео/звук/тач, пишет всё в лог.
- * Потоки: чтение и запись в транспорте (sink и onWritten сериализованы), enc-drain/render (VideoSource заглушки),
- * scheduler (статистика, watchdog тишины, отложенный MODULE_STATUS).
- * Протокол CarLife 2.0 по поведению MD Baidu CarLife 8.6.7, см. docs/carlife-v2-handshake.md.
+ * One HU session over transport (USB stream or six sockets): responds as MD, forwards video/audio/touch to bridge, logs events.
+ * Threads: transport reader/writer (sink and onWritten serialized), enc-drain/render (placeholder VideoSource),
+ * scheduler (statistics, silence watchdog, deferred MODULE_STATUS).
+ * CarLife 2.0 protocol based on Baidu CarLife 8.6.7 MD behavior; see docs/carlife-v2-handshake.md.
  */
 class CarLifeSession(
     private val transport: CarTransport,
     private val cfg: SessionConfig,
     private val bridge: AaBridgeCore,
-    /** Нагрев телефона: по нему перекодирование снижает fps и битрейт. */
+    /** Phone thermal status: transcoding reduces fps and bitrate accordingly. */
     private val thermal: ThermalSource = ThermalSource.NONE,
-    /** Состояние звонка телефона: о нём сообщаем ГУ, как Baidu (h428). */
+    /** Phone call state: report it to HU as Baidu does (h428). */
     private val calls: CallStateSource = CallStateSource.NONE,
-    /** Размер кадра из VIDEO_ENCODER_INIT ГУ (для подсказки «Как просит ГУ» в разделе для разработчиков). */
+    /** Frame dimensions from HU VIDEO_ENCODER_INIT (for the HU-requested hint in Developer settings). */
     private val onHuSize: (Int, Int) -> Unit = { _, _ -> },
     private val onNavigationInterestChanged: () -> Unit = {},
     private val onDesktopOutputLost: (owner: CarLifeSession, hadPicture: Boolean) -> Unit = { _, _ -> },
@@ -89,15 +89,15 @@ class CarLifeSession(
     private val onClosed: (String) -> Unit,
 ) : VideoSource.Listener, CarlifeLink {
 
-    /** Видео-режим хоста, снятый при подключении: одинаков для INIT_DONE, энкодера и тача в течение всей сессии. */
+    /** Host video mode captured on connection: consistent across INIT_DONE, encoder and touch throughout session. */
     @Volatile private var mode: VideoGeometry = bridge.videoMode
 
-    /** Транспорт сессии: usb-aoa, tcp-debug или tcp6. */
+    /** Session transport: usb-aoa, tcp-debug or tcp6. */
     val transportKind: String get() = transport.caps.kind
     /** A source restart must never revive a closed session or a failed channel. */
     val outputConnected: Boolean get() = !closed.get() && !transport.outputEndpointLost
 
-    /** Воздух (6 сокетов): своя лесенка битрейта, PAUSE-keepalive чаще, WL-строки видео. USB и tcp-debug - как было. */
+    /** Wireless (six sockets): separate bitrate ladder, more frequent PAUSE keepalive, WL video logs. USB and tcp-debug unchanged. */
     private val air = transport.caps == TransportCaps.TCP6
     private val bitrateProfile = if (air) BitrateProfile.WIFI else BitrateProfile.USB
     private val legacyBitratePolicy = BitratePolicy(mode.bitrate, profile = bitrateProfile)
@@ -108,7 +108,7 @@ class CarLifeSession(
     private val bitratePolicy: BitratePolicy get() = if (encodingSurface) surfaceBitratePolicy else legacyBitratePolicy
     @Volatile private var vwIdrCutMs = NEVER_MS
     private val thermalThrottle = ThermalThrottle()
-    private var thermalStatus = 0                       // только нить cl-sched
+    private var thermalStatus = 0                       // cl-sched thread only
     private var thermalHeadroom = Float.NaN
     private var headroomAtMs = NEVER_MS
     private var thermalPassthroughLogged = false
@@ -123,7 +123,7 @@ class CarLifeSession(
     private val closed = AtomicBoolean(false)
     private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "cl-sched") }
     private val metaExec = Executors.newSingleThreadExecutor { r -> Thread(r, "cl-meta").also { it.isDaemon = true } }
-    private var lastArtSrc: ByteArray? = null          // только нить cl-meta
+    private var lastArtSrc: ByteArray? = null          // cl-meta thread only
     private var lastArtJpeg = ByteArray(0)
     private val turnIcons = HashMap<Int, ByteArray>()
     @Volatile private var metaMusicOffLogged = false
@@ -150,7 +150,7 @@ class CarLifeSession(
     fun hasFreshDesktopVideo(): Boolean = !closed.get() &&
         desktopVideoDelivery.isFlowing(SystemClock.elapsedRealtime())
 
-    // протокол
+    // Protocol
     @Volatile private var matchSent = false
     private val protocolHandshake = ProtocolHandshake(cfg.screenOn, ::deviceInfo)
     private val moduleStatus = SessionModuleStatus(::sendCmd)
@@ -158,7 +158,7 @@ class CarLifeSession(
     private var pendingH = 0
     private var pendingFps = FPS
 
-    /** Целевой fps транскодера: из INIT (по настройке), в Авто меняется по FRAME_RATE_CHANGE; новый транскодер стартует с него. */
+    /** Transcoder target fps: from INIT (according to setting), Auto changes on FRAME_RATE_CHANGE; new transcoder starts with it. */
     @Volatile private var targetFps = FPS
     private val desktopFrameRate = com.headswap.desk.aa.DesktopFrameRatePolicy()
     private val mediaClock = com.headswap.desk.aa.DesktopMediaClock(System.currentTimeMillis(), System.nanoTime() / 1000)
@@ -167,28 +167,28 @@ class CarLifeSession(
     private var videoInited = false
     private var source: VideoSource? = null
     @Volatile private var csd: ByteArray? = null
-    @Volatile private var stubCropped = false      // заглушка в кадре AA, её SPS режется как у AA (h529)
+    @Volatile private var stubCropped = false      // Placeholder in AA frame, its SPS cropped like AA (h529)
     @Volatile private var csdPending = true
     @Volatile private var paused = false
 
     // Mobis CCNC (h242)
-    private var mobisApplied = false                    // нить чтения: реакции флага уже включены
+    private var mobisApplied = false                    // Reader thread: flag-specific behavior already enabled
     private var mobisMicScheduled = false
     @Volatile private var huFeatureItems: List<Pair<String, Int>>? = null
     private var mobisBeatLogged = false
     private var mobisAdaptLogged = false
-    // потолок размера IDR (h242): у транскодера и заглушки свой, каждый ведёт битрейт своего энкодера
+    // IDR size ceiling (h242): transcoder and placeholder each manage their own encoder bitrate.
     private val mobisAaCeiling = IdrBitrateCeiling(AaBridgeCore.MOBIS_BITRATE)
     private val mobisStubCeiling = IdrBitrateCeiling(AaBridgeCore.MOBIS_BITRATE)
 
-    // находки для итогового резюме
+    // Findings for final summary
     private var huVersion = "-"
     private var sawAuthRequest = false
     private var authRandom: String? = null
-    /** brand + model + sdk из отправленного MD_INFO: ключ ветки авторизации 2.0. */
+    /** brand + model + sdk from sent MD_INFO: key for authentication 2.0 branch. */
     private var mdInfoKey = ""
     private var huAuthResult: String? = null
-    private var touchMode = "не было тачей"
+    private var touchMode = "no touch events"
     private var touchCount = 0
     private var maxFingers = 0
     private var lastMoveFingers = 0
@@ -200,7 +200,7 @@ class CarLifeSession(
     private var requested = "-"
     private var chosen = "-"
 
-    // видео статистика
+    // Video statistics
     @Volatile private var lastVideoTx = 0L
     private var idleBeatLogged = false
     private var vFrames = 0L
@@ -209,36 +209,36 @@ class CarLifeSession(
     private var vBeats = 0L
     private var vDropped = 0L
     private var audioTx = 0L
-    private var ttsTxSinceInit = 0       // TTS_DATA после последнего TTS_INIT: первые TTS_TX_LOGGED с временем отправки
+    private var ttsTxSinceInit = 0       // TTS_DATA after last TTS_INIT: first TTS_TX_LOGGED with send time
     @Volatile private var micRxPackets = 0L
     @Volatile private var micRxBytes = 0L
-    /** Когда сами слали MODULE_STATUS VR=1: ответный MODULE_CONTROL VR=1 сразу после него считаем эхом. */
+    /** When we sent MODULE_STATUS VR=1: an immediate reply MODULE_CONTROL VR=1 is treated as an echo. */
     @Volatile private var lastOwnVrOnMs = 0L
 
-    // заглушка (VideoSource с текстом) или AA-видео; переключается ядром моста
+    // Placeholder (text VideoSource) or AA video; switched by bridge core
     private val videoLock = Any()
     private val srcLock = Any()
     @Volatile private var bannerText: String? = null
     @Volatile private var acceptEncoder = true
     @Volatile private var carlifeStarted = false
-    private val vrReassembler = DataReassembler()  // h425: Delphi режет VR MIC_DATA на кадры по 256 Б
+    private val vrReassembler = DataReassembler()  // h425: Delphi splits VR MIC_DATA into 256-byte frames
 
     fun start() {
         DesktopConnectionState.attach(desktopVideoDelivery)
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
-        AppLog.i("сессия: старт")
+        AppLog.i("session: start")
         CarLifeState.resetSession()
         CarLifeState.videoMode = mode
         CarLifeState.densityOverride = bridge.densityOverride
         AppLog.i(mode.describe(bridge.densityOverride))
-        AppLog.i("сессия: транспорт=${transport.caps.kind} (${transport.label})")
+        AppLog.i("session: transport=${transport.caps.kind} (${transport.label})")
         WLog.ev(WLog.LINK, "session", "transport" to transport.caps.kind)
         if (air) {
             WLog.ev(WLog.VIDEO, "policy", "profile" to bitratePolicy.profile.name, "startKbps" to bitratePolicy.startBps / 1000,
                 "ceilingKbps" to bitratePolicy.ceilingBps / 1000, "mode" to mode.label, "transcode" to bridge.transcodeEnabled)
         }
-        CarLifeState.status = "соединено, жду HU_PROTOCOL_VERSION"
+        CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
         sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
         sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
@@ -250,10 +250,10 @@ class CarLifeSession(
         val callsOn = calls.start { state ->
             try {
                 sched.execute { onCallState(state) }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {   // сессия уже закрывается
+            } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
             }
         }
-        AppLog.i("звонки: ${if (callsOn) "слежу (VW CNS2 Delphi: сообщаю ГУ MODULE_STATUS PHONE + TELE_STATE)" else "не слежу (флажок выкл или нет READ_PHONE_STATE)"}")
+        AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -315,7 +315,7 @@ class CarLifeSession(
     private fun replyToSubscribe(request: ByteArray) {
         val done = Msgs.subscribeDone(request, navigation = navigationEnabled, music = cfg.metaMusic)
         if (done == null) {
-            AppLog.i("== CARLIFE_DATA_SUBSCRIBE не разобрался, не отвечаю (как Baidu)")
+            AppLog.i("== CARLIFE_DATA_SUBSCRIBE parse failed, not replying (as Baidu)")
             return
         }
         val ids = Msgs.subscribeIds(request)
@@ -337,42 +337,42 @@ class CarLifeSession(
         }
     }
 
-    /** Нить cl-sched. Последнее состояние звонка, отправленное ГУ. */
+    /** cl-sched thread. Last call state sent to HU. */
     private var callState = CallStateSource.IDLE
 
     /**
-     * Как Baidu PhoneManager.onCallStateChanged: RINGING - MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING,
-     * OFFHOOK - PHONE=2 + OUTGOING, IDLE - PHONE=0 + IDLE + FOREGROUND. Номер в INCOMING не кладём (нет READ_CALL_LOG).
-     * Первое IDLE при подписке не шлём: PHONE=0 уже ушёл в стартовом списке модулей.
+     * As in Baidu PhoneManager.onCallStateChanged: RINGING - MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING,
+     * OFFHOOK - PHONE=2 + OUTGOING, IDLE - PHONE=0 + IDLE + FOREGROUND. Do not include number in INCOMING (no READ_CALL_LOG).
+     * Do not send initial IDLE on subscription: PHONE=0 was already sent in initial module list.
      */
     private fun onCallState(state: Int) {
         if (closed.get()) return
-        // h425: мост узнаёт о звонке первым и независимо от рукопожатия и дедупа ниже: на VW CNS2 Delphi хвост музыки
-        // надо гасить до того, как ГУ уйдёт в своё окно звонка; стартовое состояние новой сессии тоже должно дойти до моста
+        // h425: bridge learns call state first, independently of handshake and dedup below: on VW CNS2 Delphi, queued music
+        // must be cleared before HU enters its call window; initial state of new session must also reach bridge.
         bridge.onPhoneCallState(state)
         if (state == callState) return
         callState = state
         if (!matchSent) {
-            AppLog.i("звонки: state=$state до рукопожатия, ГУ не сообщаю")
+            AppLog.i("calls: state=$state before handshake, not reporting to HU")
             return
         }
-        if (!bridge.huVwCns2Delphi) {       // h428-путь проверен только под задачу h425; другим ГУ звонок не сообщаем
-            AppLog.i("звонки: state=$state, ГУ не VW CNS2 Delphi, не сообщаю")
+        if (!bridge.huVwCns2Delphi) {       // h428 path verified only for h425; do not report calls to other HUs
+            AppLog.i("calls: state=$state, HU is not VW CNS2 Delphi, not reporting")
             return
         }
         when (state) {
             CallStateSource.RINGING -> {
-                AppLog.i("-> ГУ: звонок входящий: MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING", true)
+                AppLog.i("-> HU: incoming call: MODULE_STATUS PHONE=1 + TELE_STATE_CHANGE_INCOMING", true)
                 sendModuleStatus(MODULE_PHONE, 1)
                 sendCmd(Msg.TELE_STATE_CHANGE_INCOMING, null)
             }
             CallStateSource.OFFHOOK -> {
-                AppLog.i("-> ГУ: звонок разговор/исходящий: MODULE_STATUS PHONE=2 + TELE_STATE_CHANGE_OUTGOING", true)
+                AppLog.i("-> HU: active/outgoing call: MODULE_STATUS PHONE=2 + TELE_STATE_CHANGE_OUTGOING", true)
                 sendModuleStatus(MODULE_PHONE, 2)
                 sendCmd(Msg.TELE_STATE_CHANGE_OUTGOING, null)
             }
             else -> {
-                AppLog.i("-> ГУ: звонок закончен: MODULE_STATUS PHONE=0 + TELE_STATE_CHANGE_IDLE + FOREGROUND", true)
+                AppLog.i("-> HU: call ended: MODULE_STATUS PHONE=0 + TELE_STATE_CHANGE_IDLE + FOREGROUND", true)
                 sendModuleStatus(MODULE_PHONE, 0)
                 sendCmd(Msg.TELE_STATE_CHANGE_IDLE, null)
                 sendCmd(Msg.FOREGROUND, null)
@@ -392,7 +392,7 @@ class CarLifeSession(
         desktopVideoDelivery.close()
         DesktopConnectionState.detach(desktopVideoDelivery)
         desktopAudioOutputLease.close()
-        AppLog.i("сессия: закрытие, причина: $reason")
+        AppLog.i("session: closing, reason: $reason")
         bridge.onCarlifeClosed(this)
         if (air) {
             WLog.ev(WLog.VIDEO, "summary", "frames" to vFrames, "dropped" to vDropped, "overflows" to overflows, "maxQueue" to maxQueueFrames,
@@ -402,7 +402,7 @@ class CarLifeSession(
         WLog.ev(WLog.LINK, "session-end", "transport" to transport.caps.kind, "aliveS" to (SystemClock.elapsedRealtime() - t0) / 1000, "why" to reason)
         logSummary(reason)
         calls.stop()
-        CarLifeState.status = "закрыто: $reason"
+        CarLifeState.status = "closed: $reason"
         try {
             sched.shutdownNow()
             metaExec.shutdownNow()
@@ -411,39 +411,39 @@ class CarLifeSession(
         try {
             source?.stop()
         } catch (e: Exception) {
-            AppLog.e("остановка видео", e)
+            AppLog.e("stopping video", e)
         }
         source = null
         transport.close()
-        AppLog.i("сессия: закрыта")
+        AppLog.i("session: closed")
         onClosed(reason)
     }
 
-    // ---------------- чтение ----------------
+    // ---------------- reading ----------------
 
     private fun dispatch(chan: Int, inner: ByteArray) {
         if (Ch.isCmdStyle(chan)) {
             val m = Wire.parseCmd(inner)
             if (m == null) {
-                AppLog.i("RX ${Ch.name(chan)} слишком короткое inner (${inner.size} байт)")
+                AppLog.i("RX ${Ch.name(chan)} inner too short (${inner.size} bytes)")
                 return
             }
             rxByType.merge(m.type, 1, Int::plus)
             val decoded = if (m.body.isEmpty()) null else ProtocolLogPolicy.protobuf(m.body, Schemas.byType[m.type])
             val note = (if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else "") +
                 (if (m.resv != 0) " [resv=${m.resv}]" else "") +
-                (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [схемы нет]" else "")
+                (if (Schemas.byType[m.type] == null && m.body.isNotEmpty()) " [no schema]" else "")
             val quiet = m.type == Msg.TOUCH_ACTION_MOVE || (m.type == Msg.TOUCH_ACTION && touchCount > 20 && isMove(m.body))
             AppLog.msg("RX", chan, inner.size, m.type, m.declaredLen, decoded, inner, ui = !quiet, note = note)
             if (chan == Ch.CMD) onCmd(m) else onTouch(m)
         } else {
             val whole = if (chan == Ch.VR) vrReassembler.feed(inner) ?: return else inner
             if (chan == Ch.VR && vrReassembler.assembled == 1 && whole !== inner) {
-                AppLog.i("RX VR: ГУ режет сообщение на кадры по ${vrReassembler.firstFragment} Б, собираю (${whole.size} Б)")
+                AppLog.i("RX VR: HU splits message into ${vrReassembler.firstFragment}-byte frames, reassembling (${whole.size} bytes)")
             }
             val m = Wire.parseData(whole)
             if (m == null) {
-                AppLog.i("RX ${Ch.name(chan)} слишком короткое inner (${inner.size} байт)")
+                AppLog.i("RX ${Ch.name(chan)} inner too short (${inner.size} bytes)")
                 return
             }
             rxByType.merge(m.type, 1, Int::plus)
@@ -456,12 +456,12 @@ class CarLifeSession(
         }
     }
 
-    /** Микрофон ГУ (VR 0x58001): тело = PCM16 mono 16 кГц, шифрования нет. В лог: первый пакет и каждый 200-й. */
+    /** HU microphone (VR 0x58001): body = PCM16 mono 16 kHz, unencrypted. Log first packet and every 200th. */
     private fun onMicData(m: DataMsg) {
         micRxPackets++
         micRxBytes += m.data.size
         if (micRxPackets == 1L || micRxPackets % 200 == 0L) {
-            AppLog.i("RX VR MIC_DATA len=${m.data.size} time=${m.time}${if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else ""} #$micRxPackets, всего $micRxBytes Б", ui = micRxPackets == 1L)
+            AppLog.i("RX VR MIC_DATA len=${m.data.size} time=${m.time}${if (m.truncated) " [TRUNCATED declared=${m.declaredLen}]" else ""} #$micRxPackets, total $micRxBytes bytes", ui = micRxPackets == 1L)
         }
         if (m.truncated || m.data.isEmpty()) return
         bridge.onCarlifeMicData(m.data)
@@ -479,30 +479,30 @@ class CarLifeSession(
             Msg.HU_PROTOCOL_VERSION -> {
                 val reply = protocolHandshake.accept(m)
                 if (reply == null) {
-                    AppLog.i("== HU_PROTOCOL_VERSION некорректен или отличается от принятой версии $huVersion; игнор")
+                    AppLog.i("== HU_PROTOCOL_VERSION invalid or differs from accepted version $huVersion; ignoring")
                     return
                 }
                 if (reply.repeated) {
                     // Software reconnect can leave AOA open. Replay our greeting, preserving
                     // the active display/encoder; the following START requests a fresh IDR.
-                    AppLog.i("== ПОВТОРНЫЙ HU_PROTOCOL_VERSION $huVersion: повторяю стартовую пачку без перезапуска рабочего стола")
+                    AppLog.i("== REPEATED HU_PROTOCOL_VERSION $huVersion: resending startup batch without restarting desktop")
                     for (c in reply.commands) sendCmd(c.type, c.body)
                     return
                 }
                 huVersion = "${reply.major}.${reply.minor}"
-                CarLifeState.protocol = "ГУ шлёт версию $huVersion"
-                AppLog.i("== ВЕРСИЯ ПРОТОКОЛА ГУ: major=${reply.major} minor=${reply.minor}")
+                CarLifeState.protocol = "HU sends version $huVersion"
+                AppLog.i("== HU PROTOCOL VERSION: major=${reply.major} minor=${reply.minor}")
                 WLog.ev(WLog.HS, "HU_PROTOCOL_VERSION", "version" to huVersion)
                 matchSent = true
-                // стартовая пачка сразу, ничего не ждём от ГУ: MATCH, FOREGROUND, SCREEN_ON, MD_INFO
+                // Send startup batch immediately, without waiting for HU: MATCH, FOREGROUND, SCREEN_ON, MD_INFO.
                 mdInfoKey = reply.mdInfoKey
                 for (c in reply.commands) sendCmd(c.type, c.body)
                 try {
                     sched.schedule({ moduleStatus.sendList(reply.major) }, Handshake.MODULE_STATUS_DELAY_MS, TimeUnit.MILLISECONDS)
                 } catch (_: java.util.concurrent.RejectedExecutionException) {
-                    // сессия уже закрывается
+                    // Session already closing.
                 }
-                CarLifeState.status = "handshake: стартовая пачка отправлена"
+                CarLifeState.status = "handshake: startup batch sent"
             }
             Msg.HU_INFO -> {
                 huInfo = ProtocolLogPolicy.protobuf(m.body, Schemas.deviceInfo) ?: "<omitted>"
@@ -514,7 +514,7 @@ class CarLifeSession(
                 }
                 applyMobis()
                 logDesay()
-                // ответа нет: Baidu только сохраняет (CarlifeDeviceInfoManager.setCarDeviceInfo)
+                // No reply: Baidu only stores it (CarlifeDeviceInfoManager.setCarDeviceInfo).
             }
             Msg.STATISTIC_INFO -> {
                 huStatistic = ProtocolLogPolicy.protobuf(m.body, Schemas.statisticsInfo) ?: "<omitted>"
@@ -535,39 +535,39 @@ class CarLifeSession(
                 val rndStr = rnd?.toString(Charsets.UTF_8)
                 authRandom = rnd?.let { "<${it.size} bytes>" }
                 val v2 = Handshake.isAuthV2(rndStr)
-                AppLog.i("== ГУ ШЛЁТ HU_AUTHEN_REQUEST randomValue=$authRandom")
-                AppLog.i("== AUTHEN randomValue ${if (v2) "начинается с \"2.0;\"" else "не начинается с \"2.0;\""}")
-                CarLifeState.auth = "HU_AUTHEN_REQUEST пришёл, ${if (v2) "2.0;" else "не 2.0;"}"
-                // как Baidu 8.6.7 (PrivateKeyManager.encryptContentProcess): сразу по запросу подпись приватным ключом Baidu,
-                // для "2.0;" md5-код от MD_INFO; MD_AUTHEN_RESULT{true} по-прежнему уходит после STATISTIC_INFO
-                // Mobis CCNC (h242) шлёт "1": у Baidu versionVerify падает на substring(-1), ответа нет вовсе - делаем так же
+                AppLog.i("== HU SENDS HU_AUTHEN_REQUEST randomValue=$authRandom")
+                AppLog.i("== AUTHEN randomValue ${if (v2) "starts with \"2.0;\"" else "does not start with \"2.0;\""}")
+                CarLifeState.auth = "HU_AUTHEN_REQUEST received, ${if (v2) "2.0;" else "not 2.0;"}"
+                // As in Baidu 8.6.7 (PrivateKeyManager.encryptContentProcess): signature requested immediately using the Baidu private key,
+                // for "2.0;" MD_INFO md5 code; MD_AUTHEN_RESULT{true} is still sent after STATISTIC_INFO.
+                // Mobis CCNC (h242) sends "1": Baidu versionVerify fails on substring(-1) and sends no response; preserve this behavior.
                 val baiduSilent = bridge.huMobisNx4c && rndStr != null && !HuAuth.isV2Branch(rndStr) && !rndStr.contains('_')
                 val enc = if (rndStr == null || baiduSilent) null else try {
                     HuAuth.encryptValue(rndStr, mdInfoKey)
                 } catch (e: Exception) {
-                    AppLog.e("подпись HU_AUTHEN_REQUEST", e)
+                    AppLog.e("HU_AUTHEN_REQUEST signature", e)
                     null
                 }
                 if (enc == null) {
-                    AppLog.i("на HU_AUTHEN_REQUEST не отвечаю (${when {
-                        rndStr == null -> "нет randomValue"
-                        baiduSilent -> "Mobis CCNC: randomValue без \"2.0;\" и \"_\", Baidu тут молчит"
-                        else -> "подпись не вышла"
+                    AppLog.i("not replying to HU_AUTHEN_REQUEST (${when {
+                        rndStr == null -> "no randomValue"
+                        baiduSilent -> "Mobis CCNC: randomValue without \"2.0;\" and \"_\", Baidu stays silent"
+                        else -> "signature failed"
                     }})")
                 } else {
-                    if (rndStr != null && HuAuth.isV2Branch(rndStr)) AppLog.i("== AUTHEN 2.0: md5 от \"CARLIFE\" + \"$mdInfoKey\" + дата")
-                    AppLog.i("== отвечаю MD_AUTHEN_RESPONSE encryptValue=$enc")
-                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE отправлен"
+                    if (rndStr != null && HuAuth.isV2Branch(rndStr)) AppLog.i("== AUTHEN 2.0: md5 of \"CARLIFE\" + \"$mdInfoKey\" + date")
+                    AppLog.i("== replying MD_AUTHEN_RESPONSE encryptValue=$enc")
+                    CarLifeState.auth += ", MD_AUTHEN_RESPONSE sent"
                     sendCmd(Msg.MD_AUTHEN_RESPONSE, Msgs.authenResponse(enc))
                 }
             }
             Msg.HU_FEATURE_CONFIG_RESPONSE -> onFeatureConfig(m)
             Msg.BT_START_IDENTIFY_REQ -> {
-                // Baidu BtDeviceManager :436-457: без HFP с ГУ и BLUETOOTH_AUTO_CONNECT - status=0 с адресом ГУ.
-                // Остальным ГУ не отвечаем, как раньше (живут и без ответа)
+                // Baidu BtDeviceManager :436-457: without HU HFP and BLUETOOTH_AUTO_CONNECT, status=0 with HU address.
+                // Do not reply to other HUs, as before (they work without a reply).
                 val addr = PbReader.parse(m.body)?.let { PbReader.str(it, 1) }
                 if (bridge.huMobisNx4c && !addr.isNullOrEmpty()) {
-                    AppLog.i("== BT_START_IDENTIFY_REQ $addr: Mobis CCNC, отвечаю BT_IDENTIFY_RESULT_IND status=0")
+                    AppLog.i("== BT_START_IDENTIFY_REQ $addr: Mobis CCNC, replying BT_IDENTIFY_RESULT_IND status=0")
                     sendCmd(Msg.BT_IDENTIFY_RESULT_IND, Msgs.btIdentifyResult(0, addr))
                 }
             }
@@ -575,7 +575,7 @@ class CarLifeSession(
             Msg.CARLIFE_DATA_SUBSCRIBE_START, Msg.CARLIFE_DATA_SUBSCRIBE_STOP -> synchronized(bridge) {
                 val on = m.type == Msg.CARLIFE_DATA_SUBSCRIBE_START
                 val ids = Msgs.subscribeIds(m.body)
-                // навигация выключена в настройках: подписку ГУ не передаём, NAVI_NEXT_TURN_INFO не уйдёт
+                // Navigation disabled in settings: do not forward HU subscription, so NAVI_NEXT_TURN_INFO will not be sent.
                 if (SUB_NAVI in ids) {
                     naviHud = HudSubscription(on)
                     naviExplicitlyStopped = !on
@@ -584,18 +584,18 @@ class CarLifeSession(
                 if (MetaRelay.SUB_MUSIC in ids) musicHud = HudSubscription(on && cfg.metaMusic)
                 val pass = ids.filter { (it != SUB_NAVI || navigationEnabled) && (it != MetaRelay.SUB_MUSIC || cfg.metaMusic) }
                 AppLog.i("== SUBSCRIBE_${if (on) "START" else "STOP"} moduleID=$ids" +
-                    (if (pass.size != ids.size) ", навигация выключена в настройках" else ""))
+                    (if (pass.size != ids.size) ", navigation disabled in settings" else ""))
                 bridge.onCarlifeSubscribe(pass, on, this)
                 updateGuidanceInterest()
             }
             Msg.VIDEO_ENCODER_JPEG -> {
-                AppLog.i("== ГУ просит JPEG-режим видео: отвечаю ACK, но шлю только H.264")
+                AppLog.i("== HU requests JPEG video mode: replying ACK, but sending only H.264")
                 sendCmd(Msg.VIDEO_ENCODER_JPEG_ACK, null)
             }
             Msg.REQUEST_MD_THEME_STATE -> {
-                // наша тема = последняя, что прислало ГУ (её же показывает AA), до CHANGE_MD_THEME - светлая
+                // Our theme is the last one sent by HU (AA displays it too); light before CHANGE_MD_THEME.
                 val mode = bridge.huTheme
-                AppLog.i("== REQUEST_MD_THEME_STATE: отвечаю themeModes=$mode (${AaBridgeCore.themeName(mode)})")
+                AppLog.i("== REQUEST_MD_THEME_STATE: replying themeModes=$mode (${AaBridgeCore.themeName(mode)})")
                 sendCmd(Msg.RESPONSE_MD_THEME_STATE, Msgs.themeState(mode))
             }
             Msg.CHANGE_MD_THEME -> {
@@ -615,15 +615,15 @@ class CarLifeSession(
                 paused = true
                 desktopAv.reset(false)
                 desktopVideoDelivery.pause()
-                if (pauseHeartbeatHu) { // первый heartbeat сразу; Desay по USB - как раньше, через 2 с
+                if (pauseHeartbeatHu) { // First heartbeat immediately; Desay USB unchanged, after 2 s.
                     lastVideoTx = 0L
                     pauseHeartbeat()
                 }
                 bridge.onCarlifePause()
-                AppLog.i("видео: PAUSE, кадры не шлю")
+                AppLog.i("video: PAUSE, not sending frames")
             }
             Msg.VIDEO_ENCODER_RESET -> {
-                AppLog.i("видео: RESET, прошу ключевой кадр")
+                AppLog.i("video: RESET, requesting keyframe")
                 source?.requestKeyFrame()
                 bridge.onCarlifeKeyFrameRequest()
             }
@@ -636,53 +636,53 @@ class CarLifeSession(
                     onFrameRateChange(fps)
                     sendCmd(Msg.VIDEO_ENCODER_FRAME_RATE_CHANGE_DONE, Msgs.frameRate(fps))
                 } else {
-                    AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps вне 3..${if (cfg.desktopVideo != null) 60 else 30}, игнор")
+                    AppLog.i("video: FRAME_RATE_CHANGE fps=$fps outside 3..${if (cfg.desktopVideo != null) 60 else 30}, ignoring")
                 }
             }
             Msg.MODULE_CONTROL -> {
-                // ГУ спрашивает состояние модуля (moduleID=3 MUSIC; Desay G6S шлёт пачку status=1 после хендшейка и
-                // при возврате на CarLife-музыку): отвечаем по факту, играет ли MEDIA, или по решению моста
+                // HU asks module state (moduleID=3 MUSIC; Desay G6S sends bursts of status=1 after handshake and
+                // upon returning to CarLife music): reply based on actual MEDIA playback or bridge decision.
                 val f = PbReader.parse(m.body)
                 val module = f?.let { PbReader.int(it, 1) }
                 val status = f?.let { PbReader.int(it, 2) }
                 if (module == CarlifeAudio.MODULE_MUSIC && AaBridgeCore.MODULE_MUSIC_ENABLED) {
                     val on = bridge.onCarlifeMusicControl(status)
-                    AppLog.i("== MODULE_CONTROL MUSIC status=$status, отвечаю MODULE_STATUS MUSIC=${if (on) 1 else 0}", ui = false)
+                    AppLog.i("== MODULE_CONTROL MUSIC status=$status, replying MODULE_STATUS MUSIC=${if (on) 1 else 0}", ui = false)
                     sendModuleStatus(CarlifeAudio.MODULE_MUSIC, if (on) 1 else 0)
                     if (status == 1 && on) bridge.onMusicSourceSelected(this)
                 } else if (module == MODULE_VR) {
-                    // Кнопка голоса на ГУ/руле: Baidu на VR=1 открывает голосовой ввод (openVrAndDialog), 0/3 - закрывает
+                    // Voice button on HU/steering wheel: Baidu opens voice input on VR=1 (openVrAndDialog), closes on 0/3.
                     val sinceOwn = SystemClock.elapsedRealtime() - lastOwnVrOnMs
                     when {
-                        status != 1 -> AppLog.i("== MODULE_CONTROL VR status=$status: игнор")
-                        sinceOwn < VR_ECHO_MS -> AppLog.i("== MODULE_CONTROL VR=1 через $sinceOwn мс после нашего VR=1: эхо, игнор")
+                        status != 1 -> AppLog.i("== MODULE_CONTROL VR status=$status: ignoring")
+                        sinceOwn < VR_ECHO_MS -> AppLog.i("== MODULE_CONTROL VR=1 $sinceOwn ms after our VR=1: echo, ignoring")
                         else -> bridge.onCarlifeVoiceKey()
                     }
                 }
             }
             Msg.BT_HFP_CONNECTION -> {
-                // поле 1: 2 = телефон подключился к ГУ по BT, 0 = отключился; после подключения AA сам запускает автоплей
+                // Field 1: 2 = phone connected to HU via BT, 0 = disconnected; after connection AA starts autoplay itself.
                 val state = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
                 bridge.onHuBtHfpConnection(state)
             }
-            Msg.MD_EXIT -> close("ГУ прислало MD_EXIT")
-            else -> Unit // всё остальное только в логе
+            Msg.MD_EXIT -> close("HU sent MD_EXIT")
+            else -> Unit // Everything else is logged only.
         }
     }
 
     /** Native desktop honors the HU ceiling, including 3..9 FPS. Legacy AA retains its 10 FPS floor and fixed modes. */
     private fun onFrameRateChange(fps: Int) {
         if (bridge.huMobisNx4c && cfg.desktopVideo == null) {
-            AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, Mobis CCNC: отвечаю DONE, энкодер держит ${AaBridgeCore.MOBIS_FPS} fps, как Baidu")
+            AppLog.i("video: FRAME_RATE_CHANGE fps=$fps, Mobis CCNC: replying DONE, encoder retains ${AaBridgeCore.MOBIS_FPS} fps as Baidu")
             return
         }
         if (!bridge.transcodeEnabled) {
-            AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, passthrough: частота не регулируется, энкодер AA не трогаю")
+            AppLog.i("video: FRAME_RATE_CHANGE fps=$fps, passthrough: rate not adjustable, leaving AA encoder unchanged")
             return
         }
         val fixed = if (cfg.desktopVideo == null) cfg.fpsSetting.fixed else null
         if (fixed != null) {
-            AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, настройка фиксирована на $fixed: отвечаю DONE, частоту не меняю")
+            AppLog.i("video: FRAME_RATE_CHANGE fps=$fps, setting fixed at $fixed: replying DONE, retaining rate")
             return
         }
         val wanted = if (cfg.desktopVideo != null) fps else maxOf(fps, Handshake.MIN_APPLIED_FPS)
@@ -692,9 +692,9 @@ class CarLifeSession(
         targetFps = applied
         val capped = thermalThrottle.capFps(if (cfg.desktopVideo != null) minOf(applied, desktopFrameRate.current) else applied)
         val live = applyEncoderFps()
-        val hu = if (applied != wanted) ", потолок ГУ $applied" else ""
-        val heat = if (capped != applied) ", из-за нагрева $capped" else ""
-        AppLog.i("видео: FRAME_RATE_CHANGE fps=$fps, целевой fps $old -> $applied$hu$heat${if (live) "" else " (транскодер ещё не создан, применится при старте)"}")
+        val hu = if (applied != wanted) ", HU ceiling $applied" else ""
+        val heat = if (capped != applied) ", thermal cap $capped" else ""
+        AppLog.i("video: FRAME_RATE_CHANGE fps=$fps, target fps $old -> $applied$hu$heat${if (live) "" else " (transcoder not created yet, applies on startup)"}")
     }
 
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
@@ -716,18 +716,18 @@ class CarLifeSession(
         val rf = f?.let { PbReader.int(it, 3) } ?: 0
         requested = "${rw}x$rh fps=$rf"
         if (rw > 0 && rh > 0) onHuSize(rw, rh)
-        AppLog.i("== ГУ ПРОСИТ РАЗРЕШЕНИЕ: ${rw}x$rh fps=$rf")
+        AppLog.i("== HU REQUESTS RESOLUTION: ${rw}x$rh fps=$rf")
         WLog.ev(WLog.HS, "VIDEO_ENCODER_INIT", "size" to "${rw}x$rh", "fps" to rf)
         if (videoInited && pendingW > 0) {
-            // как VideoMsgHandler (:84-88): повторный INIT -> только INIT_DONE с прежним размером
-            AppLog.i("== повторный INIT, отвечаю INIT_DONE ${pendingW}x$pendingH fps=$pendingFps")
+            // As in VideoMsgHandler (:84-88): repeated INIT -> INIT_DONE only, with previous size.
+            AppLog.i("== repeated INIT, replying INIT_DONE ${pendingW}x$pendingH fps=$pendingFps")
             sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(pendingW, pendingH, pendingFps))
             return
         }
         resolveDesktopGeometry(rw, rh)
-        // размер задаёт видео-режим (по умолчанию 1280x720 fps 30: ГУ Honda принимает и показывает целиком, проверено в машине)
-        val (w, h, why) = Triple(mode.outW, mode.outH, "мост: режим ${mode.label}")
-        // Mobis CCNC (h242): INIT_DONE с тем fps, что просила ГУ, а энкодер Baidu при этом идёт на 20 fps
+        // Size is determined by video mode (default 1280x720 fps 30: Honda HU accepts and displays it fully, tested in vehicle).
+        val (w, h, why) = Triple(mode.outW, mode.outH, "bridge: mode ${mode.label}")
+        // Mobis CCNC (h242): INIT_DONE echoes requested fps while Baidu encoder runs at 20 fps.
         val mobis = bridge.huMobisNx4c
         val fps = if (mobis) (if (rf in 1..30) rf else Handshake.DEFAULT_FPS) else chooseVideoFps(rf)
         pendingW = w
@@ -736,23 +736,23 @@ class CarLifeSession(
         targetFps = if (mobis && cfg.desktopVideo == null) AaBridgeCore.MOBIS_FPS
             else if (cfg.desktopVideo != null) DesktopVideoQuality.chooseFps(FpsSetting.AUTO, fps, huMaxFps()) else fps
         desktopFrameRate.reset(targetFps)
-        if (mobis) AppLog.i("видео: Mobis CCNC, INIT_DONE fps=$fps, энкодер $targetFps fps, потолок ${AaBridgeCore.MOBIS_BITRATE / 1000} кбит/с VBR")
+        if (mobis) AppLog.i("video: Mobis CCNC, INIT_DONE fps=$fps, encoder $targetFps fps, ceiling ${AaBridgeCore.MOBIS_BITRATE / 1000} kbps VBR")
         videoInited = true
         chosen = "${w}x$h ($why)"
-        AppLog.i("== ОТВЕЧАЮ INIT_DONE ${w}x$h fps=$fps ($why; ГУ просит fps=$rf, настройка ${cfg.fpsSetting.name}${if (bridge.transcodeEnabled) "" else ", passthrough: частота не регулируется"})")
-        CarLifeState.video = "ГУ просит $requested, кодирую ${w}x$h"
+        AppLog.i("== REPLYING INIT_DONE ${w}x$h fps=$fps ($why; HU requests fps=$rf, setting ${cfg.fpsSetting.name}${if (bridge.transcodeEnabled) "" else ", passthrough: rate not adjustable"})")
+        CarLifeState.video = "HU requests $requested, encoding ${w}x$h"
         sendCmd(Msg.VIDEO_ENCODER_INIT_DONE, Msgs.videoEncoderInfo(w, h, fps))
         sendCmd(Msg.FOREGROUND, null)
-        // VW Tharu XR 2026 (CarLife 2.1) после INIT_DONE START не шлёт, ждёт видео и через ~5.5 с рвёт USB
+        // VW Tharu XR 2026 (CarLife 2.1) sends no START after INIT_DONE, waits for video and breaks USB after ~5.5 s.
         try {
             sched.schedule({
                 if (!closed.get() && !carlifeStarted) {
-                    AppLog.i("== START не пришёл за ${Handshake.START_FALLBACK_MS} мс после INIT_DONE: стартую видео сам")
+                    AppLog.i("== START not received within ${Handshake.START_FALLBACK_MS} ms after INIT_DONE: starting video locally")
                     onVideoStart()
                 }
             }, Handshake.START_FALLBACK_MS, TimeUnit.MILLISECONDS)
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // сессия уже закрывается
+            // Session already closing.
         }
     }
 
@@ -761,28 +761,28 @@ class CarLifeSession(
     private fun logDesay() {
         if (!bridge.huDesayG6S || desayLogged) return
         desayLogged = true
-        AppLog.i("== ГУ Desay G6S: маршрутный NAVI=1 выключен")
+        AppLog.i("== HU Desay G6S: route NAVI=1 disabled")
     }
 
     /**
-     * Mobis CCNC (h242): реакции режима Baidu, которым нужен флаг ещё до STATISTIC_INFO. Флаг приходит по HU_INFO
-     * (запасной признак - канал в STATISTIC_INFO), поэтому зовётся после обоих. Один раз за сессию.
+     * Mobis CCNC (h242): Baidu mode behavior requiring flag even before STATISTIC_INFO. Flag arrives via HU_INFO
+     * (fallback indicator is channel in STATISTIC_INFO), so invoke after both. Once per session.
      */
     private fun applyMobis() {
         if (!bridge.huMobisNx4c || mobisApplied) return
         mobisApplied = true
         transport.setWholeWrites(true)
-        AppLog.i("== Mobis CCNC: запись в AOA как у Baidu (8 байт заголовка и весь inner по одному write), пустой VIDEO_DATA после ${MOBIS_KEEPALIVE_MS} мс тишины")
+        AppLog.i("== Mobis CCNC: AOA writes as Baidu (8-byte header and entire inner in one write each), empty VIDEO_DATA after ${MOBIS_KEEPALIVE_MS} ms of silence")
     }
 
-    /** Через [Handshake.MIC_INIT_DELAY_MS] после STATISTIC_INFO Baidu инициализирует голос (CarlifeConnectHsgHandler :490-495). */
+    /** [Handshake.MIC_INIT_DELAY_MS] after STATISTIC_INFO, Baidu initializes voice (CarlifeConnectHsgHandler :490-495). */
     private fun scheduleMobisMic() {
         if (!bridge.huMobisNx4c || mobisMicScheduled) return
         mobisMicScheduled = true
         try {
             sched.schedule({ sendMobisMic() }, Handshake.MIC_INIT_DELAY_MS, TimeUnit.MILLISECONDS)
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            // сессия уже закрывается
+            // Session already closing.
         }
     }
 
@@ -790,47 +790,47 @@ class CarLifeSession(
         if (closed.get()) return
         val items = huFeatureItems
         val what = Handshake.baiduMicStart(items ?: emptyList())
-        val src = if (items == null) "FEATURE_CONFIG ещё не пришёл, решаю по умолчаниям Baidu" else "FEATURE_CONFIG: ${huFeature ?: "пусто"}"
+        val src = if (items == null) "FEATURE_CONFIG not yet received, using Baidu defaults" else "FEATURE_CONFIG: ${huFeature ?: "empty"}"
         when (what) {
             Handshake.MicStart.END -> {
-                AppLog.i("MIC -> ГУ: Mobis CCNC, MIC_RECORD_END как Baidu ($src)")
+                AppLog.i("MIC -> HU: Mobis CCNC, MIC_RECORD_END as Baidu ($src)")
                 sendCmd(Msg.MIC_RECORD_END, null)
             }
             Handshake.MicStart.WAKEUP_START -> {
-                AppLog.i("MIC -> ГУ: Mobis CCNC, MIC_RECORD_WAKEUP_START как Baidu ($src)")
+                AppLog.i("MIC -> HU: Mobis CCNC, MIC_RECORD_WAKEUP_START as Baidu ($src)")
                 sendCmd(Msg.MIC_RECORD_WAKEUP_START, null)
             }
-            Handshake.MicStart.NONE -> AppLog.i("MIC: Mobis CCNC, Baidu тут ГУ ничего не шлёт ($src)")
+            Handshake.MicStart.NONE -> AppLog.i("MIC: Mobis CCNC, Baidu sends nothing to HU here ($src)")
         }
     }
 
     private fun onFeatureConfig(m: CmdMsg) {
         val fc = FeatureConfig.parse(m.body)
         if (fc == null) {
-            AppLog.i("== FEATURE_CONFIG не разобрался (${m.body.size} байт)")
+            AppLog.i("== FEATURE_CONFIG parse failed (${m.body.size} bytes)")
             return
         }
         huFeature = fc.items.joinToString(" ") { "${it.first}=${it.second}" }
         huFeatureItems = fc.items
         bridge.onHuFeatureConfig(fc.value("AUDIO_TRANSMISSION_MODE"))
-        // Baidu FeatureConfigManager.excute :241-243: VOICE_MIC -> MODULE_STATUS{moduleID=6, statusID=значение} сразу
+        // Baidu FeatureConfigManager.excute :241-243: VOICE_MIC -> MODULE_STATUS{moduleID=6, statusID=value} immediately.
         val voiceMic = fc.value("VOICE_MIC")
         if (bridge.huMobisNx4c && voiceMic != null) {
-            AppLog.i("== VOICE_MIC=$voiceMic: Mobis CCNC, шлю MODULE_STATUS moduleID=$MODULE_MIC statusID=$voiceMic, как Baidu")
+            AppLog.i("== VOICE_MIC=$voiceMic: Mobis CCNC, sending MODULE_STATUS moduleID=$MODULE_MIC statusID=$voiceMic as Baidu")
             sendModuleStatus(MODULE_MIC, voiceMic)
         }
-        AppLog.i("== HU FEATURE_CONFIG (${fc.items.size} ключей), btAudio=${fc.huBtAudioSupport} btName=${fc.huBtName} btMAC=${fc.huBtMac}")
+        AppLog.i("== HU FEATURE_CONFIG (${fc.items.size} keys), btAudio=${fc.huBtAudioSupport} btName=${fc.huBtName} btMAC=${fc.huBtMac}")
         for ((k, v) in fc.items) AppLog.i("   feature $k = $v")
         val enc = fc.value(FEATURE_CONTENT_ENCRYPTION)
         encryptionNeeded = enc?.let { it == 1 }
-        AppLog.i("== CONTENT_ENCRYPTION=${enc ?: "нет в списке"}, CONNECT_TYPE=${fc.value("CONNECT_TYPE") ?: "нет"}")
+        AppLog.i("== CONTENT_ENCRYPTION=${enc ?: "not listed"}, CONNECT_TYPE=${fc.value("CONNECT_TYPE") ?: "none"}")
         WLog.ev(WLog.HS, "FEATURE_CONFIG", "keys" to fc.items.size, "CONNECT_TYPE" to fc.value("CONNECT_TYPE"), "CONTENT_ENCRYPTION" to enc)
         if (enc == 1) {
-            AppLog.i("== !!! ГУ ТРЕБУЕТ ШИФРОВАНИЕ КАНАЛА (CONTENT_ENCRYPTION=1): нужна цепочка RSA/AES (0x1006A..0x1006E), пока не реализована")
+            AppLog.i("== !!! HU REQUIRES CHANNEL ENCRYPTION (CONTENT_ENCRYPTION=1): RSA/AES sequence (0x1006A..0x1006E) required, not implemented yet")
         }
     }
 
-    /** START: гейт AA сбрасывается, заглушка (если активна) стартует с SPS+PPS+IDR. */
+    /** START: AA gate resets; placeholder (if active) starts with SPS+PPS+IDR. */
     @Synchronized private fun onVideoStart() {
         if (!carlifeStarted || paused) desktopAv.reset(true)
         paused = false
@@ -845,14 +845,14 @@ class CarLifeSession(
             }
             pendingW = mode.outW
             pendingH = mode.outH
-            chosen = "${mode.outW}x${mode.outH} (START без INIT, мост, режим ${mode.label})"
+            chosen = "${mode.outW}x${mode.outH} (START without INIT, bridge, mode ${mode.label})"
         }
         carlifeStarted = true
         synchronized(videoLock) {
             csdPending = true
             lastVideoTx = SystemClock.elapsedRealtime()
         }
-        CarLifeState.status = "видео: мост"
+        CarLifeState.status = "video: bridge"
         bridge.onCarlifeStart()
         if (bannerText != null) startOrUpdatePlaceholder()
     }
@@ -866,14 +866,14 @@ class CarLifeSession(
                 cur.requestKeyFrame()
                 return
             }
-            // Pioneer RM56E8B (h277), Mazda 20622111 (h359): и заглушка на USB не выше потолка ГУ (без setEncoderBitrate: тут держим srcLock)
+            // Pioneer RM56E8B (h277), Mazda 20622111 (h359): USB placeholder also respects HU ceiling (no setEncoderBitrate: srcLock held here).
             val stubBps = when {
                 bridge.huPioneerRm56 -> minOf(mode.bitrate, AaBridgeCore.PIONEER_RM56_CEILING_BPS)
                 bridge.huMazda20622111 -> minOf(mode.bitrate, AaBridgeCore.MAZDA_20622111_CEILING_BPS)
                 else -> mode.bitrate
             }
-            // h529: в passthrough с SPS-кропом заглушка в кадре AA с теми же полями, ГУ не видит смены размера на AA.
-            // На воздухе тоже: с галкой «И по Wi-Fi» там passthrough (stubInAaGeometry сам проверяет перекодирование)
+            // h529: in SPS-cropped passthrough, placeholder uses AA frame with same margins; HU sees no size change when switching to AA.
+            // Wireless too: with Also over Wi-Fi enabled, passthrough applies there (stubInAaGeometry checks transcoding itself).
             val mobis = bridge.huMobisNx4c
             stubCropped = !mobis && bridge.stubInAaGeometry
             val s = if (mobis) {
@@ -888,10 +888,10 @@ class CarLifeSession(
             try {
                 s.start()
                 source = s
-                AppLog.i("BRIDGE заглушка: энкодер ${s.encoderName} ${s.width}x${s.height}" +
-                    (if (stubCropped) " (кадр AA, SPS-кроп до ${mode.outW}x${mode.outH})" else "") + ", текст '$text'")
+                AppLog.i("BRIDGE placeholder: encoder ${s.encoderName} ${s.width}x${s.height}" +
+                    (if (stubCropped) " (AA frame, SPS crop to ${mode.outW}x${mode.outH})" else "") + ", text '$text'")
             } catch (e: Exception) {
-                AppLog.e("не удалось запустить энкодер заглушки", e)
+                AppLog.e("failed to start placeholder encoder", e)
                 s.stop()
             }
         }
@@ -918,7 +918,7 @@ class CarLifeSession(
         synchronized(videoLock) {
             val data = withFixedSps(payload)
             if (!admitDesktopFrame(data) || videoOverflow()) return false
-            // под тем же замком, что и onFrame заглушки: после AA-IDR ни один её кадр уже не уйдёт
+            // Same lock as placeholder onFrame: no placeholder frame can be sent after AA IDR.
             acceptEncoder = false
             lastVideoTx = SystemClock.elapsedRealtime()
             return sendVideoData(data, presentationUs)
@@ -966,7 +966,7 @@ class CarLifeSession(
         }
         if (!splitLogged) {
             splitLogged = true
-            AppLog.i("видео: Mazda 20622111, кадр ${data.size} Б режу на ${(data.size + max - 1) / max} VIDEO_DATA по ≤ $max Б")
+            AppLog.i("video: Mazda 20622111, splitting ${data.size}-byte frame into ${(data.size + max - 1) / max} VIDEO_DATA packets of ≤ $max bytes")
         }
         val ts = videoTime(presentationUs)
         var off = 0
@@ -978,14 +978,14 @@ class CarLifeSession(
         return true
     }
 
-    /** Весь H.264 в ГУ (мост, перехват, заглушка) идёт через AnnexB.fixSps: подпись SPS Exynos ГУ не принимает. */
+    /** All H.264 sent to HU (bridge, capture, placeholder) passes AnnexB.fixSps: HU rejects Exynos SPS signature. */
     private fun withFixedSps(payload: ByteArray): ByteArray {
         val out = AnnexB.fixSps(payload, pendingW, pendingH)
         if (out !== payload && !spsFixLogged) {
             spsFixLogged = true
             val i = payload.indices.firstOrNull { payload[it] != out[it] } ?: return out
             val from = maxOf(0, i - 4)
-            AppLog.i("видео: SPS в ГУ исправлен под ${pendingW}x$pendingH: ${Hex.compact(payload.copyOfRange(from, i + 4), 8)}" +
+            AppLog.i("video: HU SPS adjusted for ${pendingW}x$pendingH: ${Hex.compact(payload.copyOfRange(from, i + 4), 8)}" +
                 " -> ${Hex.compact(out.copyOfRange(from, i + 4), 8)}")
         }
         return out
