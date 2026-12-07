@@ -256,10 +256,10 @@ class AaServerCheckTest {
     fun classifyHandshakeOutcomes() {
         val c = AaSessionProbe.Companion
         assertEquals(ProbeResult.ALIVE, c.classify(null, true, true, "probe: session completed"))
-        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "нет VERSION_RESPONSE. Если соединение открыто, но тишина: сервер ГУ завис"))
-        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "TLS handshake: таймаут"))
-        assertEquals("server closed connection immediately (h224): do not assert server is dead", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: телефон закрыл соединение (EOF)"))
-        assertEquals(ProbeResult.ERROR, c.classify(null, true, false, "TLS handshake не прошёл: SSLHandshakeException"))
+        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "no VERSION_RESPONSE. If connection is open but silent, head unit server stalled"))
+        assertEquals(ProbeResult.HUNG, c.classify(null, true, false, "TLS handshake: timeout"))
+        assertEquals("server closed connection immediately (h224): do not assert server is dead", ProbeResult.ERROR, c.classify(null, true, false, "peer closed: phone closed connection (EOF)"))
+        assertEquals(ProbeResult.ERROR, c.classify(null, true, false, "TLS handshake failed: SSLHandshakeException"))
     }
 
     // --- real AapSession against fake phone over loopback (as in AapSessionTest) ---
@@ -295,8 +295,8 @@ class AaServerCheckTest {
             assertTrue("HU did not close socket cleanly (EOF)", phone.sawEof && !phone.reset)
             assertTrue(logs.any { it.contains("SRVCHECK session: connected=true established=true clean close=true") })
             // probe session lines must not match bridge markers in LogDiag (including TCP connected)
-            assertTrue(logs.any { it.contains("SRVCHECK | aa TCP подключено") })
-            assertFalse(logs.any { it.contains("AA TCP подключено") || it.contains("AA сессия установлена") })
+            assertTrue(logs.any { it.contains("SRVCHECK | aa TCP connected") })
+            assertFalse(logs.any { it.contains("AA TCP connected") || it.contains("AA session established") })
         }
     }
 

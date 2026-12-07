@@ -444,12 +444,12 @@ class AapSessionTest {
             if (mic) {
                 val ms = sink as MicSink
                 assertEquals(1, ms.opens.get())
-                assertEquals("close от AA один раз, без повторного close при завершении сессии", listOf("AA закрыла микрофон"), ms.closes.toList())
+                assertEquals("close от AA один раз, без повторного close при завершении сессии", listOf("AA closed microphone"), ms.closes.toList())
                 // 4 кадра по 4096 Б, timestamp каждого +128 мс от предыдущего; зашифрованный bulk-кадр 0x0b
                 assertEquals(listOf(5_000_000L, 5_128_000L, 5_256_000L, 5_384_000L), phone.micFrames.map { it.first })
                 assertTrue(phone.micFrames.all { it.second == 4096 })
                 assertEquals(0x0B, phone.micFlags)
-                assertTrue(logs.any { it.contains("AA MIC open принят: session=1") })
+                assertTrue(logs.any { it.contains("AA MIC open accepted: session=1") })
             }
         }
     }
@@ -510,9 +510,9 @@ class AapSessionTest {
             phone.start()
             assertTrue("сессия не закрылась после сбоя записи\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
             assertFalse(session.exitOk)
-            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("сбой исходящей записи"))
+            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("outbound write failure"))
             assertTrue("после сбоя не должно быть ByeBye", logs.none { it.contains("BYEBYE_REQUEST") })
-            assertTrue(logs.any { it.contains("СБОЙ ЗАПИСИ") })
+            assertTrue(logs.any { it.contains("WRITE FAILURE") })
             phone.join(10_000)
         }
     }
@@ -543,7 +543,7 @@ class AapSessionTest {
             assertTrue(accepted.await(5, TimeUnit.SECONDS))
             phone.start()
             assertTrue("сторож не сработал\n" + logs.joinToString("\n"), ended.await(15, TimeUnit.SECONDS))
-            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("видео не началось"))
+            assertTrue(endInfo[0].toString(), endInfo[0]!!.first.contains("video did not start"))
             phone.join(10_000)
             assertNull(phone.error)
             assertTrue(phone.sawEof && !phone.reset)

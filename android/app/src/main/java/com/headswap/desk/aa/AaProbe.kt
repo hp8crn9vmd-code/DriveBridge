@@ -78,15 +78,15 @@ object AaProbe {
         val log: (String, Boolean) -> Unit = { line, ui ->
             AppLog.i(line, ui)
             when {
-                line.startsWith("AA TCP \u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u043e") && !connectLogged -> {
+                line.startsWith("AA TCP connected") && !connectLogged -> {
                     connectLogged = true
                     AppLog.i("$TAG connect OK $host:$port")
                 }
-                line.startsWith("AA \u0441\u0435\u0440\u0432\u0435\u0440 ") && line.contains("\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d") -> {
+                line.startsWith("AA server ") && line.contains("unavailable") -> {
                     connectError = line
                     AppLog.i("$TAG connect FAIL: $line")
                 }
-                line.startsWith("AA \u043e\u0448\u0438\u0431\u043a\u0430 \u0441\u043e\u043a\u0435\u0442\u0430:") || line.startsWith("AA \u0441\u0431\u043e\u0439:") || line.startsWith("AA TLS \u043e\u0448\u0438\u0431\u043a\u0430:") -> {
+                line.startsWith("AA socket error:") || line.startsWith("AA failure:") || line.startsWith("AA TLS error:") -> {
                     if (!connectLogged) connectError = line
                     AppLog.i("$TAG ERROR: $line")
                 }

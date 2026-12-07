@@ -149,7 +149,7 @@ class AaSessionProbe(
                 else -> ProbeResult.ERROR
             }
             established -> ProbeResult.ALIVE
-            endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) || endReason.startsWith("TLS handshake: таймаут") -> ProbeResult.HUNG
+            endReason.startsWith(AapSession.NO_VERSION_RESPONSE_REASON) || endReason.startsWith("TLS handshake: timeout") -> ProbeResult.HUNG
             else -> ProbeResult.ERROR
         }
     }

@@ -132,7 +132,7 @@ object LogDiag {
     private val RESUME_RE = Regex("""^== РЕЗЮМЕ СЕССИИ \((\d+) с, причина: (.*)\)\s*$""")
     private val SENT_RE = Regex("""^видео: отправлено кадров=(\d+).*\(\+(\d+) за (\d+)с\)""")
     private val HU_INFO_RE = Regex("""manufacturer="([^"]*)".*?model="([^"]*)"""")
-    private val AA_SUMMARY_RE = Regex("""AA итог: кадров rx=(\d+) tx=(\d+); видео config=(\d+) data=(\d+)""")
+    private val AA_SUMMARY_RE = Regex("""AA (?:итог: кадров|summary: frames) rx=(\d+) tx=(\d+); (?:видео|video) config=(\d+) data=(\d+)""")
     private val AA_MSG_RE = Regex("""^AA (RX|TX) ([A-Z_]+)\((\d+)\) ([A-Z_0-9]+)""")
     private val CHANNEL_RE = Regex("""STATISTIC_INFO channel=(\d+)""")
     private val EIO_RE = Regex("""EIO \(I/O error\)|ENODEV""")
@@ -311,18 +311,18 @@ object LogDiag {
         }
 
         private fun aaLine(t: Long, body: String) {
-            if (body.startsWith("AA TCP подключено") || body.startsWith("AA сессия установлена") && aa == null) {
+            if ((body.startsWith("AA TCP подключено") || body.startsWith("AA TCP connected")) || (body.startsWith("AA сессия установлена") || body.startsWith("AA session established")) && aa == null) {
                 aa = AaSess(t)
                 return
             }
-            if (body.startsWith("AA итог:")) {
+            if ((body.startsWith("AA итог:") || body.startsWith("AA summary:"))) {
                 AA_SUMMARY_RE.find(body)?.let { m ->
                     sessionFor(aa?.start ?: t)?.aaData?.add(m.groupValues[4].toInt())
                 }
                 aa = null
                 return
             }
-            if (body.startsWith("AA телефон закрыл соединение")) {
+            if ((body.startsWith("AA телефон закрыл соединение") || body.startsWith("AA phone closed connection"))) {
                 ep("EOF")
                 if ("ByeBye" in body) return
                 val a = aa
@@ -330,7 +330,7 @@ object LogDiag {
                 if (a != null && a.cfg == 0 && a.vdata == 0 && ms != null && t - ms <= 5000) noGms++
                 return
             }
-            if (body.startsWith("AA завершаю: peer closed") && "EOF" !in body) { ep("peer closed"); return }
+            if ((body.startsWith("AA завершаю: peer closed") || body.startsWith("AA closing: peer closed")) && "EOF" !in body) { ep("peer closed"); return }
             val m = AA_MSG_RE.find(body) ?: return
             val (d, ch, _, msg) = m.destructured
             val a = aa
