@@ -1,7 +1,7 @@
 name: Independent Launcher runtime integration
 on:
   push:
-    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup, fix/display-owner-diagnostic, fix/authenticated-display-owner, fix/launcher-render-evidence, fix/launcher-artifact-validation]
+    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup, fix/display-owner-diagnostic, fix/authenticated-display-owner, fix/launcher-render-evidence, fix/launcher-artifact-validation, fix/standalone-qa-fixture]
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,8 @@ jobs:
           PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' runtime-evidence/sdk-packages.txt | sort -uV | head -1)
           echo "${PLAT:?No SDK 37 platform available}" | tee runtime-evidence/compile-platform.txt
           "$SDKM" --install "$PLAT"
+      - name: Validate integration shell script
+        run: bash -n tools/qa/launcher-integration.sh
       - name: Build host and instrumentation APK
         working-directory: android
         run: ./gradlew --no-daemon -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
