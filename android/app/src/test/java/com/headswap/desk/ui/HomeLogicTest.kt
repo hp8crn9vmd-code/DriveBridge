@@ -8,7 +8,7 @@ import org.junit.Test
 class HomeLogicTest {
     private fun inp(
         running: Boolean = false,
-        status: String = "не запущено",
+        status: String = "not started",
         protocol: Boolean = false,
         serverRunning: Boolean? = null,
         ended: Boolean = false,
