@@ -155,14 +155,14 @@ class ComponentUpdatesActivity : Activity() {
             incompatible?.isEnabled = !busy
             if (!trusted) version.text = "Untrusted installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
             else if (current != null && current.longVersionCode < spec.minCode) version.text = "Installed: ${current.versionName} (code ${current.longVersionCode}). Update required before use."
-            val next = available?.takeIf { trusted && (current == null || it.code > current.longVersionCode) }
+            val next = available?.takeIf { InstalledComponentPolicy.canUpgrade(trusted, current?.longVersionCode, it.code, spec.minCode) }
             remote.text = "${if (current == null) "Download" else "Update to"} ${next?.version} (code ${next?.code})"
             remote.visibility = if (next != null) View.VISIBLE else View.GONE
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
             remove.visibility = if (current == null || !trusted) View.GONE else View.VISIBLE
-            permissions?.apply { isEnabled = !busy && current != null && trusted && current.longVersionCode >= spec.minCode }
+            permissions?.apply { isEnabled = !busy && current != null && InstalledComponentPolicy.canUse(trusted, current.longVersionCode, spec.minCode) }
             prepareDriveDeck?.apply {
-                visibility = if (trusted && (current == null || current.longVersionCode < DriveDeckPreparation.CODE)) View.VISIBLE else View.GONE
+                visibility = if (InstalledComponentPolicy.canUpgrade(trusted, current?.longVersionCode, DriveDeckPreparation.CODE, spec.minCode)) View.VISIBLE else View.GONE
                 isEnabled = !busy && trusted
             }
             listOf(check, remote, remove).forEach { it.isEnabled = !busy }
