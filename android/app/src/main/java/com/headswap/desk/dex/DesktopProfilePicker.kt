@@ -5,10 +5,12 @@ import android.app.AlertDialog
 import android.widget.CheckBox
 import com.headswap.desk.component.DesktopComponentEntry
 import com.headswap.desk.component.DesktopComponents
+import com.headswap.desk.component.OfficialLauncher
 
 /** Profile names belong to the phone UI. Independent profiles run on the Android Desktop engine. */
 internal object DesktopProfilePicker {
     fun name(entry: DesktopComponentEntry) = when {
+        OfficialLauncher.matches(entry) -> OfficialLauncher.TITLE
         entry.modeId != "carbridge" -> entry.label
         entry.packageName == "com.example.headswap.panel.carbridgepreview" ->
             if (entry.dashboard) "CarBridge · HeadSwap panel" else "CarBridge · SDK test"
@@ -44,6 +46,15 @@ internal object DesktopProfilePicker {
             if (media != null) dialog.setView(media)
             dialog.show()
         }
+        val launcher = installed.singleOrNull { OfficialLauncher.matches(it) }
+        row(if (launcher == null) "DriveBridge Launcher · not installed" else "DriveBridge Launcher · recommended",
+            launcher != null && selected?.componentName == launcher.componentName) {
+            if (launcher != null) choose(launcher)
+            else AlertDialog.Builder(activity).setTitle(OfficialLauncher.TITLE)
+                .setMessage("The independent DriveBridge car desktop. Install a signed release from its official repository, then return to this profile list. No DriveDeck installation is required.")
+                .setPositiveButton("Official releases") { _, _ -> OfficialLauncher.openReleases(activity) }
+                .setNegativeButton("Cancel", null).show()
+        }
         builtin("Android Desktop", DesktopModePolicy.ANDROID_DESKTOP)
         val carBridgeTitle = when (carBridge.size) {
             0 -> "CarBridge · not installed"
@@ -61,9 +72,9 @@ internal object DesktopProfilePicker {
                     .setNegativeButton("Cancel", null).show()
             }
         }
-        builtin("DriveDeck", DesktopModePolicy.DRIVEDECK)
+        builtin("DriveDeck · legacy", DesktopModePolicy.DRIVEDECK)
         if (SamsungDexCapability.isAvailable(activity)) builtin("Samsung DeX · Shizuku", DesktopModePolicy.SAMSUNG_DEX)
-        for (entry in installed.filterNot { it.modeId == "carbridge" }) {
+        for (entry in installed.filterNot { it.modeId == "carbridge" || OfficialLauncher.matches(it) }) {
             row("${name(entry)} · ${entry.packageName}", selected?.componentName == entry.componentName) { choose(entry) }
         }
         AlertDialog.Builder(activity).setTitle("Desktop profile")
