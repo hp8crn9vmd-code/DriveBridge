@@ -2,10 +2,12 @@ package com.headswap.desk.dex
 
 import java.util.Locale
 
-/** Worker-confined, bounded numeric aggregates; no touch payloads. */
+/** Synchronized, bounded numeric aggregates; no touch payloads. */
 internal class DesktopInputDiagnostics(private val backend: String) {
     private var generation = Long.MIN_VALUE
     private var beganNs = 0L
+    private var managed = false
+    private var active = false
     private var count = 0L
     private var failures = 0L
     private var timed = 0L
@@ -18,9 +20,26 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     private val queueSamples = LongArray(MAX_SAMPLES)
     private val injectSamples = LongArray(MAX_SAMPLES)
 
+    /** Called by the owning connector before accepting input for a new surface. */
+    @Synchronized fun begin(token: Long) {
+        if (managed && active && generation == token) return
+        managed = true
+        active = true
+        reset()
+        generation = token
+    }
+
+    /** Retire only the matching surface; late RPC completions are intentionally excluded. */
+    @Synchronized fun retire(token: Long): String? {
+        if (!managed || !active || generation != token) return null
+        active = false
+        return if (count > 0) reportAndReset() + " windowEnd=retired" else null
+    }
+
     /** Uses the worker's existing timestamps; no per-event sample object. */
-    fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
+    @Synchronized fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
         observedDepth: Int, succeeded: Boolean): String? {
+        if (managed && (!active || generation != token)) return null
         if (generation != token) {
             reset()
             generation = token
@@ -49,7 +68,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     }
 
     /** Drain only this generation; never publish old samples into a replacement session. */
-    fun flush(token: Long): String? = if (generation == token && count > 0) reportAndReset() else null
+    @Synchronized fun flush(token: Long): String? = if (generation == token && count > 0) reportAndReset() else null
 
     private fun reportAndReset(): String {
         fun meanMax(sum: Double, max: Long): String = if (timed == 0L) "unavailable" else

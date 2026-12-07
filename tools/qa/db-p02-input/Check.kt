@@ -39,5 +39,27 @@ fun main() {
     val g=DesktopInputDiagnostics("test")
     g.completed(1,Long.MIN_VALUE,Long.MAX_VALUE,Long.MAX_VALUE,0,true)
     verify(g.flush(1)!!.contains("invalidTiming=1"))
+    val lifecycle = DesktopInputDiagnostics("test")
+    lifecycle.begin(10)
+    lifecycle.completed(10,0,1_000_000,2_000_000,1,true)
+    verify(lifecycle.retire(9)==null)
+    verify(lifecycle.retire(10)!!.contains("count=1 errors=0"))
+    verify(lifecycle.completed(10,0,1_000_000,2_000_000,1,false)==null)
+    verify(lifecycle.flush(10)==null)
+    verify(lifecycle.retire(10)==null)
+    lifecycle.begin(11)
+    lifecycle.completed(11,0,2_000_000,3_000_000,1,true)
+    lifecycle.begin(11)
+    verify(lifecycle.completed(10,0,100_000_000,200_000_000,100,false)==null)
+    verify(lifecycle.retire(10)==null)
+    val last = lifecycle.retire(11)!!
+    verify(last.contains("generation=11 count=1 errors=0"))
+    verify(last.contains("queueMs=2.00/max2.00"))
+    verify(last.endsWith("windowEnd=retired"))
+    val concurrent = DesktopInputDiagnostics("test")
+    concurrent.begin(20)
+    val workers = (1..4).map { Thread { repeat(100) { concurrent.completed(20,0,1,2,1,true) } } }
+    workers.forEach { it.start() }; workers.forEach { it.join() }
+    verify(concurrent.retire(20)!!.contains("count=400 errors=0"))
     println("PASS: $checks assertions")
 }
