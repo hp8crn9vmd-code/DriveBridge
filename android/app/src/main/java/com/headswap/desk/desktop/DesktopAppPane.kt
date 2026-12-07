@@ -31,6 +31,7 @@ internal class DesktopAppPane(
     private val fullscreenDriveDeck: Boolean = false,
     private val ownDesktopProfile: Boolean = !fullscreenDriveDeck,
     private val guidanceVisibility: GuidancePaneVisibility? = null,
+    private val onInputFocus: () -> Unit = {},
 ) : TextureView.SurfaceTextureListener {
     val view = TextureView(activity).apply {
         surfaceTextureListener = this@DesktopAppPane
@@ -63,6 +64,8 @@ internal class DesktopAppPane(
     }
 
     private data class Buffer(val width: Int, val height: Int, val density: Int)
+
+    fun requestedPackage(): String? = wanted?.packageName
 
     fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
         notification = null
@@ -407,6 +410,7 @@ internal class DesktopAppPane(
         if (width <= 0 || height <= 0) return false
         val serial = request
         val coordinates = output.buffer ?: return true
+        if (action == MotionEvent.ACTION_DOWN && output.handle > 0) onInputFocus()
         val arrivedNs = SystemClock.elapsedRealtimeNanos()
         val key = if (action == MotionEvent.ACTION_MOVE) listOf(output.token, serial, coordinates, width, height, ids.toList()) else null
         motionQueue.submit(key) {
