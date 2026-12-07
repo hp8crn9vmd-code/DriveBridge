@@ -13,6 +13,10 @@ collect() {
     test -s "runtime-evidence/$scene.png" || rm -f "runtime-evidence/$scene.png"
     adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-display-failure.txt" > "runtime-evidence/$scene-display-failure.txt" || true
     test -s "runtime-evidence/$scene-display-failure.txt" || rm -f "runtime-evidence/$scene-display-failure.txt"
+    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-activity-failure.txt" > "runtime-evidence/$scene-activity-failure.txt" || true
+    test -s "runtime-evidence/$scene-activity-failure.txt" || rm -f "runtime-evidence/$scene-activity-failure.txt"
+    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-failure.png" > "runtime-evidence/$scene-failure.png" || true
+    test -s "runtime-evidence/$scene-failure.png" || rm -f "runtime-evidence/$scene-failure.png"
   done
   # CI masking only covers console output; sanitize diagnostic files separately.
   if [ -n "$panel_token" ]; then
@@ -81,4 +85,8 @@ grep -q 'reconnectUsesObservedRecord=true' runtime-evidence/instrumentation.txt
 grep -q 'initial_parentOwnershipVerified=true' runtime-evidence/instrumentation.txt
 grep -q 'reconnect_parentOwnershipVerified=true' runtime-evidence/instrumentation.txt
 grep -q 'ownershipNegativeControlsPassed=true' runtime-evidence/instrumentation.txt
+for scene in initial reconnect; do
+  grep -q "${scene}_childOwnershipVerified=true" runtime-evidence/instrumentation.txt
+  grep -q "${scene}_fixtureRendered=true" runtime-evidence/instrumentation.txt
+done
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt

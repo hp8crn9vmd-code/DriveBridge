@@ -106,6 +106,21 @@ internal object LauncherSplitIntegrationProbe {
                     saved > previousTimestamp && prefs.contains(first.flattenToString()) && prefs.contains(second.flattenToString()) &&
                     tasks.none { it.first == 0 && it.second == OfficialLauncher.PACKAGE }
             }
+            // A task on a display is not sufficient: confirm each child remains registered,
+            // owned and visible in the actual composed output before recording success.
+            val ownedChildren = DelegatedInputGateway.ownedDisplayIds()
+            check(placement.values.all { it in ownedChildren && ShellPanelClient.verifiesDisplayOwner(it) }) {
+                "$label: child ownership verification failed"
+            }
+            result.putBoolean("${label}_childOwnershipVerified", true)
+            val pixels = scene.frames.first()
+            var coverage = 0.0
+            await(12000L, "$label: fixture pixels did not reach the composed projection") {
+                coverage = pixels.fixtureColorFraction()
+                result.putDouble("${label}_fixtureColorFraction", coverage)
+                coverage >= 0.03
+            }
+            result.putBoolean("${label}_fixtureRendered", true)
             result.putString("${label}_displays", placement.toString())
             result.putLong("${label}_observedTimestamp", saved)
             scene.frames.first().save(File(scene.context.filesDir, "qa-launcher-$label.png"))
@@ -114,6 +129,9 @@ internal object LauncherSplitIntegrationProbe {
             // Save the framework's own dump while the disposable scene still exists.
             runCatching { File(scene.context.filesDir, "qa-launcher-$label-display-failure.txt")
                 .writeText(shell(ui, "dumpsys display")) }
+            runCatching { File(scene.context.filesDir, "qa-launcher-$label-activity-failure.txt")
+                .writeText(shell(ui, "dumpsys activity activities")) }
+            runCatching { scene.frames.firstOrNull()?.save(File(scene.context.filesDir, "qa-launcher-$label-failure.png")) }
             throw failure
         } finally {
             EmbeddedSessionRegistry.deactivate(owner)
