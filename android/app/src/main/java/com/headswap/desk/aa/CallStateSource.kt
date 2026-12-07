@@ -1,8 +1,8 @@
 package com.headswap.desk.aa
 
-/** Состояние звонка телефона (на устройстве - PhoneCalls поверх TelephonyManager; в JVM-тестах - заглушка). */
+/** Phone call state (PhoneCalls over TelephonyManager on device; a stub in JVM tests). */
 interface CallStateSource {
-    /** Подписка: [onState] получает TelephonyManager.CALL_STATE_* (0 IDLE, 1 RINGING, 2 OFFHOOK). false = не вышло (нет разрешения). */
+    /** Subscription: [onState] receives TelephonyManager.CALL_STATE_* (0 IDLE, 1 RINGING, 2 OFFHOOK). False means subscription failed (permission missing). */
     fun start(onState: (Int) -> Unit): Boolean
 
     fun stop()
@@ -13,10 +13,10 @@ interface CallStateSource {
     }
 
     companion object {
-        /** API, с которого TelephonyCallback требует READ_PHONE_STATE; ниже PhoneStateListener работает без разрешения. */
+        /** API level at which TelephonyCallback requires READ_PHONE_STATE; below it PhoneStateListener works without permission. */
         const val PERMISSION_SDK = 31
 
-        /** Слушать ли телефонию: флажок «Сообщать ГУ о звонках» включён и (на API 31+) выдан READ_PHONE_STATE. */
+        /** Listen to telephony if Report calls to head unit is enabled and READ_PHONE_STATE is granted on API 31+. */
         fun shouldListen(enabled: Boolean, sdk: Int, permissionGranted: Boolean) =
             enabled && (sdk < PERMISSION_SDK || permissionGranted)
 
