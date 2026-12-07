@@ -163,10 +163,19 @@ internal class PanelLaunchSession(
 
     /** Author-owned controls may be visible below the target even with the music pane collapsed. */
     private fun chromeRequest(layout: Boolean, action: () -> Unit): Boolean {
-        if (!entry.profileChrome || !gate.reserveChrome(Binder.getCallingUid(), layout, SystemClock.elapsedRealtime())) return false
+        if (!entry.profileChrome || !gate.reserveChrome(Binder.getCallingUid(), layout, SystemClock.elapsedRealtime())) {
+            if (layout && OfficialLauncher.matches(entry)) android.util.Log.i("DriveBridgeSplit", "host-layout-reservation-rejected")
+            return false
+        }
         val identity = Binder.clearCallingIdentity()
         val queued = try {
-            (layout || chromeVisible()) && stillSelected() && chromeForeground() && gate.live && main.post {
+            val visible = layout || chromeVisible()
+            val selected = visible && stillSelected()
+            val foreground = selected && chromeForeground()
+            if (layout && OfficialLauncher.matches(entry) && (!visible || !selected || !foreground || !gate.live)) {
+                android.util.Log.i("DriveBridgeSplit", "host-layout-scope-rejected; visible=$visible; selected=$selected; foreground=$foreground; live=${gate.live}")
+            }
+            visible && selected && foreground && gate.live && main.post {
                 try {
                     if (gate.live && isCurrent() && (layout || chromeVisible()) && stillSelected()) action()
                 } catch (_: SecurityException) {
