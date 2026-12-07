@@ -46,11 +46,11 @@ internal object LauncherSplitIntegrationProbe {
             val uids = packages.map { pkg -> context.packageManager.getPackageUid(pkg, 0) }
             check(uids.all { it >= 10000 } && uids.toSet().size == 4) { "QA applications must have distinct application UIDs" }
             result.putBoolean("independentFixtureUidVerified", true)
-            val initial = readPrefs(automation)
-            check(initial.contains(settings.flattenToString()) && initial.contains(fixture.flattenToString())) {
-                "Disposable Launcher seed readback did not match the expected applications"
+            val initial = checkNotNull(readResumeRecord(automation)) { "Initial fixture record missing or malformed" }
+            check(initial.matches(settings, fixture, 500)) {
+                "Disposable Launcher seed readback did not match the expected applications and divider"
             }
-            val seedTime = checkNotNull(observedTimestamp(initial)) { "Initial fixture timestamp missing" }
+            val seedTime = initial.observedAt
             check(System.currentTimeMillis() - seedTime in 0L..300_000L) { "Initial fixture expired" }
             result.putBoolean("seedReadbackVerified", true)
             if (panelToken != null) {
@@ -110,8 +110,8 @@ internal object LauncherSplitIntegrationProbe {
                     tasks.filter { it.second == pkg && it.first > 0 && it.first != scene.parent }
                         .map { it.first }.distinct().singleOrNull() ?: -1
                 }
-                val prefs = readPrefs(ui)
-                saved = observedTimestamp(prefs) ?: 0L
+                val record = readResumeRecord(ui)
+                saved = record?.observedAt ?: 0L
                 if (found != previousPlacement) {
                     android.util.Log.i("DriveBridgeSplit", "probe-$label-placement; " +
                         wanted.mapIndexed { index, pkg -> "$index=" + found[pkg] }.joinToString("; "))
@@ -121,7 +121,7 @@ internal object LauncherSplitIntegrationProbe {
                 result.putLong("${label}_lastObservedTimestamp", saved)
                 placement = found
                 found.values.all { it > 0 } && found.values.toSet().size == 3 &&
-                    saved > previousTimestamp && prefs.contains(first.flattenToString()) && prefs.contains(second.flattenToString()) &&
+                    saved > previousTimestamp && record?.matches(first, second, 500) == true &&
                     tasks.none { it.first == 0 && it.second == OfficialLauncher.PACKAGE }
             }
             // A task on a display is not sufficient: confirm each child remains registered,
@@ -177,10 +177,11 @@ internal object LauncherSplitIntegrationProbe {
                 samples++
                 SystemClock.sleep(500)
             }
-            val refreshed = readPrefs(ui)
-            val refreshedTime = observedTimestamp(refreshed) ?: 0L
-            check(refreshedTime > saved && refreshed.contains(first.flattenToString()) &&
-                refreshed.contains(second.flattenToString())) { "$label: stable split did not refresh the observed record" }
+            val refreshed = readResumeRecord(ui)
+            val refreshedTime = refreshed?.observedAt ?: 0L
+            check(refreshedTime > saved && refreshed?.matches(first, second, 500) == true) {
+                "$label: stable split did not refresh the observed record"
+            }
             saved = refreshedTime
             result.putBoolean("${label}_continuousSplitVerified", true)
             result.putInt("${label}_stabilitySamples", samples)
@@ -213,10 +214,48 @@ internal object LauncherSplitIntegrationProbe {
             id to (it.topActivity?.packageName ?: "")
         }
 
-    private fun observedTimestamp(xml: String): Long? =
-        Regex("name=\"resume_observed_at\"\\s+value=\"([0-9]+)\"").find(xml)?.groupValues?.get(1)?.toLongOrNull()
+    private data class ResumeRecord(val first: String, val second: String, val ratio: Int, val observedAt: Long) {
+        fun matches(a: ComponentName, b: ComponentName, expectedRatio: Int): Boolean =
+            first == a.flattenToString() && second == b.flattenToString() && ratio == expectedRatio
+    }
 
-    private fun readPrefs(ui: UiAutomation): String = shell(ui, "run-as ${OfficialLauncher.PACKAGE} cat shared_prefs/launcher.xml")
+    /** Parse only the four exact SharedPreferences entries, not arbitrary matching text.
+     * A partial read, duplicate key, wrong type or malformed XML cannot prove recovery. */
+    private fun readResumeRecord(ui: UiAutomation): ResumeRecord? = runCatching {
+        val xml = shell(ui, "run-as ${OfficialLauncher.PACKAGE} cat shared_prefs/launcher.xml")
+        val parser = android.util.Xml.newPullParser()
+        parser.setInput(java.io.StringReader(xml))
+        val values = mutableMapOf<String, String>()
+        val expected = mapOf("resume_first" to "string", "resume_second" to "string",
+            "resume_ratio" to "int", "resume_observed_at" to "long")
+        var rootSeen = false
+        var rootClosed = false
+        while (parser.eventType != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+            if (parser.eventType == org.xmlpull.v1.XmlPullParser.START_TAG) {
+                if (parser.depth == 1) {
+                    check(!rootSeen && parser.name == "map")
+                    rootSeen = true
+                } else if (parser.depth == 2) {
+                    val key = parser.getAttributeValue(null, "name")
+                    val type = expected[key]
+                    if (type != null) {
+                        check(parser.name == type && key !in values)
+                        val value = if (type == "string") parser.nextText()
+                            else checkNotNull(parser.getAttributeValue(null, "value"))
+                        values[checkNotNull(key)] = value
+                    }
+                }
+            } else if (parser.eventType == org.xmlpull.v1.XmlPullParser.END_TAG && parser.depth == 1) {
+                rootClosed = parser.name == "map"
+            }
+            parser.next()
+        }
+        check(rootSeen && rootClosed && values.keys == expected.keys)
+        ResumeRecord(values.getValue("resume_first"), values.getValue("resume_second"),
+            values.getValue("resume_ratio").toInt(), values.getValue("resume_observed_at").toLong())
+            .also { check(it.ratio in 250..750 && it.observedAt > 0L) }
+    }.getOrNull()
+
     private fun shell(ui: UiAutomation, command: String): String =
         ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).use { it.readBytes().toString(Charsets.UTF_8) }
     private fun await(timeout: Long, description: String, condition: () -> Boolean) {
