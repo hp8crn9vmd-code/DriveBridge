@@ -39,3 +39,25 @@ Tag commit: eacda831fbe15b272933e40841d8b0827b556fae
 License: MIT; see BOUNCY-CASTLE-LICENSE.txt and module-specific notices.
 
 Kadb 2.1.5 source tag commit: 3d1c13e8df261cc4a2bb57b03aa8c392cb8386c3.
+
+Additional resolved runtime projects (pinned upstream license evidence):
+
+kotlinx.coroutines 1.11.0 — Apache-2.0 (upstream project license; Android, core, core-jvm and BOM coordinates).
+Source revision: https://github.com/Kotlin/kotlinx.coroutines/tree/8564f65764d3d05893cec026c6e94250e2b23874
+License: COROUTINES-LICENSE.txt.
+
+JSpecify 1.0.0 — Apache-2.0.
+Source revision: https://github.com/jspecify/jspecify/tree/b2a10e14bb81c1b7cb6e488c112fe55cb2218d7d
+License: JSPECIFY-LICENSE.txt.
+
+AndroidHiddenApiBypass 6.1 — Apache-2.0.
+Source revision: https://github.com/LSPosed/AndroidHiddenApiBypass/tree/71aaad4ce558530b4788da67d0e3d9bb3596e9d3
+License: HIDDENAPIBYPASS-LICENSE.txt.
+
+Curve25519-Elisabeth 0.1.0 — MIT, copyright (c) 2019 Jack Grigg.
+Source revision: https://github.com/cryptography-cafe/curve25519-elisabeth/tree/ae5e4b34d9ce3828a45ab0f7c2fbd3fad95405fa
+License: CURVE25519-ELISABETH-LICENSE.txt.
+
+Ed25519-Elisabeth 0.1.0 — MIT, copyright (c) 2019 Jack Grigg.
+Source revision: https://github.com/cryptography-cafe/ed25519-elisabeth/tree/88726844298cb42c6a37ed537bb3c387b15f246c
+License: ED25519-ELISABETH-LICENSE.txt.
