@@ -1,7 +1,7 @@
 name: Independent Launcher runtime integration
 on:
   push:
-    branches: [fix/launcher-runtime-integration]
+    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: 32f9b6fb88f35a94b9f4b3447c4dc11bd63c048c
+          ref: 8078b588dc0cb88b3b9f473120a630c99ba9706a
           path: independent-launcher
           persist-credentials: false
       - name: Verify exact SDK match
@@ -41,7 +41,7 @@ jobs:
           "$SDKM" --install "$PLAT"
       - name: Build host and instrumentation APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
       - name: Build independent Launcher
         working-directory: independent-launcher
         run: ./gradlew --no-daemon :app:assembleDebug

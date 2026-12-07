@@ -35,13 +35,14 @@ internal object LauncherSplitIntegrationProbe {
             check(OfficialLauncher.matches(provider))
             check(DesktopComponents.select(context, provider))
             val settings = checkNotNull(context.packageManager.getLaunchIntentForPackage("com.android.settings")?.component)
-            val fixture = ComponentName(test.context.packageName, "com.headswap.desk.qa.KnobTarget00")
-            val seedTime = System.currentTimeMillis() - 1000L
-            val xml = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><boolean name="auto_map" value="false"/><string name="resume_first">${settings.flattenToString()}</string><string name="resume_second">${fixture.flattenToString()}</string><int name="resume_ratio" value="500"/><long name="resume_observed_at" value="$seedTime"/></map>"""
-            shell(automation, "am force-stop ${OfficialLauncher.PACKAGE}")
-            val encoded = android.util.Base64.encodeToString(xml.toByteArray(), android.util.Base64.NO_WRAP)
-            shell(automation, "run-as ${OfficialLauncher.PACKAGE} sh -c 'mkdir -p shared_prefs && echo $encoded | base64 -d > shared_prefs/launcher.xml'")
-            check(readPrefs(automation).contains(settings.flattenToString())) { "Could not seed disposable Launcher prefs" }
+            val fixture = ComponentName(test.context.packageName, LauncherSplitFixture::class.java.name)
+            val initial = readPrefs(automation)
+            check(initial.contains(settings.flattenToString()) && initial.contains(fixture.flattenToString())) {
+                "Disposable Launcher seed readback did not match the expected applications"
+            }
+            val seedTime = checkNotNull(observedTimestamp(initial)) { "Initial fixture timestamp missing" }
+            check(System.currentTimeMillis() - seedTime in 0L..300_000L) { "Initial fixture expired" }
+            result.putBoolean("seedReadbackVerified", true)
             shell(automation, "am force-stop com.android.settings")
             val firstSaved = runScene(test, automation, settings, fixture, seedTime, "initial", result)
             // No re-seeding: restart the actual projection and use the persisted observed record.
@@ -80,7 +81,9 @@ internal object LauncherSplitIntegrationProbe {
                         .map { it.first }.distinct().singleOrNull() ?: -1
                 }
                 val prefs = readPrefs(ui)
-                saved = Regex("""name="resume_observed_at" value="([0-9]+)"""").find(prefs)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                saved = observedTimestamp(prefs) ?: 0L
+                result.putString("${label}_lastPlacement", found.toString())
+                result.putLong("${label}_lastObservedTimestamp", saved)
                 placement = found
                 found.values.all { it > 0 } && found.values.toSet().size == 3 &&
                     saved > previousTimestamp && prefs.contains(first.flattenToString()) && prefs.contains(second.flattenToString()) &&
@@ -106,6 +109,9 @@ internal object LauncherSplitIntegrationProbe {
             val id = FrameworkTaskIdentityReader.read(it)?.displayId ?: return@mapNotNull null
             id to (it.topActivity?.packageName ?: "")
         }
+
+    private fun observedTimestamp(xml: String): Long? =
+        Regex("name=\"resume_observed_at\"\\s+value=\"([0-9]+)\"").find(xml)?.groupValues?.get(1)?.toLongOrNull()
 
     private fun readPrefs(ui: UiAutomation): String = shell(ui, "run-as ${OfficialLauncher.PACKAGE} cat shared_prefs/launcher.xml")
     private fun shell(ui: UiAutomation, command: String): String =
