@@ -73,6 +73,27 @@ adb logcat -b main -b system -b crash -b events -c
 adb logcat -b main -b system -b crash -b events -v threadtime > runtime-evidence/logcat.txt 2>&1 &
 logcat_pid=$!
 
+# Establish that the independent fixture can reach onResume before exercising the
+# desktop. This is an emulator-only preflight, not evidence of split placement.
+fixture_package=com.drivebridge.qa.fixture
+fixture_component="$fixture_package/.LauncherSplitFixture"
+adb shell am force-stop "$fixture_package"
+timeout 30s adb shell am start -W -n "$fixture_component" > runtime-evidence/fixture-preflight-launch.txt
+grep -Eq '^Status: ok[[:space:]]*$' runtime-evidence/fixture-preflight-launch.txt
+fixture_ready=false
+for attempt in $(seq 1 20); do
+  adb logcat -d -s DriveBridgeSplit:I > runtime-evidence/fixture-preflight-lifecycle.txt
+  if grep -Eq 'fixture-onResume; display=0; finishing=false' runtime-evidence/fixture-preflight-lifecycle.txt &&
+     adb shell pidof "$fixture_package" | tr -d '\r' | grep -Eq '^[0-9]+([[:space:]][0-9]+)*[[:space:]]*$'; then
+    fixture_ready=true
+    break
+  fi
+  sleep 1
+done
+test "$fixture_ready" = true
+adb shell am force-stop "$fixture_package"
+printf '%s\n' 'Standalone fixture reached onResume in its own process before projection' > runtime-evidence/fixture-preflight-verdict.txt
+
 # Gather independent ownership evidence without relaxing the integration assertions.
 # The diagnostic has its own result; even a MATCH cannot count as a split pass.
 set +e
