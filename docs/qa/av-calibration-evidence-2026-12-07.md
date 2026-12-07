@@ -6,8 +6,8 @@ Source: [English localization verification run 77](https://github.com/hp8crn9vmd
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
 | 33 | 203 | 44 | 346 | 179 | 179 | 60 | FAIL |
 | 34 | 160 | 23 | 514 | 283 | 283 | 148 | FAIL |
-| 35 | 114 | 32 | 200 | 121 | 121 | 47 | FAIL |
-| 36 | 129 | 41 | 252 | 41 | 41 | See source job | PASS |
+| 35 | 114 | 32 | 200 | 121 | 121 | 60 | FAIL |
+| 36 | 129 | 41 | 252 | 41 | 41 | 11 | PASS |
 | 37 | — | — | — | — | — | — | Image unavailable |
 
 Job logs: [API 33](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47845144172/job/146722694418), [API 34](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47845144172/job/146722694463), [API 35](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47845144172/job/146722694431), [API 36](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47845144172/job/146722694407).
