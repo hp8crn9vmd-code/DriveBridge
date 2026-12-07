@@ -48,13 +48,13 @@ class ComponentUpdatesActivity : Activity() {
             root.addView(this, LinearLayout.LayoutParams(-1, -2))
         }
         ui.button(header, "Back") { finish() }.layoutParams = LinearLayout.LayoutParams(-2, -2)
-        ui.text(header, "HeadSwap Desktop components", 22f, true).apply {
+        ui.text(header, "DriveBridge components", 22f, true).apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
             setPadding(ui.dp(12), 0, 0, 0)
         }
-        val mainApp = ui.section(root, "HeadSwap Desktop")
+        val mainApp = ui.section(root, "DriveBridge")
         ui.text(mainApp, "Main application · ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 15f)
-        ui.button(mainApp, "Check HeadSwap Desktop updates") { Updater.check(this, manual = true) }
+        ui.button(mainApp, "Check DriveBridge updates") { Updater.check(this, manual = true) }
         val savedCards = state?.getBundle("components")
         DesktopComponent.entries.forEachIndexed { index, spec ->
             // Retain a pending installer/picker from the former single-card screen on recreation.
@@ -93,6 +93,7 @@ class ComponentUpdatesActivity : Activity() {
         private var available: ComponentAsset? = null
         private var pending: File? = ComponentPackages.restore(this@ComponentUpdatesActivity, state?.getString("pending"))
         private var working = false
+        private var incompatible: Button? = null
 
         init {
             val card = ui.section(root, spec.title)
@@ -116,6 +117,10 @@ class ComponentUpdatesActivity : Activity() {
                     ComponentPackages.builtinRemoval(this@ComponentUpdatesActivity, spec)
                 }) { launchSystem(it, REMOVE) }
             }
+            incompatible = button("Open Android app settings") {
+                launchSystem(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", spec.pkg, null)), REMOVE)
+            }
             permissions = if (spec == DesktopComponent.DRIVEDECK)
                 button("DriveDeck permissions") { DriveDeckPermissions.open(this@ComponentUpdatesActivity) }
             else null
@@ -131,13 +136,18 @@ class ComponentUpdatesActivity : Activity() {
         fun refresh() {
             val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
             version.text = if (current == null) "Not installed" else "Installed: ${current.versionName} (code ${current.longVersionCode})"
-            val next = available?.takeIf { current == null || it.code > current.longVersionCode }
+            val trusted = current == null || runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isSuccess
+            incompatible?.visibility = if (trusted) View.GONE else View.VISIBLE
+            incompatible?.isEnabled = !busy
+            if (!trusted) version.text = "Incompatible installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
+            val next = available?.takeIf { trusted && (current == null || it.code > current.longVersionCode) }
             remote.text = "${if (current == null) "Download" else "Update to"} ${next?.version} (code ${next?.code})"
             remote.visibility = if (next != null) View.VISIBLE else View.GONE
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
-            remove.visibility = if (current == null) View.GONE else View.VISIBLE
-            permissions?.apply { isEnabled = !busy && current != null }
-            listOf(check, pick, install, remote, remove).forEach { it.isEnabled = !busy }
+            remove.visibility = if (current == null || !trusted) View.GONE else View.VISIBLE
+            permissions?.apply { isEnabled = !busy && current != null && trusted }
+            listOf(check, remote, remove).forEach { it.isEnabled = !busy }
+            listOf(pick, install).forEach { it.isEnabled = !busy && trusted }
         }
 
         private fun <T> work(message: String, run: () -> T, done: (T) -> Unit) {
@@ -170,6 +180,7 @@ class ComponentUpdatesActivity : Activity() {
                 status.text = when {
                     newest == null -> "No compatible component release found."
                     current == null -> "Installation available."
+                    runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
                     current.longVersionCode >= newest.code -> "No update required."
                     else -> "A new version is available."
                 }
@@ -198,7 +209,7 @@ class ComponentUpdatesActivity : Activity() {
                 return
             }
             if (!packageManager.canRequestPackageInstalls()) {
-                status.text = "Allow installation from HeadSwap and return here."
+                status.text = "Allow installation from DriveBridge and return here."
                 launchSystem(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")), SOURCE)
                 return
             }

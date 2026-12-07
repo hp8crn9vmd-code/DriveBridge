@@ -16,8 +16,8 @@ internal object DriveDeckPermissions {
 
     fun snapshot(context: Context): Snapshot {
         val installed = try { ComponentPackages.trustedInstalled(context, DesktopComponent.DRIVEDECK) }
-        catch (_: RuntimeException) { return Snapshot(Availability.UNTRUSTED, null, "An incompatible DriveDeck is installed. Use the adapted APK from the HeadSwap package.") }
-            ?: return Snapshot(Availability.MISSING, null, "Install DriveDeck · HeadSwap from the package or component catalog first.")
+        catch (_: RuntimeException) { return Snapshot(Availability.UNTRUSTED, null, "An incompatible DriveDeck is installed. Use the adapted APK from the DriveBridge package.") }
+            ?: return Snapshot(Availability.MISSING, null, "Install DriveDeck for DriveBridge from the package or component catalog first.")
         val service = try {
             context.packageManager.getServiceInfo(listener(), PackageManager.ComponentInfoFlags.of(0))
         } catch (_: PackageManager.NameNotFoundException) { null }
@@ -33,8 +33,8 @@ internal object DriveDeckPermissions {
         }.getOrNull()
         return Snapshot(Availability.READY, access, when (access) {
             true -> "Player access granted. Play a track: its title and artwork appear if the player provides them to Android."
-            false -> "For song title and artwork, grant notification access specifically to DriveDeck · HeadSwap. HeadSwap's HUD permission does not replace this access."
-            null -> "Android did not allow the status to be checked. Open notification access and check DriveDeck · HeadSwap."
+            false -> "For song title and artwork, grant notification access specifically to DriveDeck for DriveBridge. DriveBridge's HUD permission does not replace this access."
+            null -> "Android did not allow the status to be checked. Open notification access and check DriveDeck for DriveBridge."
         })
     }
 
@@ -47,14 +47,14 @@ internal object DriveDeckPermissions {
             Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
                 .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, listener().flattenToString()),
             Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-        ), "Open Android Settings → Notification access → DriveDeck · HeadSwap.")
+        ), "Open Android Settings → Notification access → DriveDeck for DriveBridge.")
     }
 
     fun openAppSettings(activity: Activity) {
         if (snapshot(activity).availability != Availability.READY) return
         openSystem(activity, listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
             Uri.parse("package:${DriveDeckPermissionPolicy.PACKAGE}"))),
-            "Open Android Settings → Apps → DriveDeck · HeadSwap → Permissions.")
+            "Open Android Settings → Apps → DriveDeck for DriveBridge → Permissions.")
     }
 
     private fun openSystem(activity: Activity, intents: List<Intent>, fallback: String) {

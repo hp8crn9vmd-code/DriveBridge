@@ -156,7 +156,7 @@ internal object ComponentPackages {
             val digest = MessageDigest.getInstance("SHA-256")
             signatures.map { signature -> digest.digest(signature.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet() == setOf(expected)
         }
-        check(trusted) { "Component signature does not match the verified publisher." }
+        check(trusted) { "Component signature does not match the verified publisher. Back up any old differently signed companion and remove it in Android Settings before installing the compatible copy." }
     }
 
     fun validate(ctx: Context, spec: DesktopComponent, file: File): PreparedComponent {
