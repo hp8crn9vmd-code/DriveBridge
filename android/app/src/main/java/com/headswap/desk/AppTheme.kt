@@ -5,9 +5,9 @@ import android.content.res.Configuration
 import com.headswap.desk.ui.UiPrefs
 
 /**
- * Тема интерфейса: «system» (по умолчанию, следует системе), «light», «medium» (нейтральная тёмно-серая), «dark».
- * Выбор хранится в prefs "ui" (UiPrefs.theme). MainActivity оборачивает контекст через [wrap] в attachBaseContext:
- * light форсирует uiMode night=NO, medium и dark - night=YES (medium потом подменяет цвета на *_mid через [res]).
+ * Interface theme: system (default, follows the system), light, medium (neutral dark gray), dark.
+ * The choice is stored in the "ui" preferences (UiPrefs.theme). MainActivity wraps the context through [wrap] in attachBaseContext:
+ * light forces uiMode night=NO; medium and dark force night=YES (medium then substitutes *_mid colors through [res]).
  */
 object AppTheme {
     const val SYSTEM = "system"
@@ -16,7 +16,7 @@ object AppTheme {
     const val DARK = "dark"
     val MODES = listOf(SYSTEM, LIGHT, MEDIUM, DARK)
 
-    /** Включена «средняя»: Context.clr() и ресурсные ссылки идут через [res]. Выставляется в [wrap]. */
+    /** Medium theme enabled: Context.clr() and resource references go through [res]. Set in [wrap]. */
     @Volatile
     var medium = false
         private set
@@ -27,7 +27,7 @@ object AppTheme {
         UiPrefs(ctx).theme = if (mode in MODES) mode else SYSTEM
     }
 
-    /** Контекст с форсированным night-режимом; локаль из уже обёрнутого [base] сохраняется (копия его конфигурации). */
+    /** Context with forced night mode; the locale of the wrapped [base] is preserved by copying its configuration. */
     fun wrap(base: Context): Context {
         val mode = get(base)
         medium = mode == MEDIUM
@@ -41,7 +41,7 @@ object AppTheme {
         return base.createConfigurationContext(cfg)
     }
 
-    /** Ресурс для текущей темы: в «средней» вариант *_mid, иначе тот же id. Явная карта, не getIdentifier (его вырежет shrinkResources). */
+    /** Resource for the current theme: *_mid for medium, otherwise the same ID. Use an explicit map, not getIdentifier, because shrinkResources would remove the resource. */
     fun res(id: Int): Int = if (medium) MID[id] ?: id else id
 
     private val MID: Map<Int, Int> = mapOf(

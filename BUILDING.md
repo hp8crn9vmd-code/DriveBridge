@@ -1,21 +1,21 @@
-# Сборка HeadSwap Desktop
+# Building HeadSwap Desktop
 
-Текущий выпуск — **HeadSwap Desktop 0.6.13, versionCode56**, с адаптированным **DriveDeck 0.6.9 code334**. [Изменения выпуска](docs/CHANGES-0.6.13.md) · [Результаты проверок](docs/TESTING-0.6.13.md).
+The current release is **HeadSwap Desktop 0.6.13, versionCode 56**, with adapted **DriveDeck 0.6.9 code334**. [Release changes](docs/CHANGES-0.6.13.md) · [Test results](docs/TESTING-0.6.13.md).
 
-Для сборки APK нужен JDK 17 и Android SDK с платформой API 37 и Build Tools 36.0.0. Укажите путь к JDK в `JAVA_HOME`, к SDK — в `ANDROID_HOME`. При первом запуске Gradle скачает зависимости. В репозитории есть Gradle Wrapper 9.8.0.
+Building the APK requires JDK 17 and Android SDK with API 37 and Build Tools 36.0.0. Set the JDK path in `JAVA_HOME` and the SDK path in `ANDROID_HOME`. Gradle downloads dependencies on the first run. The repository includes Gradle Wrapper 9.8.0.
 
-Из корня проекта на Linux или macOS выполните
+From the project root on Linux or macOS, run:
 
 ```sh
 cd android
 ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
 ```
 
-На Windows команды те же, вместо `./gradlew` используйте `.\gradlew.bat`. Установочный файл будет в `android/app/build/outputs/apk/debug/app-debug.apk`. Для проверки подписи выполните `apksigner verify --print-certs app-debug.apk` из каталога с APK. Утилита `apksigner` входит в Android Build Tools.
+On Windows, use the same commands, replacing `./gradlew` with `.\gradlew.bat`. The installable file is `android/app/build/outputs/apk/debug/app-debug.apk`. To verify the signature, run `apksigner verify --print-certs app-debug.apk` from the APK directory. The apksigner utility is part of Android Build Tools.
 
-APK для отладки Gradle подписывает локальным ключом. Android разрешает обновление уже установленного пакета только при совместимой подписи. Сохраните свой ключ для последующих обновлений.
+Gradle signs the debug APK with a local key. Android allows an installed package to be updated only with a compatible signature. Keep your key for subsequent updates.
 
-Для проверки USB-звука и панели на отдельном эмуляторе Android 13–17 соберите в каталоге `android` также `./gradlew :app:assembleDebugAndroidTest`. Установите обычный и тестовый APK на этот эмулятор. Замените `emulator-5554` на его идентификатор из `adb devices`.
+To verify USB audio and the panel on a separate Android 13–17 emulator, also run `./gradlew :app:assembleDebugAndroidTest` in the `android` directory. Install the regular and test APKs on that emulator. Replace `emulator-5554` with its identifier from `adb devices`.
 
 ```sh
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
@@ -24,24 +24,24 @@ adb -s emulator-5554 shell am instrument --no-hidden-api-checks -w -e probe audi
 python3 ../tools/qa/panel_probe.py --serial emulator-5554
 ```
 
-`probe audio` проверяет музыкальный и навигационный тон от другого UID и исключение звука будильника. Скрипт панели измеряет переход внутреннего дисплея ON → OFF → ON. Он также проверяет возврат экрана при потере связи и при отсутствии продления таймера. Код `INSTRUMENTATION_CODE: -1` означает, что проверка прошла. Тестовый APK не входит в сборку для водителя.
+The `probe audio` test verifies music and navigation tones from another UID and exclusion of alarm audio. The panel script measures the internal display transition ON → OFF → ON. It also verifies display recovery after connection loss and when the timer is not renewed. The code `INSTRUMENTATION_CODE: -1` indicates a successful test. The test APK is not part of the driver build.
 
-## Дополнительный профиль DriveDeck
+## Additional DriveDeck profile
 
-Готовые APK для установки на телефон и порядок активации приведены в [инструкции](INSTALL.md).
+Ready-made phone APKs and the activation procedure are described in the [installation guide](INSTALL.md).
 
-Для профиля Android Desktop достаточно APK HeadSwap. Профиль DriveDeck использует отдельный пакет `ru.drivedeck.headswap`. Он получает доступ к службе вывода второго экрана по разрешению уровня `signature`. Если собираете эту пару самостоятельно, подпишите оба APK одним ключом. Companion с вашей локальной подписью не сможет подключиться к HeadSwap, подписанному другим разработчиком.
+The Android Desktop profile requires only the HeadSwap APK. The DriveDeck profile uses a separate package, `ru.drivedeck.headswap`. It accesses the secondary display service through a signature-level permission. If building this pair yourself, sign both APKs with the same key. A companion signed with your local key cannot connect to HeadSwap signed by another developer.
 
-Текущий выпуск собирается из оригинального DriveDeck 0.6.9, **code331**. Скачайте APK из релиза автора. `profiles.py` закрепляет SHA-256 входного файла; `build.py` проверяет его и выбирает адаптер `patch_069.py`, затем собирает **code334**. Неизвестные исходные APK отклоняются до патчинга. Для этого нужны Python 3, JDK 17, SDK с каталогами `platforms/android-37.0` и `build-tools/36.0.0`, Apktool 3.0.3 и тот же стандартный debug keystore, которым вы подписали HeadSwap. Путь назначения `--work` должен вести в отдельный каталог результатов. [Оригинальный релиз DriveDeck](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331) · [Команда сборки, параметры и контрольные суммы](tools/drivedeck-companion/README.md#пересборка)
+The current release is built from original DriveDeck 0.6.9, **code331**. Download the APK from the author's release. `profiles.py` pins the input SHA-256; `build.py` verifies it, selects the `patch_069.py` adapter, and builds **code334**. Unknown original APKs are rejected before patching. This requires Python 3, JDK 17, an SDK with `platforms/android-37.0` and `build-tools/36.0.0`, Apktool 3.0.3, and the same standard debug keystore used to sign HeadSwap. The `--work` destination must be a separate output directory. [Original DriveDeck release](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331) · [Build command, options and checksums](tools/drivedeck-companion/README.md#%D0%BF%D0%B5%D1%80%D0%B5%D1%81%D0%B1%D0%BE%D1%80%D0%BA%D0%B0)
 
-## Обновления компонентов
+## Component updates
 
-Каждый поддерживаемый пакет явно указан в `DesktopComponent`. Для DriveDeck опубликуйте файл вида `DriveDeck-HeadSwap-0.6.9-code334.apk` в GitHub Releases репозитория HeadSwap. Он может находиться в обычном выпуске `vX.Y.Z` или в отдельном выпуске `component-drivedeck-334`. Каталог выбирает максимальный совместимый номер сборки независимо от версии HeadSwap, включая опубликованные prerelease. APK должен иметь подпись HeadSwap и соответствующие имени файла versionName и versionCode. GitHub предоставляет размер и digest SHA-256; файлы без них, черновики и сторонние ссылки каталог не показывает.
+Each supported package is explicitly listed in `DesktopComponent`. For DriveDeck, publish a file named like `DriveDeck-HeadSwap-0.6.9-code334.apk` in the HeadSwap repository's GitHub Releases. It can be in a regular `vX.Y.Z` release or a separate `component-drivedeck-334` release. The catalog selects the highest compatible build number independently of the HeadSwap version, including published prereleases. The APK must have the HeadSwap signature and the versionName and versionCode corresponding to its filename. GitHub provides size and SHA-256 digest; the catalog does not display files missing these fields, drafts or third-party links.
 
-После установки обоих APK и тестового APK на одноразовый эмулятор запустите `adb -s emulator-5554 shell am instrument -w -e probe components com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe`. Эта проверка подтверждает отказ в установке чужого пакета, повторной версии и файла с неверной контрольной суммой. Для сквозной проверки обновите предыдущий DriveDeck из «Компонентов» через системный установщик Android и проверьте сохранённый выбор приложений.
+After installing both APKs and the test APK on a disposable emulator, run `adb -s emulator-5554 shell am instrument -w -e probe components com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe`. This test verifies rejection of a foreign package, repeated version and file with an invalid checksum. For an end-to-end check, update an earlier DriveDeck from Components using the Android system installer and verify that application selections are preserved.
 
-Формулу масштаба окон и буфер касаний оба APK компилируют из общих исходников в `tools/drivedeck-companion/shared`. `MotionDispatchBuffer` объединяет устаревшие движения, сохраняя границы жестов и порядок команд. Транзакции `desktopRenderConfig()` (11) и `appRenderConfig()` (12) передают параметры текущего дисплея и выбранного приложения; старые хосты используют совместимый прежний расчёт. В HeadSwap Desktop 0.6.3 шторка уведомлений на ГУ временно отключена общим флагом: присутствие методов уведомлений в companion не включает её. Уведомление сопряжения на телефоне и передача данных на приборную панель работают независимо.
+Both APKs compile the window scaling formula and touch buffer from shared sources in `tools/drivedeck-companion/shared`. `MotionDispatchBuffer` coalesces outdated movements while preserving gesture boundaries and command order. Transactions `desktopRenderConfig()` (11) and `appRenderConfig()` (12) convey the current display and selected application's parameters; older hosts use the previous compatible calculation. In HeadSwap Desktop 0.6.3, the head unit notification shade is temporarily disabled by a global flag: the presence of notification methods in the companion does not enable it. Phone pairing notifications and instrument cluster data transmission operate independently.
 
-## Состав
+## Components and licenses
 
-Основа — HeadSwap в ревизии `77dc69c`. Исходники Android-приложения распространяются под GPL-3.0. Лицензии библиотек scrcpy, Kadb и Shizuku находятся в `android/app/src/main/assets/dex/`, лицензии шрифтов Golos Text и JetBrains Mono — в `android/app/src/main/assets/licenses/`. Права на оригинальное приложение DriveDeck остаются у его правообладателя. [Лицензия HeadSwap](LICENSE) · [Исходная ревизия HeadSwap](https://github.com/YegorkaPomidorka/headswap/commit/77dc69c)
+The base is HeadSwap revision `77dc69c`. Android application source code is distributed under GPL-3.0. Licenses for scrcpy, Kadb and Shizuku are in `android/app/src/main/assets/dex/`; licenses for Golos Text and JetBrains Mono are in `android/app/src/main/assets/licenses/`. Rights to the original DriveDeck application remain with its rights holder. [HeadSwap license](LICENSE) · [Original HeadSwap revision](https://github.com/YegorkaPomidorka/headswap/commit/77dc69c)

@@ -1,15 +1,15 @@
 # HeadSwap Desktop 0.6.0
 
-- **Работа при заблокированном телефоне.** Добавлена независимая работа Android Desktop и DriveDeck при блокировке, включая Android 17.
-- **Надёжнее переподключение USB.** Исправлено завершение нового соединения при остановке предыдущего сеанса.
-- **Беспроводной CarLife.** Добавлены Wi-Fi и автоматический выбор подключения для совместимых магнитол.
-- **Проще активация.** Первоначальная настройка, ввод кода Wi-Fi-сопряжения прямо в уведомлении или приложении; имя подключения — `headswap-desk`.
-- **Настраиваемое качество видео.** Автоматическая частота кадров, выбор скорости в Мбит/с и собственное разрешение.
-- **Управление и музыка.** Двойное «Назад» возвращает домой, добавлено управление шайбой и выбор автопродолжения музыки. Передаются доступные обложки треков; исправлен источник подсказок навигации для независимого экрана.
-- **Новые компоненты и меню.** DriveDeck обновлён до 0.6.9 с сохранением адаптации. DriveDeck и CarBridge доступны в общем каталоге. Настройки снова показаны блоками, разрешения — с понятными статусами. Обновлена иконка.
+- **Operation with the phone locked.** Added independent operation of Android Desktop and DriveDeck while locked, including Android 17.
+- **More reliable USB reconnection.** Fixed termination of a new connection when stopping the previous session.
+- **Wireless CarLife.** Added Wi-Fi and automatic connection selection for compatible head units.
+- **Simpler activation.** Initial setup and Wi-Fi pairing code entry directly in a notification or the application; the connection name is `headswap-desk`.
+- **Configurable video quality.** Automatic frame rate, bitrate selection in Mbps and custom resolution.
+- **Controls and music.** Double Back returns home, knob control and a music auto-resume option were added. Available track artwork is transmitted; the navigation guidance source for the independent display was fixed.
+- **New components and menus.** DriveDeck was updated to 0.6.9 while retaining the adaptation. DriveDeck and CarBridge are available in the common catalog. Settings are grouped again; permissions have clear statuses. The icon was updated.
 
-Шторка уведомлений на магнитоле **временно отключена** до переработки. Уведомления сопряжения и подсказки HUD сохранены.
+The head unit notification shade is **temporarily disabled** pending rework. Pairing notifications and HUD guidance remain available.
 
-**После обновления повторно активируйте HeadSwap.** На Android 17 восстановлению службы после переподключения может понадобиться Wi-Fi. Совместимость беспроводного соединения, приборки и обложек зависит от магнитолы.
+**Reactivate HeadSwap after updating.** On Android 17, service recovery after reconnecting may require Wi-Fi. Wireless connection, instrument cluster and artwork compatibility depend on the head unit.
 
-В комплекте — HeadSwap Desktop, адаптированный DriveDeck и инструкция для Android 13+. [Установка и активация](https://github.com/SadykovIV/headswap_desk/blob/v0.6.0/INSTALL.md).
+The package includes HeadSwap Desktop, adapted DriveDeck and instructions for Android 13+. [Installation and activation](https://github.com/SadykovIV/headswap_desk/blob/v0.6.0/INSTALL.md).

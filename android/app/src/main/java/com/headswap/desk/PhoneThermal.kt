@@ -5,7 +5,7 @@ import android.os.Build
 import android.os.PowerManager
 import com.headswap.desk.aa.ThermalSource
 
-/** Нагрев телефона из PowerManager: статус (API 29) и прогноз headroom на 10 с (API 30; на старых и без HAL - NaN). */
+/** Phone temperature from PowerManager: status (API 29) and 10-second headroom forecast (API 30; NaN on older devices or without HAL). */
 class PhoneThermal(ctx: Context) : ThermalSource {
     private val pm = ctx.getSystemService(PowerManager::class.java)
 
