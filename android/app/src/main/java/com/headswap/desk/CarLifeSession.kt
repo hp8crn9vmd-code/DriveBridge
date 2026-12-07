@@ -141,6 +141,8 @@ class CarLifeSession(
     private val t0 = SystemClock.elapsedRealtime()
     private val desktopAudioOutputLease = DesktopAudioOutputLease(t0)
     private val desktopVideoDelivery = DesktopVideoDelivery()
+    private val videoWriteObservation = com.headswap.desk.diag.VideoWriteObservation()
+    private var lastVideoObservationAt = t0
 
     /** No enqueue/capture counter can substitute for successful transport writes. */
     fun canCaptureDesktopAudio(): Boolean = !closed.get() &&
@@ -390,6 +392,7 @@ class CarLifeSession(
         synchronized(bridge) { updateGuidanceInterest() }
         desktopAv.close()
         desktopVideoDelivery.close()
+        videoWriteObservation.close()
         DesktopConnectionState.detach(desktopVideoDelivery)
         desktopAudioOutputLease.close()
         AppLog.i("session: closing, reason: $reason")
@@ -615,6 +618,7 @@ class CarLifeSession(
                 paused = true
                 desktopAv.reset(false)
                 desktopVideoDelivery.pause()
+                videoWriteObservation.pause()
                 if (pauseHeartbeatHu) { // First heartbeat immediately; Desay USB unchanged, after 2 s.
                     lastVideoTx = 0L
                     pauseHeartbeat()
@@ -834,7 +838,9 @@ class CarLifeSession(
     @Synchronized private fun onVideoStart() {
         if (!carlifeStarted || paused) desktopAv.reset(true)
         paused = false
-        desktopVideoDelivery.start(SystemClock.elapsedRealtime())
+        val videoStartMs = SystemClock.elapsedRealtime()
+        desktopVideoDelivery.start(videoStartMs)
+        videoWriteObservation.start(videoStartMs)
         if (pendingW <= 0) {
             resolveDesktopGeometry()
             if (cfg.desktopVideo != null) {
@@ -1441,7 +1447,10 @@ class CarLifeSession(
             AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, decoded, inner, ui = !quiet)
         } else {
             val m = Wire.parseData(inner) ?: return
-            desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, SystemClock.elapsedRealtime())
+            val completedMs = SystemClock.elapsedRealtime()
+            desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, completedMs)
+            if (chan == Ch.VIDEO && m.type == Msg.VIDEO_DATA)
+                videoWriteObservation.completed(m.data.size, completedMs)
             if (chan != Ch.VIDEO) { // Bridge audio: always INIT/STOP, first DATA packets and every 200th.
                 audioTx++
                 if (m.type == CarlifeAudio.TTS_INIT) ttsTxSinceInit = 0
@@ -1603,6 +1612,17 @@ class CarLifeSession(
         if (transport.rxBytes == 0L && now - t0 > SILENCE_MS && (now - t0) % 10_000 < 1000) {
             AppLog.i("HU sent no bytes for ${(now - t0) / 1000} s (waiting for HU_PROTOCOL_VERSION)")
             CarLifeState.status = "HU silent, no bytes received"
+        }
+        if (now - lastVideoObservationAt >= 5000) {
+            lastVideoObservationAt = now
+            videoWriteObservation.snapshot(now)?.let { stats ->
+                AppLog.i("DB VIDEO v1 scope=completed_video_data_packets " +
+                    "phaseElapsedMs=${stats.elapsedMs} packets=${stats.packets} payloadBytes=${stats.payloadBytes} " +
+                    "firstWriteMs=${stats.firstWriteMs ?: "unavailable"} " +
+                    "packetsPerSecond=${stats.packetsPerSecond ?: "unavailable"} " +
+                    "payloadBitsPerSecond=${stats.payloadBitsPerSecond ?: "unavailable"} " +
+                    "invalidTimestamps=${stats.invalidTimestamps}", false)
+            }
         }
         if (now - lastStatsAt >= 5000 && (vFrames > 0 || vBeats > 0)) {
             if (cfg.desktopVideo != null) AppLog.i("DESKTOP AV: videoWriteMs=${transport.videoWriteAgeMs} " +
