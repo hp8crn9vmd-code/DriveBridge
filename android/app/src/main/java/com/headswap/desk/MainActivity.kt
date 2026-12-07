@@ -32,8 +32,8 @@ import com.headswap.desk.ui.UpgradeNotice
 import com.headswap.desk.dex.DexSetupActivity
 
 /**
- * Единственная activity: хранит стек экранов (главный, настройки, для разработчиков, онбординг) и принимает команды intent
- * (`--es cmd ...`). Вся работа с сервисами и USB - в ui.Actions, экраны - в пакете ui.
+ * Single activity: holds screen stack (home, settings, developer, onboarding) and accepts intent commands
+ * (`--es cmd ...`). All service and USB operations are in ui.Actions; screens are in the ui package.
  */
 class MainActivity : Activity() {
     override fun attachBaseContext(base: Context) {
@@ -121,7 +121,7 @@ class MainActivity : Activity() {
         current()?.onPermissionResult()
         if (requestCode == REQ_LOCAL_NETWORK) AppLog.i("ACCESS_LOCAL_NETWORK: ${NetProbe.localNetworkGranted(this)}")
         if (requestCode == REQ_PHONE_STATE) {
-            AppLog.i("звонки: READ_PHONE_STATE ${if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) "выдано" else "отказано"}")
+            AppLog.i("calls: READ_PHONE_STATE ${if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) "granted" else "denied"}")
         }
     }
 
@@ -134,16 +134,16 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Отладка беспровода: системный запрос ACCESS_LOCAL_NETWORK (Android 17+). Онбординг с ним появится в Э4. */
+    /** Wireless debugging: system ACCESS_LOCAL_NETWORK request (Android 17+). Onboarding will include it in E4. */
     private fun requestLocalNetwork() {
         if (Build.VERSION.SDK_INT < 37) {
-            AppLog.i("ACCESS_LOCAL_NETWORK: API ${Build.VERSION.SDK_INT}, разрешения нет, локальная сеть открыта")
+            AppLog.i("ACCESS_LOCAL_NETWORK: API ${Build.VERSION.SDK_INT}, permission does not exist; local network is accessible")
             return
         }
         requestPermissions(arrayOf("android.permission.ACCESS_LOCAL_NETWORK"), REQ_LOCAL_NETWORK)
     }
 
-    // --- навигация ---
+    // --- navigation ---
 
     private fun current(): Screen? = stack.lastOrNull()
 
@@ -167,7 +167,7 @@ class MainActivity : Activity() {
         if (resumed) s.onShow()
     }
 
-    /** Свернуть стек до главного экрана. */
+    /** Collapse stack to home screen. */
     private fun toHome() {
         while (stack.size > 1) back()
         if (stack.isEmpty()) push("home", HomeScreen(this))
@@ -181,7 +181,7 @@ class MainActivity : Activity() {
 
     fun showDiag() = push("diag", DiagScreen(this))
 
-    /** rerun = показать все шаги; checklist = сразу чеклист готовности. */
+    /** rerun = show all steps; checklist = open readiness checklist directly. */
     fun showOnboarding(rerun: Boolean = false, checklist: Boolean = false, startAt: StepId? = null) {
         push(if (checklist) "checklist" else if (rerun) "onboarding_all" else "onboarding", OnboardingScreen(this, rerun, checklist, startAt))
     }
@@ -197,26 +197,26 @@ class MainActivity : Activity() {
                 "onboarding" -> showOnboarding()
                 "onboarding_all" -> showOnboarding(rerun = true)
                 "checklist" -> showOnboarding(checklist = true)
-                else -> SettingsSection.byKey(k.removePrefix("settings:"))?.let { showSettingsSection(it) }     // раздел настроек после смены темы/языка
+                else -> SettingsSection.byKey(k.removePrefix("settings:"))?.let { showSettingsSection(it) }     // settings section after theme/language change
             }
         }
     }
 
-    // --- команды intent ---
+    // --- intent commands ---
 
     private fun handleIntent(intent: Intent?, reason: String) {
         val cmd = intent?.getStringExtra(EXTRA_CMD)
         if (intent != null && cmd != null) {
-            intent.removeExtra(EXTRA_CMD)        // не повторять команду при пересоздании activity
-            AppLog.i("команда из intent: $cmd")
+            intent.removeExtra(EXTRA_CMD)        // do not repeat command on activity recreation
+            AppLog.i("intent command: $cmd")
             when (cmd) {
                 "aa_selftest" -> Actions.aaSelftest(this)
-                "aa_probe" -> AaProbe.run(this)                // проба AA-сессии к 127.0.0.1:5277 без CarLife (targetSdk 37)
-                // проба локальной сети для беспровода: маяк UDP 7999, ответчик 8999 (--ei seconds N --es to <ip>)
+                "aa_probe" -> AaProbe.run(this)                // probe AA session to 127.0.0.1:5277 without CarLife (targetSdk 37)
+                // wireless local network probe: UDP beacon 7999, responder 8999 (--ei seconds N --es to <ip>)
                 "net_probe" -> NetProbe.run(this, intent.getIntExtra("seconds", 20), intent.getStringExtra("to"))
                 "net_perm" -> requestLocalNetwork()
                 "open_aa" -> Actions.openAaSettings(this)
-                // автостарт беспровода без Bluetooth машины: то же, что ACL_CONNECTED / ACL_DISCONNECTED выбранной машины
+                // wireless autostart without car Bluetooth: same as ACL_CONNECTED / ACL_DISCONNECTED for selected car
                 "car_auto" -> startForegroundService(Intent(this, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO))
                 "car_auto_off" -> startForegroundService(Intent(this, BridgeService::class.java).setAction(BridgeService.ACTION_WIFI_B_AUTO_OFF))
                 "mic_test" -> Actions.micTest(this)
@@ -230,25 +230,25 @@ class MainActivity : Activity() {
                 "screen_dev" -> { toHome(); showDev() }
                 "onboarding" -> {
                     toHome()
-                    // --es step autostart|notif|... открывает онбординг сразу с нужного шага
+                    // --es step autostart|notif|... opens onboarding at specified step
                     val step = StepId.values().firstOrNull { it.key == intent.getStringExtra("step") }
                     showOnboarding(rerun = true, startAt = step)
                 }
                 "checklist" -> { toHome(); showOnboarding(checklist = true) }
-                "update_check" -> AppLog.i("DeX fork: обновления upstream отключены")
-                "a11y_notice" -> UpgradeNotice.show(this)      // окно «Отказ от спецвозможностей» принудительно, флаг не трогает
+                "update_check" -> AppLog.i("DeX fork: upstream updates disabled")
+                "a11y_notice" -> UpgradeNotice.show(this)      // force Accessibility removed dialog without changing flag
                 "theme" -> {                                   // --es mode system|light|medium|dark
                     AppTheme.set(this, intent.getStringExtra("mode") ?: AppTheme.SYSTEM)
                     recreate()
                 }
-                else -> AppLog.i("неизвестная команда '$cmd' (есть aa_selftest, aa_probe, net_probe, net_perm, mic_test, transcode_test, open_aa, car_auto, car_auto_off, a11y_notice)")
+                else -> AppLog.i("unknown command '$cmd' (available: aa_selftest, aa_probe, net_probe, net_perm, mic_test, transcode_test, open_aa, car_auto, car_auto_off, a11y_notice)")
             }
-            if (intent.hasExtra("scroll_y")) current()?.scrollTo(intent.getIntExtra("scroll_y", 0))     // отладка: снимки нижней части экрана
+            if (intent.hasExtra("scroll_y")) current()?.scrollTo(intent.getIntExtra("scroll_y", 0))     // debugging: capture lower screen
             return
         }
         if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
             val acc = accessoryFromIntent(intent)
-            AppLog.i("== USB_ACCESSORY_ATTACHED, в intent: ${if (acc != null) describe(acc) else "аксессуара нет"}")
+            AppLog.i("== USB_ACCESSORY_ATTACHED, in intent: ${if (acc != null) describe(acc) else "no accessory"}")
         }
         Actions.scan(this, reason)
     }
@@ -261,15 +261,15 @@ class MainActivity : Activity() {
     companion object {
         const val ACTION_PERMISSION = "com.headswap.desk.USB_PERMISSION"
         private const val REQ_LOCAL_NETWORK = 37
-        private const val REQ_PHONE_STATE = 40      // 38 - диалог CDM (CarPairing), 39 - BLUETOOTH_CONNECT
+        private const val REQ_PHONE_STATE = 40      // 38 - CDM dialog (CarPairing), 39 - BLUETOOTH_CONNECT
 
         /** adb shell am start -n com.headswap.desk/.MainActivity --es cmd aa_selftest */
         const val EXTRA_CMD = "cmd"
         private const val STATE_SCREENS = "screens"
 
-        /** Все поля аксессуара одной строкой. Серийник без разрешения на аксессуар бросает SecurityException. */
+        /** All accessory fields on one line. Reading serial without accessory permission throws SecurityException. */
         fun describe(a: UsbAccessory): String {
-            val serial = try { "\"${a.serial}\"" } catch (_: SecurityException) { "(нет разрешения)" }
+            val serial = try { "\"${a.serial}\"" } catch (_: SecurityException) { "(permission missing)" }
             return "manufacturer=\"${a.manufacturer}\" model=\"${a.model}\" description=\"${a.description}\" " +
                 "version=\"${a.version}\" uri=\"${a.uri}\" serial=$serial"
         }

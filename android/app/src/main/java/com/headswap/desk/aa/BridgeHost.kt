@@ -5,11 +5,11 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
-/** Жизненный цикл AA-стороны моста (реализует AaConnector). */
+/** Lifecycle of the AA side of the bridge (implemented by AaConnector). */
 interface AaLifecycle {
     fun start()
 
-    /** Корректно закрыть AA (ByeBye, flush, EOF, close); onDone зовётся из отдельной нити, когда всё закрыто. */
+    /** Close AA cleanly (ByeBye, flush, EOF, close); invoke onDone from a separate thread once closed. */
     fun stop(onDone: () -> Unit)
 }
 
@@ -36,11 +36,11 @@ interface DesktopLockIsolation {
 }
 
 /**
- * AA-сторона моста на время жизни СЕРВИСА, а не одной USB-сессии CarLife. Физический обрыв USB (EIO)
- * закрывает CarLife-сессию, но AA-сессия остаётся «тёплой» graceMs: если USB вернулся, новая
- * CarLife-сессия подхватывает живую AA (core.attach + START -> keyframe), если нет или нажат Стоп -
- * AA закрывается корректно. Одноразовый сервер 5277 не должен получать новое соединение, пока
- * предыдущее живо: один коннектор на хост, а новый хост ждёт, пока предыдущий закроется (previous).
+ * AA side of the bridge lives for the SERVICE lifetime, not one CarLife USB session. Physical USB loss (EIO)
+ * closes the CarLife session, but the AA session stays warm for graceMs: if USB returns, the new
+ * CarLife session reuses live AA (core.attach + START -> keyframe); otherwise, or if Stop is pressed,
+ * AA closes cleanly. The single-use server 5277 must not receive a new connection while
+ * the previous one is alive: one connector per host, and a new host waits for the previous host to close (previous).
  */
 class BridgeHost(
     val core: AaBridgeCore,
@@ -58,10 +58,10 @@ class BridgeHost(
     private var graceOwner: Any? = null
     private val tornDownLatch = CountDownLatch(1)
 
-    /** AA закрыта полностью (ByeBye, EOF, close). */
+    /** AA fully closed (ByeBye, EOF, close). */
     val isTornDown: Boolean get() = tornDownLatch.count == 0L
 
-    /** Хост закрывается или закрыт: новую CarLife-сессию надо вешать на новый хост. */
+    /** Host closing or closed: attach new CarLife session to a new host. */
     @get:Synchronized
     val isDead: Boolean get() = tearingDown || (connector as? TerminalSource)?.isTerminated == true
 
@@ -95,12 +95,12 @@ class BridgeHost(
             it.cancel(false)
             grace = null
             graceOwner = null
-            log("BRIDGE USB вернулся в grace-окно: AA-сессия жива, переиспользую", true)
+            log("BRIDGE USB returned within grace period: reusing live AA session", true)
         }
         return true
     }
 
-    /** Новая CarLife-сессия: отменить grace, при первой - запустить AA. false = хост уже закрывается. */
+    /** New CarLife session: cancel grace; start AA for the first session. False means host already closing. */
     @Synchronized
     fun onUsbSessionStarted(): Boolean {
         if (!reserveSession()) return false
@@ -108,14 +108,14 @@ class BridgeHost(
             started = true
             val prev = previous
             if (prev != null && !prev.isTornDown) {
-                // сервер 5277 одноразовый: новое соединение только после полного закрытия предыдущего
-                log("BRIDGE жду полного закрытия предыдущей AA-сессии перед новым подключением", true)
+                // single-use server 5277: new connection only after previous connection closes completely
+                log("BRIDGE waiting for previous AA session to close fully before reconnecting", true)
                 Thread({
                     val closed = prev.awaitTornDown(previousStopTimeoutMs)
                     synchronized(this) {
                         if (!tearingDown) {
                             if (closed && !isDead) connector.start()
-                            else tearDown("предыдущий источник не подтвердил закрытие; новый запуск отменён")
+                            else tearDown("previous source did not acknowledge closure; new startup canceled")
                         }
                     }
                 }, "aa-host-start").start()
@@ -126,19 +126,19 @@ class BridgeHost(
         return true
     }
 
-    /** CarLife-сессия закрыта. immediate (кнопка Стоп/выкл. моста) - сразу закрыть AA, иначе держать graceMs. */
+    /** CarLife session closed. immediate (Stop button or bridge disabled) closes AA now; otherwise retain for graceMs. */
     @Synchronized
     fun onUsbSessionClosed(immediate: Boolean) {
         if (tearingDown) return
         if (immediate) {
-            tearDown("остановлено пользователем")
+            tearDown("stopped by user")
             return
         }
         grace?.cancel(false)
         val owner = Any()
         graceOwner = owner
-        log("BRIDGE USB закрыт: держу AA тёплой ${graceMs} мс", true)
-        AaState.status = "мост: USB потерян, AA жива ${graceMs / 1000} с"
+        log("BRIDGE USB closed: keeping AA warm for ${graceMs} ms", true)
+        AaState.status = "bridge: USB lost, AA alive for ${graceMs / 1000} s"
         grace = scheduler.schedule({ onGraceExpired(owner) }, graceMs, TimeUnit.MILLISECONDS)
     }
 
@@ -149,11 +149,11 @@ class BridgeHost(
             if (tearingDown || graceOwner !== owner) return
             grace = null
             graceOwner = null
-            tearDown("USB не вернулся за ${graceMs} мс")
+            tearDown("USB did not return within ${graceMs} ms")
         }
     }
 
-    /** Закрыть AA сейчас (Стоп, сервис уничтожен, смена режима). */
+    /** Close AA now (Stop, service destroyed, mode changed). */
     @Synchronized
     fun shutdown(why: String) {
         if (tearingDown) return
@@ -165,7 +165,7 @@ class BridgeHost(
         grace?.cancel(false)
         grace = null
         graceOwner = null
-        log("BRIDGE закрываю AA ($why): ByeBye, flush, EOF, close", true)
+        log("BRIDGE closing AA ($why): ByeBye, flush, EOF, close", true)
         if (!started) {
             tornDownLatch.countDown()
             onTornDown()
@@ -178,7 +178,7 @@ class BridgeHost(
     }
 
     companion object {
-        /** Сколько держать AA-сессию живой после потери USB. */
+        /** Duration to retain AA session after USB loss. */
         const val GRACE_MS = 8_000L
     }
 }
