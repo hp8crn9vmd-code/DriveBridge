@@ -27,6 +27,13 @@ collect() {
   if [ -n "$helper_pid" ]; then kill "$helper_pid" 2>/dev/null || true; fi
   adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
   adb logcat -d -s DriveBridgeSplit:I > runtime-evidence/split-stages.txt || true
+  # Stage logs are deliberately limited to non-sensitive state flags.
+  # Expose them directly in the job log, including failure runs.
+  if [ -s runtime-evidence/split-stages.txt ]; then
+    echo "::group::Launcher split stage evidence"
+    cat runtime-evidence/split-stages.txt
+    echo "::endgroup::"
+  fi
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
