@@ -1,0 +1,75 @@
+name: Compare published APK contents
+on:
+  push:
+    branches: [audit/apk-size-0.6.15]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download public release APKs and verify SHA256
+        run: |
+          curl -fLsS --retry 3 -o original.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/HeadSwap-Desktop-0.6.13.apk
+          curl -fLsS --retry 3 -o debug.apk https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.14/DriveBridge-0.6.14-English-preview.apk
+          curl -fLsS --retry 3 -o release.apk https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.15/DriveBridge-0.6.15.apk
+          echo '8588b6c3c9eced88a60329306a7de37abfcfcfd0a5e3cd852461a7440416e9b8  original.apk' | sha256sum -c
+          echo '4d1825216a738913808d5f5440da7a9bbb5dd01d41fba8bfb4280135faf92048  debug.apk' | sha256sum -c
+          echo '15c89815d19d59a53b1084e27e4c7167c4d289dd6fde7161348c026fb36c83d8  release.apk' | sha256sum -c
+      - name: Compare ZIP and DEX inventories
+        run: |
+          python3 - <<'PY' | tee audit.txt
+          import zipfile, struct, collections, hashlib, os, re
+          names=['original','debug','release']
+          z={n:zipfile.ZipFile(n+'.apk') for n in names}
+          entries={n:{i.filename:i for i in a.infolist() if not i.is_dir()} for n,a in z.items()}
+          def group(p):
+              if re.fullmatch(r'classes\d*\.dex',p): return 'DEX'
+              if p=='resources.arsc': return 'resources.arsc'
+              if p.startswith('res/'): return 'res'
+              if p.startswith('assets/'): return 'assets'
+              if p.startswith('lib/'): return 'native libraries'
+              if p.startswith('META-INF/'): return 'META-INF'
+              return p.split('/')[0]
+          groups=sorted({group(p) for e in entries.values() for p in e})
+          for g in groups:
+              print('GROUP',g,[(n,len([p for p in e if group(p)==g]),sum(i.compress_size for p,i in e.items() if group(p)==g),sum(i.file_size for p,i in e.items() if group(p)==g)) for n,e in entries.items()])
+          for n,e in entries.items(): print('OVERHEAD',n,os.path.getsize(n+'.apk')-sum(i.compress_size for i in e.values()))
+          for n,m in [('original','release'),('debug','release')]:
+              a,b=entries[n],entries[m]
+              print('PAIR',n,m)
+              diffs=sorted(((p,a[p].compress_size if p in a else 0,b[p].compress_size if p in b else 0) for p in a.keys()|b.keys()),key=lambda x:abs(x[1]-x[2]),reverse=True)
+              for p,x,y in diffs[:25]: print('DELTA',p,x,y,y-x)
+              for p in sorted(a.keys()-b.keys()):
+                  if p.startswith(('assets/','lib/')): print('MISSING_ASSET_LIB',p,a[p].file_size)
+              for p in sorted(b.keys()-a.keys()):
+                  if p.startswith(('assets/','lib/')): print('ADDED_ASSET_LIB',p,b[p].file_size)
+              for p in sorted(a.keys()&b.keys()):
+                  if p.startswith(('assets/','lib/')) and hashlib.sha256(z[n].read(p)).digest()!=hashlib.sha256(z[m].read(p)).digest(): print('CHANGED_ASSET_LIB',p,a[p].file_size,b[p].file_size)
+          def classes(d):
+              u=lambda p:struct.unpack_from('<I',d,p)[0]
+              strings=u(60);types=u(68);count=u(96);off=u(100)
+              for i in range(count):
+                  idx=u(off+32*i);sidx=u(types+4*idx);p=u(strings+4*sidx)
+                  while d[p]&128:p+=1
+                  p+=1
+                  yield d[p:d.index(0,p)].decode('utf-8',errors='replace')
+          cls={n:set(c for p in e if re.fullmatch(r'classes\d*\.dex',p) for c in classes(z[n].read(p))) for n,e in entries.items()}
+          for n,c in cls.items(): print('CLASS_COUNT',n,len(c),'app',sum(s.startswith('Lcom/headswap/') for s in c))
+          for n,m in [('original','release'),('debug','release')]:
+              for label,c in [('REMOVED',cls[n]-cls[m]),('ADDED',cls[m]-cls[n])]:
+                  print('CLASSES',n,m,label,len(c),collections.Counter('/'.join(s.split('/')[:3]) for s in c).most_common(30))
+                  stable=[s for s in sorted(c) if s.startswith('Lcom/headswap/') and '$' not in s]
+                  print('APP_TOP_LEVEL',label,stable[:150])
+          PY
+      - name: Compare package declarations
+        run: |
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          if [[ -n "$AAPT" ]]; then
+            for n in original debug release; do
+              echo "PACKAGE $n"
+              "$AAPT" dump badging "$n.apk" | grep -E '^(package:|sdkVersion:|targetSdkVersion:|application-debuggable|native-code:|locales:|uses-feature:)' || true
+              "$AAPT" dump permissions "$n.apk" | sort > "$n.permissions"
+            done
+            diff -u original.permissions release.permissions || true
+          fi
