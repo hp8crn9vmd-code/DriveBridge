@@ -64,17 +64,17 @@ public final class PhoneActivationPolicyTest {
     }
 
     @Test public void diagnosticRetainsFailureReasonButOmitsPairingAndActivationSecrets() {
-        String output = PhoneActivationPolicy.logMessage("ошибка панели\n" + TOKEN + " 123456");
-        assertTrue(output.contains("ошибка панели"));
+        String output = PhoneActivationPolicy.logMessage("panel error\n" + TOKEN + " 123456");
+        assertTrue(output.contains("panel error"));
         assertFalse(output.contains(TOKEN));
         assertFalse(output.contains("123456"));
         assertEquals("", PhoneActivationPolicy.logMessage("-----BEGIN PRIVATE KEY-----"));
     }
 
     @Test public void onlyBoundedFailureLineIsPersisted() {
-        String text = "unrelated log\nАктивация не завершена: Включите USB-звук\nHEADSWAP_READY\n";
-        assertEquals("Включите USB-звук", PhoneActivationPolicy.failureMessage(text));
-        assertTrue(PhoneActivationPolicy.failureMessage("Активация не завершена: " + new String(new char[1000]).replace('\0', 'x')).length() <= 640);
-        assertFalse(PhoneActivationPolicy.failureMessage("Активация не завершена: -----BEGIN PRIVATE KEY-----").contains("PRIVATE KEY"));
+        String text = "unrelated log\nActivation incomplete: Enable USB audio\nHEADSWAP_READY\n";
+        assertEquals("Enable USB audio", PhoneActivationPolicy.failureMessage(text));
+        assertTrue(PhoneActivationPolicy.failureMessage("Activation incomplete: " + new String(new char[1000]).replace('\0', 'x')).length() <= 640);
+        assertFalse(PhoneActivationPolicy.failureMessage("Activation incomplete: -----BEGIN PRIVATE KEY-----").contains("PRIVATE KEY"));
     }
 }
