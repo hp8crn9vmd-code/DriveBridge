@@ -13,7 +13,7 @@ concurrency:
 jobs:
   integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: 3c8bad726ffa0a9263b3677b0f0f020e1b2ab8ea
+          ref: 595046b5ddba8550d2b94ee1cc48224bc1a82c81
           path: independent-launcher
           persist-credentials: false
       - name: Require reviewed metadata and exact report before any Gradle execution
@@ -60,6 +60,7 @@ jobs:
         run: ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
       - name: Inspect host packaged notices in the release APK
         run: |
+          set -euo pipefail
           python3 - <<'PY' | tee baseline-evidence/host-packaged-notices.txt
           from pathlib import Path
           import hashlib
@@ -81,6 +82,12 @@ jobs:
                       print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
           PY
         shell: bash
+      - name: Record hashes of built APKs and validate widget harness
+        run: |
+          set -euo pipefail
+          python3 -m py_compile independent-launcher/tools/qa/widget-runtime.py
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk independent-launcher/app/build/outputs/apk/debug/app-debug.apk | tee baseline-evidence/test-apk-sha256.txt
+          sha256sum android/app/build/outputs/apk/release/*.apk independent-launcher/app/build/outputs/apk/release/*.apk | tee baseline-evidence/release-candidate-sha256.txt
       - name: Prepare emulator evidence
         id: acceleration
         run: |
@@ -132,6 +139,23 @@ jobs:
         run: |
           mkdir -p baseline-evidence/catalog
           if [ -d runtime-evidence ]; then cp -a runtime-evidence/. baseline-evidence/catalog/; fi
+      - name: Run standalone widget regression on the same built Launcher
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: cd independent-launcher && python3 tools/qa/widget-runtime.py
+      - name: Preserve widget evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/widgets
+          if [ -d independent-launcher/widget-runtime-evidence ]; then cp -a independent-launcher/widget-runtime-evidence/. baseline-evidence/widgets/; fi
       - name: Save evidence
         if: always()
         uses: actions/upload-artifact@v4
