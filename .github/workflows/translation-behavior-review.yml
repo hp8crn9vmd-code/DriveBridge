@@ -1,0 +1,48 @@
+name: Audit functional text translation
+on:
+  push:
+    branches: [audit/english-behavior]
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compare operational strings to upstream and check legacy fixtures
+        run: |
+          git clone --depth 1 --branch v0.6.13 https://github.com/SadykovIV/headswap_desk.git "$RUNNER_TEMP/upstream"
+          export ORIGINAL="$RUNNER_TEMP/upstream"
+          python3 - <<'PY' | tee translation-review.txt
+          import pathlib,re,os,difflib,collections
+          base=pathlib.Path(os.environ['ORIGINAL'])
+          root=pathlib.Path('android/app/src/main/java')
+          suspicious=re.compile(r'\b(?:contains|startsWith|endsWith|equals|matches|Regex|indexOf|substringBefore|substringAfter|replace|split|putString|getString|optString|hasExtra|getStringExtra|setAction|setPackage|when|if|require|check)\s*\(|(?:==|!=|->)\s*["\']')
+          russian=re.compile(r'[\u0400-\u052f]')
+          quoted=re.compile(r'"(?:\\.|[^"\\])*"')
+          stats=collections.Counter()
+          for p in sorted(root.rglob('*.kt')):
+              q=base/p
+              if not q.is_file(): continue
+              a=q.read_text().splitlines(); b=p.read_text().splitlines()
+              if a==b: continue
+              stats['changed_files']+=1
+              for tag,i,j,k,l in difflib.SequenceMatcher(a=a,b=b,autojunk=False).get_opcodes():
+                  if tag=='equal':continue
+                  for idx,line in enumerate(a[i:j],i+1):
+                      s=line.strip()
+                      if s.startswith(('//','*','/*')):continue
+                      if not any(russian.search(x) for x in quoted.findall(s)):continue
+                      stats['changed_nonlatin_string_lines']+=1
+                      if suspicious.search(s):
+                          stats['candidate_control_lines']+=1
+                          new=' | '.join(x.strip() for x in b[k:l])[:220]
+                          print(f'CANDIDATE {p.name}:{idx} old={s[:220]} new={new}')
+          print('SUMMARY',dict(stats))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: translation-review
+          path: translation-review.txt
