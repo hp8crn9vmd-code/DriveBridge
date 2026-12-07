@@ -81,6 +81,8 @@ internal class DesktopAppPane(
     }
 
     fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
+        // A different dashboard package must not inherit a previous application's task or lease.
+        if (dashboard != null && (wanted?.packageName?.let { it != entry.packageName } == true)) resetChild()
         notification = null
         dashboardLaunch = dashboard
         fromPanel = requestedByPanel
@@ -335,7 +337,8 @@ internal class DesktopAppPane(
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
                 main.post {
                     if (!output.retired && request == serial) {
-                        if (fullscreenDriveDeck) { wanted = null; request++ } else home()
+                        if (fullscreenDriveDeck) { wanted = null; request++; resetChild() }
+                        else if (dashboard != null) closeApp() else home()
                         onError("Could not open “${entry.label}” on the desktop.")
                     }
                 }

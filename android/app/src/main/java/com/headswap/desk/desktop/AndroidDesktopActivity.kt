@@ -69,6 +69,8 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var splitRatio = 500
     private var focusedPane = ProfileContract.PANE_FIRST
     private val splitLaunchSerial = LongArray(2)
+    // UI-thread reservations cover requests waiting for the next measured layout.
+    private val pendingPanePackages = arrayOfNulls<String>(2)
     private val splitObservationRevision = java.util.concurrent.atomic.AtomicLong()
     private val secondGuidance = GuidancePaneVisibility()
     @Volatile private var dashboard = false
@@ -386,6 +388,7 @@ class AndroidDesktopActivity : Activity() {
             if (dashboard) updateTargetGuidance() else targetGuidance.show(true)
         }, onHome = {
             autoOpenPanel = false
+            if (splitEnabled) { clearSplit(); layoutDashboard() }
             if (!dashboard) revokePanel()
             setChildInputFocus(dashboard && panelPlaced)
             menu.visibility = View.VISIBLE
@@ -708,7 +711,9 @@ class AndroidDesktopActivity : Activity() {
             return
         }
         if (!ProfileContract.validPane(paneIndex) || (paneIndex == ProfileContract.PANE_SECOND && !splitEnabled)) return
-        if (splitEnabled && (if (paneIndex == ProfileContract.PANE_FIRST) secondPane else pane).requestedPackage() == entry.packageName) {
+        val otherIndex = 1 - paneIndex
+        val otherPane = if (paneIndex == ProfileContract.PANE_FIRST) secondPane else pane
+        if (splitEnabled && (otherPane.requestedPackage() == entry.packageName || pendingPanePackages[otherIndex] == entry.packageName)) {
             showError("Choose a different application for each window.")
             return
         }
@@ -725,6 +730,7 @@ class AndroidDesktopActivity : Activity() {
         val targetPane = if (paneIndex == ProfileContract.PANE_SECOND) secondPane else pane
         splitObservationRevision.incrementAndGet()
         val serial = ++splitLaunchSerial[paneIndex]
+        pendingPanePackages[paneIndex] = entry.packageName
         val stillCurrent = { current() && (paneIndex == ProfileContract.PANE_FIRST || splitEnabled) }
         val launch = DesktopAppPane.DashboardLaunch(owner, allowTaskMove, stillCurrent) {
             if (!stillCurrent() || splitLaunchSerial[paneIndex] != serial || confirmMove?.isShowing == true) return@DashboardLaunch
@@ -737,11 +743,13 @@ class AndroidDesktopActivity : Activity() {
                 }.setNegativeButton("Choose another") { _, _ -> if (stillCurrent()) revealProfile() }.create())
         }
         fun openWhenMeasured(attempt: Int) {
-            if (!stillCurrent() || splitLaunchSerial[paneIndex] != serial) return
+            if (splitLaunchSerial[paneIndex] != serial) return
+            if (!stillCurrent()) { pendingPanePackages[paneIndex] = null; return }
             if (targetPane.view.width > 0 && targetPane.view.height > 0 && !targetPane.view.isLayoutRequested) {
+                pendingPanePackages[paneIndex] = null
                 targetPane.open(entry, requestedByPanel, launch)
             } else if (attempt < 20) main.postDelayed({ openWhenMeasured(attempt + 1) }, 50)
-            else showError("Application window is not ready.")
+            else { pendingPanePackages[paneIndex] = null; showError("Application window is not ready.") }
         }
         openWhenMeasured(0)
     }
@@ -772,6 +780,7 @@ class AndroidDesktopActivity : Activity() {
         focusedPane = ProfileContract.PANE_FIRST
         splitLaunchSerial[0]++
         splitLaunchSerial[1]++
+        pendingPanePackages.fill(null)
         secondGuidance.show(false)
         if (::secondPane.isInitialized) {
             secondPane.closeApp()
