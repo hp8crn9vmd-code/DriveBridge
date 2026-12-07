@@ -135,9 +135,9 @@ class AaBridgeCoreTest {
         core.onHuInfo("Mobis", "CCNC", "NX4C", "CCNC")
         assertTrue(core.huMobisNx4c)
         assertTrue(core.transcodeEnabled)
-        assertEquals(1, logs.count { it == "MOBIS CCNC: режим Baidu включён" })
+        assertEquals(1, logs.count { it == "MOBIS CCNC: Baidu mode enabled" })
         core.onHuStatistic("20022188")                        // повторно не пишет строку
-        assertEquals(1, logs.count { it == "MOBIS CCNC: режим Baidu включён" })
+        assertEquals(1, logs.count { it == "MOBIS CCNC: Baidu mode enabled" })
         core.attach(link)
         assertFalse(core.huMobisNx4c)
         core.onHuStatistic("20022188")
@@ -840,7 +840,7 @@ class AaBridgeCoreTest {
         assertEquals("NATIVE уходит в AA только когда ГУ реально вышел (PAUSE)", 0, peer.natives)
         core.onCarlifePause()
         assertEquals(1, peer.natives)
-        assertTrue(logs.any { it.contains("«Выйти»") })
+        assertTrue(logs.any { it.contains("Exit") })
         core.onCarlifePause()                                 // повторный PAUSE: флаг уже снят
         assertEquals(1, peer.natives)
     }

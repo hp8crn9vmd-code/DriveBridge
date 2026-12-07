@@ -1210,7 +1210,7 @@ class AaMetaTest {
             assertTrue("пачка: MUSIC=1, пока AA раскачивается", r.core.onCarlifeMusicControl(1))
         }
         assertEquals("126 один раз", listOf(127, 126), peer.keys.toList())
-        assertTrue(r.logs.any { it.contains("вернулось на CarLife-музыку") })
+        assertTrue(r.logs.any { it.contains("returned to CarLife music") })
         // MEDIA снова пересылается
         val pcm = ByteArray(640)
         r.core.onAudioData(M.CH_AUDIO_MEDIA, pcm, 0)
@@ -1351,7 +1351,7 @@ class AaMetaTest {
         r.core.onCarlifeTouch(1, 10, 10)          // UP не ввод пользователя
         r.core.onAudioStart(M.CH_AUDIO_MEDIA)
         assertEquals("автоплей после HFP: снова 127", listOf(127, 127), p.peer.keys.toList())
-        assertTrue(r.logs.any { it.contains("автоплей, снова KEYCODE 127") })
+        assertTrue(r.logs.any { it.contains("autoplay, KEYCODE 127 again") })
         val before = p.mediaData()
         p.media()
         assertEquals("MEDIA не уходит", before, p.mediaData())
@@ -1441,7 +1441,7 @@ class AaMetaTest {
         val p = PausedRig()
         p.r.core.onMediaStatus(AaMeta.parseMediaStatus(status(3, 2))!!)
         val line = p.r.logs.single { it.contains("AA плеер остановился") }
-        assertTrue(line, line.contains("KEYCODE 127 2000 мс назад") && line.contains("ввод пользователя не было") && line.contains("BT HFP не было"))
+        assertTrue(line, line.contains("KEYCODE 127 2000 ms ago") && line.contains("user input never") && line.contains("BT HFP never"))
     }
 
     @Test
@@ -1468,7 +1468,7 @@ class AaMetaTest {
         r.core.onMediaStatus(AaMeta.parseMediaStatus(status(3, 1))!!)       // AA на паузе (ассистент / пользователь)
         assertFalse("MUSIC=0: ответ MUSIC=0", r.core.onCarlifeMusicControl(0))
         assertTrue("AA не играет: 127 не шлём", peer.keys.isEmpty())
-        assertTrue(r.logs.any { it.contains("AA не играет: хвост MEDIA не пересылаю до play") })
+        assertTrue(r.logs.any { it.contains("AA is not playing: suppressing MEDIA tail until play") })
 
         r.core.onAudioData(M.CH_AUDIO_MEDIA, pcm, 0)
         r.core.onAudioData(M.CH_AUDIO_MEDIA, pcm, 0)
