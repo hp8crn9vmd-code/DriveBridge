@@ -1,69 +1,69 @@
-# DriveDeck 0.6.9 для HeadSwap Desktop (code334)
+# DriveDeck 0.6.9 for HeadSwap Desktop (code334)
 
-Текущая адаптация основана на [официальном DriveDeck 0.6.9 code331](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331). Обновление сохраняет отдельный пакет `ru.drivedeck.headswap`, настройки двух окон, управление DPI из HeadSwap и кнопки полноэкранных приложений. Выбор системного лаунчера, штатный обновлятор DriveDeck и изменение экрана телефона по-прежнему отключены. Нельзя заменять адаптацию обычным APK автора.
+The current adaptation is based on [official DriveDeck 0.6.9 code331](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code331). The update retains the separate package `ru.drivedeck.headswap`, dual-window settings, DPI control from HeadSwap and fullscreen application buttons. System launcher selection, the original DriveDeck updater and changes to the phone display remain disabled. Do not replace the adaptation with the author's ordinary APK.
 
-В `profiles.py` закреплены SHA-256 двух поддерживаемых исходных APK. Для 0.6.9 выбираются `patch_069.py` и `app_update_patch_069.py`, для прежнего 0.6.8 сохраняется старый адаптер. Имена обфусцированных методов проверяются до компиляции и передаются helper-коду через сгенерированный `CompanionSymbols`; неизвестный APK не патчится. Для текущего выпуска укажите `DriveDeck-0.6.9-code331.apk` в [команде пересборки](#пересборка). Результат — `DriveDeck-HeadSwap-0.6.9-code334.apk`.
+`profiles.py` pins SHA-256 hashes for two supported original APKs. Version 0.6.9 selects `patch_069.py` and `app_update_patch_069.py`; the previous 0.6.8 retains its old adapter. Obfuscated method names are checked before compilation and supplied to helper code through generated `CompanionSymbols`; unknown APKs are not patched. For the current release, specify `DriveDeck-0.6.9-code331.apk` in the [rebuild command](#rebuilding). The output is `DriveDeck-HeadSwap-0.6.9-code334.apk`.
 
-| Вход 0.6.9 | SHA-256 |
+| 0.6.9 input | SHA-256 |
 | --- | --- |
 | DriveDeck-0.6.9-code331.apk | `e32ac90ed66d7d325653ed475cd3623d41d7737aeb321813991aedab7b06a003` |
 
-После сборки `package.py` автоматически выбирает соответствующую версию и формирует `DriveDeck-0.6.9-code331-to-HeadSwap-code334-patch.zip` и `DriveDeck-0.6.9-source-patches.zip`. Восстановление из бинарного патча должно совпасть с SHA-256 собранного APK. Успешная сборка не заменяет проверку на Android: `patch-report.json` содержит результаты сборки, а проверки приложения записаны отдельно в [отчёте HeadSwap 0.6.3](../../docs/TESTING-0.6.3.md).
+After building, `package.py` automatically selects the corresponding version and produces `DriveDeck-0.6.9-code331-to-HeadSwap-code334-patch.zip` and `DriveDeck-0.6.9-source-patches.zip`. Reconstruction from the binary patch must match the SHA-256 of the built APK. A successful build does not replace Android testing: `patch-report.json` contains build results, and application checks are recorded separately in the [HeadSwap 0.6.3 report](../../docs/TESTING-0.6.3.md).
 
-В HeadSwap Desktop 0.6.3 **шторка уведомлений на ГУ временно отключена** общим флагом `HuNotificationFeature.AVAILABLE = false`. Code334 содержит совместимый вход через индикаторы связи в левой панели, но HeadSwap не выдаёт capability уведомлений и отклоняет открытие шторки и карточек. Поэтому этот вход в текущем выпуске не открывает уведомления. Это не отключает ввод кода сопряжения в уведомлении телефона, подсказки навигации или сведения о музыке на приборной панели.
+In HeadSwap Desktop 0.6.3, **the head unit notification shade is temporarily disabled** by the common flag `HuNotificationFeature.AVAILABLE = false`. Code334 contains a compatible entry through the connectivity indicators on the left panel, but HeadSwap does not grant notification capability and rejects opening the shade and cards. Therefore this entry does not open notifications in the current release. This does not disable pairing code entry in phone notifications, navigation guidance or instrument cluster music information.
 
-APK выпуска code334: SHA-256 `7cde71424f2d70b505033ee2e246101bc31c66f8de67493e533d5593817aa356`. Проверки ранних сборок с включённой шторкой сохранены как история в [отчёте интеграции](../../docs/NOTIFICATION-SHADE-INTEGRATION.md); они не описывают доступную функцию текущего выпуска. Актуальные проверки и ограничения приведены в [отчёте 0.6.3](../../docs/TESTING-0.6.3.md); базовые сценарии сохранены в [матрице 0.6.0](../../docs/TESTING-0.6.0.md).
+Historical code334 release APK SHA-256: `7cde71424f2d70b505033ee2e246101bc31c66f8de67493e533d5593817aa356`. Checks of earlier builds with the shade enabled are preserved as history in the [integration report](../../docs/NOTIFICATION-SHADE-INTEGRATION.md); they do not describe an available feature of the current release. Checks and limitations for that release are in the [0.6.3 report](../../docs/TESTING-0.6.3.md); baseline scenarios remain in the [0.6.0 matrix](../../docs/TESTING-0.6.0.md). Translated source changes may produce a different APK hash; the historical hash above is not a verification of a new localized build.
 
-Адаптированный пакет — `ru.drivedeck.headswap`, Activity — `ru.drivedeck.launcher.MainActivity`. У него отдельные данные. Code334 обновляет предыдущую адаптацию с меньшим versionCode при той же подписи, сохраняя её данные. Для связи с HeadSwap оба APK должны быть подписаны **одним ключом**. Устанавливайте обновление из файла либо через **HeadSwap → Настройки → Компоненты HeadSwap Desktop → Установить и обновить компоненты**.
+The adapted package is `ru.drivedeck.headswap`, Activity `ru.drivedeck.launcher.MainActivity`. It has separate data. Code334 updates a previous adaptation with a lower versionCode and the same signature, retaining its data. To communicate with HeadSwap, both APKs must be signed with **the same key**. Install an update from a file or through **HeadSwap → Settings → HeadSwap Desktop components → Install and update components**.
 
-Рабочий DPI встроенных приложений задаётся в HeadSwap. Если коррекция включена для конкретного приложения, она действует в плитке разделённого экрана и при полноэкранном запуске. У остальных приложений сохраняются обычные размеры буфера. Настройка применяется при следующем подключении; старые хосты без запроса конфигурации отдельного пакета сохраняют прежние правила для Карт и Навигатора.
+Working DPI for embedded applications is configured in HeadSwap. When correction is enabled for a particular app, it applies to a split-screen tile and fullscreen launch. Other apps retain normal buffer dimensions. The setting takes effect on the next connection; old hosts without per-package configuration requests retain the previous rules for Maps and Navigator.
 
-**Системные настройки на ГУ.** Ярлык DriveDeck открывает экспортированную Activity Android «Настройки» на активном рабочем столе HeadSwap. Если прошивка не предоставляет доступного ярлыка, появляется сообщение об ошибке.
+**System settings on the head unit.** The DriveDeck shortcut opens an exported Android Settings Activity on the active HeadSwap desktop. If the firmware provides no accessible shortcut, an error is displayed.
 
-Штатные проверки и загрузки обновлений самого DriveDeck отключены: автоматический таймер, ручная проверка, загрузка APK и выбор каналов автора. Сохранены пресеты, сведения устройства, диагностика, обновление погоды и общие HTTP/download-методы. Также отключены функции запуска точки доступа телефона и подключения DriveDeck к аппаратному Bluetooth-контроллеру. Беспроводным CarLife управляет HeadSwap.
+DriveDeck's own update checks and downloads are disabled: automatic timer, manual check, APK download and author channel selection. Presets, device information, diagnostics, weather updates and general HTTP/download methods are retained. Phone hotspot startup and DriveDeck connection to a hardware Bluetooth controller are also disabled. HeadSwap manages wireless CarLife.
 
-## Музыкальный виджет и обложки
+## Music widget and artwork
 
-В HeadSwap Desktop откройте **Первоначальная настройка → Разрешения → Разрешения DriveDeck** либо ту же кнопку в каталоге компонентов. Разрешите **DriveDeck · HeadSwap** доступ к уведомлениям в системном окне Android. HeadSwap показывает состояние этого доступа и не выдаёт его автоматически. Разрешение HeadSwap для приборной панели не заменяет отдельное разрешение DriveDeck.
+In HeadSwap Desktop, open **Initial setup → Permissions → DriveDeck permissions**, or the same button in the components catalog. Grant **DriveDeck · HeadSwap** notification access in the Android system window. HeadSwap displays access status and does not grant it automatically. HeadSwap's instrument cluster permission does not replace DriveDeck's separate permission.
 
-После выдачи доступа откройте собственный музыкальный экран DriveDeck через ярлык «Музыка» и запустите плеер. Название, исполнитель и доступная обложка берутся из медиасессии плеера. Для этой функции не нужен доступ к фотографиям или специальным возможностям. Окно отдельного приложения, например Яндекс Музыки, использует собственный интерфейс и не является музыкальным виджетом DriveDeck.
+After granting access, open DriveDeck's own music screen using the Music shortcut and start a player. Title, artist and available artwork come from the player's media session. This feature requires neither photo access nor accessibility services. A separate application window, such as Yandex Music, uses its own interface and is not the DriveDeck music widget.
 
-## Кнопки для полноэкранных приложений
+## Fullscreen application buttons
 
-В DriveDeck откройте **Настройки → Док → Поведение дока** и включите «Назад в полноэкранных приложениях» или «Домой в полноэкранных приложениях». Изначально обе опции выключены. Они применяются при следующем открытии внешнего приложения во весь экран. Приложение занимает весь экран. Круглые кнопки появляются поверх него в левом нижнем углу. «Домой» возвращает в DriveDeck. Если включены обе кнопки, «Назад» располагается над «Домой» и возвращает на предыдущий экран приложения.
+In DriveDeck, open **Settings → Dock → Dock behavior** and enable Back in fullscreen apps or Home in fullscreen apps. Both options are initially off. They take effect the next time an external application opens fullscreen. The application occupies the whole screen. Circular buttons appear over it in the lower-left corner. Home returns to DriveDeck. If both are enabled, Back appears above Home and returns to the previous application screen.
 
-Чтобы одиночный ярлык из дока открывал приложение на весь экран, включите **Настройки → Главный экран → Дополнительные параметры → Одиночные приложения из дока — на весь экран**. Эта настройка выбирает способ открытия ярлыка. Раздел **Док → Поведение дока** управляет видимостью кнопок в уже открытом полноэкранном приложении. При выводе двух приложений рядом DriveDeck использует обычный док.
+To make a single dock shortcut open its application fullscreen, enable **Settings → Home screen → Additional options → Single apps from dock — fullscreen**. This setting selects how the shortcut opens. **Dock → Dock behavior** controls button visibility in an already open fullscreen application. When displaying two applications side by side, DriveDeck uses the ordinary dock.
 
-В текущем комплекте кнопки обслуживает активный HeadSwap Desktop 0.6.3. Он принимает обычный запуск приложения из каталога или дока на текущем дисплее DriveDeck. Встроенные окна продолжают использовать своё управление. Намерения с данными, специальные ссылки, запросы результата и системные действия сохраняют штатный маршрут.
+In this kit, the buttons are serviced by active HeadSwap Desktop 0.6.3. It accepts ordinary app launches from the catalog or dock on the current DriveDeck display. Embedded windows continue to use their own controls. Intents with data, special links, requests for results and system actions retain their normal route.
 
-На Android 13 касание встроенного приложения передаёт ему фокус для ввода с экранной клавиатуры. При касании собственных элементов DriveDeck, закрытии окна или выходе из лаунчера фокус возвращается лаунчеру. Клавиатуру на дисплее магнитолы настраивает HeadSwap Desktop.
+On Android 13, touching an embedded application gives it focus for on-screen keyboard input. Touching DriveDeck's own elements, closing a window or leaving the launcher restores launcher focus. HeadSwap Desktop configures the keyboard on the head unit display.
 
-## Что делает адаптация
+## What the adaptation does
 
-- Главный экран совмещает встроенную карту справа и музыкальный виджет, часы и погоду слева. Отдельная страница показывает два настоящих приложения, например навигатор и плеер.
-- `TextureView` получает изображение дочернего дисплея, созданного активной службой HeadSwap. Companion не получает shell Binder и не запрашивает собственное разрешение Shizuku. Доступ к ограниченному gateway защищён подписью и проверкой UID; максимум — два дочерних дисплея текущей сессии DriveDeck.
-- В code334 касания проходят общий с HeadSwap буфер: новые движения заменяют устаревшие ожидающие движения того же жеста. Начало, окончание и отмена жеста, мультитач и порядок команд сохраняются. Это ограничивает накопление задержки при нагрузке.
-- Касания и Back направляются в нужную область. Surface сохраняется до подтверждения закрытия producer либо смерти его отдельного пустого lifetime Binder; опрос состояния приложения выполняется вне UI-потока. После смены страницы прежние области закрываются.
-- Сохраняются выбранные приложения и пользовательские макеты. Только точное совпадение со старым стандартным макетом 0.6.7 или адаптации 0.2.0 заменяется новым. Если выбор пуст, настройка использует ранее сохранённые пакеты, затем установленные Яндекс Навигатор/Яндекс Музыку. Обхода всех приложений для случайного выбора нет.
-- Удалены HOME/LAUNCHER/ASSIST-регистрация, запрос роли HOME, системный UID, root-команды, автозапуск, телеметрия и изменение общей темы/яркости. Нет overlay-разрешения или `Presentation`. Собственные полноэкранные запуски также остаются на дополнительном дисплее.
+- The home screen combines an embedded map on the right with the music widget, clock and weather on the left. A separate page displays two real apps, such as a navigator and player.
+- `TextureView` receives the image from a child display created by the active HeadSwap service. The companion does not receive a shell Binder or request its own Shizuku permission. Access to the limited gateway is protected by signature and UID verification; at most two child displays belong to the current DriveDeck session.
+- In code334, touches pass through a buffer shared with HeadSwap: new movements replace outdated pending movements of the same gesture. Gesture start, end, cancellation, multitouch and command order are preserved. This limits latency accumulation under load.
+- Touch and Back are routed to the appropriate area. The Surface is retained until producer closure is acknowledged or its separate empty lifetime Binder dies; application state polling occurs off the UI thread. Previous areas close when changing pages.
+- Selected apps and custom layouts are preserved. Only an exact match to the old default layout of 0.6.7 or adaptation 0.2.0 is replaced. If selection is empty, setup uses previously saved packages and then installed Yandex Navigator/Yandex Music. It does not scan all applications to select one randomly.
+- HOME/LAUNCHER/ASSIST registration, HOME role request, system UID, root commands, autostart, telemetry and changes to global theme/brightness were removed. No overlay permission or `Presentation`. Its own fullscreen launches also remain on the secondary display.
 
-Для встроенных приложений нужен активный доступ HeadSwap и поддержка дополнительных дисплеев на телефоне. В HeadSwap 0.6.3 можно активировать доступ с телефона или компьютера; отдельно доступен вариант Shizuku. Доступ необходимо активировать снова после перезагрузки. Это не отдельная Android-система: приложения используют обычные данные и аккаунты, а существующая задача может переместиться с телефона. Защищённые поверхности, несовместимые приложения и особенности прошивки могут ограничивать отображение. Канал звука настраивается отдельно в HeadSwap.
+Embedded apps require active HeadSwap access and secondary-display support on the phone. HeadSwap 0.6.3 supports activation from phone or computer; Shizuku is separately available. Access must be reactivated after reboot. This is not a separate Android system: apps use normal data and accounts, and an existing task may move from the phone. Protected surfaces, incompatible apps and firmware behavior can limit display. Configure audio routing separately in HeadSwap.
 
-HeadSwap Desktop задаёт DPI действующего рабочего стола встроенным приложениям. При разделении экрана и перемещении разделителя изменяются размеры окна в пикселях, а логический DPI сохраняется. Дополнительное увеличение буфера применяется только к приложениям, выбранным для коррекции DPI.
+HeadSwap Desktop sets the active desktop DPI for embedded apps. Splitting the screen and moving the divider change window pixel dimensions while retaining logical DPI. Additional buffer enlargement applies only to apps selected for DPI correction.
 
-При возврате в DriveDeck видимым окнам повторно назначаются параметры текущего рабочего стола. Клиент запрашивает их в служебном потоке по идентификатору текущего дисплея. Ответ действует только для того же соединения, окна и активного поколения. Карта проверяет размещение своей задачи перед восстановлением. Для остальных приложений DriveDeck обновляет размер окна с сохранением открытой страницы. Более ранний HeadSwap использует прежние правила code301, включая отдельную обработку Навигатора.
+When returning to DriveDeck, visible windows receive current desktop parameters again. The client requests them on a service thread using the current display ID. The response applies only to the same connection, window and active generation. The map checks its task placement before restoration. For other apps, DriveDeck updates window size while retaining the open page. Earlier HeadSwap versions use previous code301 rules, including special handling for Navigator.
 
-Касания проходят существующее преобразование `render pixels / TextureView pixels` ровно один раз. Изменение буфера и параметров renderer выполняется на UI-потоке, создание/resize — в последовательной очереди Binder. Во время неподтверждённого resize ввод блокируется; потерянный ответ не считается подтверждением старого размера. При capability bit 3 максимум одного буфера — 3840×2160, DPI 1280; HeadSwap ограничивает общий бюджет дочерних дисплеев. Повышенное разрешение увеличивает нагрузку на GPU и память. Изменения не затрагивают APK Навигатора, его настройки или параметры экрана телефона.
+Touches undergo the existing `render pixels / TextureView pixels` transformation exactly once. Buffer and renderer parameter changes occur on the UI thread; creation/resize occurs in a sequential Binder queue. Input is blocked during unconfirmed resize; a lost response does not confirm the old size. With capability bit 3, maximum single buffer size is 3840×2160, DPI 1280; HeadSwap limits the total child-display budget. Higher resolution increases GPU and memory load. Changes do not affect Navigator APK, its settings or phone display parameters.
 
-Для resize предусмотрены ограниченные повторы: запросы объединяются до последней геометрии, после ошибки выполняются не более трёх повторов через 250, 1000 и 3000 мс. Неизменный layout не сбрасывает этот лимит; новый размер заменяет ожидающий запрос. Запуск приложения ждёт подтверждённого размера, ввод до ACK блокируется. Отправка release повторяется через 500, 1500 и 5000 мс только прежнему gateway и прежнему handle.
+Resize uses bounded retries: requests coalesce to the latest geometry; after an error, at most three retries occur after 250, 1000 and 3000 ms. An unchanged layout does not reset this limit; a new size replaces the pending request. App launch waits for confirmed size; input is blocked until ACK. Release transmission retries after 500, 1500 and 5000 ms only to the previous gateway and handle.
 
-Опциональные capabilities расширяют прежний протокол 1: bit 1 — два указателя (`touchPoints`, transaction 9), bit 2 — пустой Binder срока жизни процесса producer (`producerLifetime`, transaction 10). Pointer IDs, action index и координаты копируются из уже преобразованного `MotionEvent`; повторного масштабирования нет. Без bit 1 сохраняется прежний одиночный ввод. Отдельный lifetime Binder не даёт методов, команд или привилегий. После его смерти consumer можно освободить; после обычного release ACK death listener снимается. Смерть общего gateway, тайм-аут или неизвестный результат create не считаются ACK. Если create не вернул handle и lifetime token получить не удалось, потенциально используемый Surface по-прежнему удерживается до безопасного завершения процесса.
+Optional capabilities extend existing protocol 1: bit 1 is two pointers (`touchPoints`, transaction 9), bit 2 is an empty Binder for producer-process lifetime (`producerLifetime`, transaction 10). Pointer IDs, action index and coordinates are copied from the already transformed `MotionEvent`; there is no second scaling. Without bit 1, previous single-pointer input remains. The separate lifetime Binder exposes no methods, commands or privileges. After it dies, the consumer can be released; after ordinary release ACK, remove the death listener. Shared gateway death, timeout or unknown create result is not treated as ACK. If create did not return a handle and the lifetime token could not be obtained, the potentially used Surface remains retained until safe process termination.
 
-Комплект HeadSwap Desktop 0.6.3 рассчитан на Android 13–17. Собственный minSdk companion не расширяет поддержку основного приложения. Успешная компиляция не подтверждает совместимость со всеми прошивками; проверки на устройствах и ограничения указаны в матрице выпуска.
+The HeadSwap Desktop 0.6.3 kit targets Android 13–17. The companion's own minSdk does not extend host support. Successful compilation does not establish compatibility with all firmware; device checks and limitations are stated in the release matrix.
 
-## Пересборка
+## Rebuilding
 
-Команды ниже выполняются из корня репозитория. Нужны Python 3, JDK 17, Android SDK с `platforms/android-37.0` и `build-tools/36.0.0`, стандартный debug keystore с той же подписью, что у HeadSwap, и [Apktool 3.0.3](https://github.com/iBotPeaches/Apktool/releases/tag/v3.0.3). Положите зависимости вне этого каталога. `--work` — отдельная папка результатов; повторная сборка пересоздаёт её `decoded`, `generated-aidl` и каталоги helper-компиляции.
+Run the following commands from the repository root. Requirements: Python 3, JDK 17, Android SDK with `platforms/android-37.0` and `build-tools/36.0.0`, a standard debug keystore with the same signature as HeadSwap, and [Apktool 3.0.3](https://github.com/iBotPeaches/Apktool/releases/tag/v3.0.3). Place dependencies outside this directory. `--work` is a separate output directory; rebuilding recreates its `decoded`, `generated-aidl` and helper compilation directories.
 
 ```sh
 python3 tools/drivedeck-companion/build.py \
@@ -75,37 +75,36 @@ python3 tools/drivedeck-companion/build.py \
   --keystore "/path/headswap-debug.keystore"
 ```
 
-Поддерживается стандартный debug keystore: alias `androiddebugkey`, стандартный debug-пароль `android`. Ключ не создаётся и не скачивается. Для другой схемы подписи измените signing-команду в своей копии скрипта; пароли и ключи не добавляйте в исходники.
+A standard debug keystore is supported: alias `androiddebugkey`, standard debug password `android`. The key is neither generated nor downloaded. For another signing scheme, change the signing command in your own script copy; do not add passwords or keys to source.
 
-Скрипт проверяет хеш оригинального APK и Apktool, выбирает закреплённый профиль из `profiles.py`, декодирует оригинал, применяет `patch_069.py` для code331, генерирует Java из AIDL и `CompanionSymbols`, проверяет изоляцию штатного обновления приложения, политику геометрии, очередь повторов, условия освобождения Surface, пакеты и буфер касаний, затем компилирует helper-классы, добавляет их DEX, собирает и подписывает APK. Затем проверяет подпись, zipalign и ограничения manifest. Результаты: `DriveDeck-HeadSwap-0.6.9-code334.apk` и `patch-report.json` внутри `--work`. Статус `build: PASS` не означает успешную проверку на телефоне. Бинарная идентичность APK при другой среде или подписи не гарантируется.
+The script verifies hashes of the original APK and Apktool, selects the pinned profile from `profiles.py`, decodes the original, applies `patch_069.py` for code331, generates Java from AIDL and `CompanionSymbols`, verifies isolation of the original app updater, geometry policy, retry queue, Surface release conditions, packages and touch buffer, then compiles helper classes, adds their DEX, rebuilds and signs the APK. It then checks signature, zipalign and manifest restrictions. Outputs: `DriveDeck-HeadSwap-0.6.9-code334.apk` and `patch-report.json` within `--work`. Status `build: PASS` does not mean successful phone verification. Binary identity across different environments or signatures is not guaranteed.
 
-Фиксированные входы, SHA-256 которых проверяет `build.py`:
+Pinned inputs whose SHA-256 is checked by `build.py`:
 
-| Файл | SHA-256 |
+| File | SHA-256 |
 | --- | --- |
-| Исходный DriveDeck-0.6.9-code331.apk | `e32ac90ed66d7d325653ed475cd3623d41d7737aeb321813991aedab7b06a003` |
+| Original DriveDeck-0.6.9-code331.apk | `e32ac90ed66d7d325653ed475cd3623d41d7737aeb321813991aedab7b06a003` |
 | apktool_3.0.3.jar | `dbf930b076c6b9be08d57c449cacefc3bdd6b71ebd59b3066fc0e1f5b14f9423` |
 
-Дополнительные отпечатки SDK из использованной среды, для сравнения при воспроизведении:
+Additional SDK fingerprints from the environment used, for reproduction comparison:
 
-| Файл SDK | SHA-256 |
+| SDK file | SHA-256 |
 | --- | --- |
 | platforms/android-37.0/android.jar | `bf1b4387cc7ca94fc6ef684f040d9d16fbf16248e181819f020736ea2053f177` |
 | build-tools/36.0.0/lib/d8.jar | `4097ff9c46c185c6e7214da7fe9b1befb5adeea5cc9ca349270e0249904f9240` |
 | build-tools/36.0.0/lib/apksigner.jar | `3716d9311e55d2b0918a2fd9d54ba9e406c5f6abeea700b287f11259bc163dec` |
 
-AIDL в `aidl/com/headswap/desk/embed/IEmbeddedDisplayGateway.aidl` — точная копия интерфейса HeadSwap, версия gateway 1 с опциональными `capabilities()` (8), `touchPoints()` (9), `producerLifetime()` (10), `desktopRenderConfig()` (11), `appRenderConfig()` (12), `notificationStatus()` (13), `showNotifications()` (14) и `openNotification()` (15). Его текущий SHA-256: `42423112ff89ebd5cdba49fd34462eee677d704a28334737db59822345bf38e2`. При изменении протокола синхронизируйте обе стороны до пересборки companion.
+AIDL in `aidl/com/headswap/desk/embed/IEmbeddedDisplayGateway.aidl` is an exact copy of the HeadSwap interface, gateway version 1 with optional `capabilities()` (8), `touchPoints()` (9), `producerLifetime()` (10), `desktopRenderConfig()` (11), `appRenderConfig()` (12), `notificationStatus()` (13), `showNotifications()` (14) and `openNotification()` (15). Its current SHA-256: `42423112ff89ebd5cdba49fd34462eee677d704a28334737db59822345bf38e2`. If the protocol changes, synchronize both sides before rebuilding the companion.
 
-## Состав и лицензирование
+## Contents and licensing
 
-`profiles.py` выбирает адаптер по SHA-256: `patch_069.py` для 0.6.9 code331, `patch.py` для прежнего 0.6.8 code300. Оба адаптера проверяют ожидаемые smali-фрагменты до изменения. `DisplayOnlyLaunch.java` ограничивает полноэкранные запуски текущим дополнительным дисплеем и переносит стандартный макет. `EmbeddedDisplayClient.java` управляет Surface, Binder-связью, вводом и выбором первоначальных приложений. `EmbeddedRenderProfile.java` подключает общую политику DPI или использует прежние ограничения при работе со старым хостом; `EmbeddedResumeGate.java`, `EmbeddedRetryGate.java`, `EmbeddedSurfaceRelease.java` и `EmbeddedTouchPacket.java` содержат проверяемые правила возврата, повторов, ACK и копирования ввода; общий `shared/com/headswap/desk/shared/MotionDispatchBuffer.java` управляет очередью касаний. Standalone-тесты находятся в `tests/`. `build.py` в этом каталоге отличается от временного скрипта переносимыми обязательными путями; логика адаптации сохранена.
+`profiles.py` selects the adapter by SHA-256: `patch_069.py` for 0.6.9 code331 and `patch.py` for previous 0.6.8 code300. Both adapters check expected smali fragments before changing them. `DisplayOnlyLaunch.java` restricts fullscreen launches to the current secondary display and migrates the default layout. `EmbeddedDisplayClient.java` manages Surfaces, Binder communication, input and initial app selection. `EmbeddedRenderProfile.java` uses the shared DPI policy or previous limits with an old host; `EmbeddedResumeGate.java`, `EmbeddedRetryGate.java`, `EmbeddedSurfaceRelease.java` and `EmbeddedTouchPacket.java` contain testable rules for resume, retries, ACK and input copying; shared `shared/com/headswap/desk/shared/MotionDispatchBuffer.java` manages the touch queue. Standalone tests are in `tests/`. This directory's `build.py` differs from the temporary script in its portable required paths; adaptation logic is retained.
 
-Лицензия HeadSwap находится в [LICENSE](../../LICENSE). Она не определяет права на оригинальный DriveDeck, его ресурсы или торговое название. Исходный APK 0.6.9 получен из стабильного релиза автора. При статическом анализе не выявлен механизм лицензирования/DRM; обход подписки, покупки или проверки права использования в патч не добавлялся. Оригинал остаётся неизменным и не включён в этот каталог.
+The HeadSwap license is in [LICENSE](../../LICENSE). It does not establish rights to original DriveDeck, its resources or trademark. The original 0.6.9 APK came from the author's stable release. Static analysis identified no licensing/DRM mechanism; the patch adds no bypass of subscriptions, purchases or entitlement checks. The original remains unchanged and is not included in this directory.
 
+### Binary patch
 
-### Бинарный патч
-
-Скрипт `package.py` упаковывает изменения относительно проверенного оригинального code331. Для выпуска патча требуется Python 3 с `bsdiff4`. После завершения `build.py` выполните:
+`package.py` packages changes relative to verified original code331. Publishing a patch requires Python 3 with `bsdiff4`. After `build.py` completes, run:
 
 ```sh
 python3 tools/drivedeck-companion/package.py \
@@ -114,9 +113,8 @@ python3 tools/drivedeck-companion/package.py \
   --output "/path/companion-release"
 ```
 
-В архиве с бинарным патчем находятся программа восстановления и обе контрольные суммы. После распаковки пользователь применяет `apply_patch.py` к оригинальному APK. Программа сверяет SHA-256 результата до записи подписанного файла. Архив исходников содержит адаптер и исходный AIDL.
+The binary patch archive includes the reconstruction program and both checksums. After extraction, the user applies `apply_patch.py` to the original APK. The program verifies output SHA-256 before writing the signed file. The source archive contains the adapter and original AIDL.
 
+## Previous 0.6.8 input
 
-## Прежний вход 0.6.8
-
-Для воспроизведения старой адаптации сохранён отдельный профиль: оригинальный [DriveDeck 0.6.8 code300](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code300), SHA-256 `bb67e07ff14a6300082a33fa75be2082ab250e5aec1bd6f75e72b5b034b157c4`, адаптер `patch.py`, результат `DriveDeck-HeadSwap-0.6.8-code305.apk`. Для него используется та же команда `build.py` с другим `--original`; профиль определяется содержимым, а не именем файла. Это историческая ветка совместимости, а не APK текущего выпуска 0.6.3. Сборки code304 и ниже остаются предыдущими версиями; они не являются результатом текущей команды.
+A separate profile is retained to reproduce the old adaptation: original [DriveDeck 0.6.8 code300](https://github.com/RotkivKiv/DriveDeck-Updates/releases/tag/stable-code300), SHA-256 `bb67e07ff14a6300082a33fa75be2082ab250e5aec1bd6f75e72b5b034b157c4`, adapter `patch.py`, output `DriveDeck-HeadSwap-0.6.8-code305.apk`. It uses the same `build.py` command with a different `--original`; profile selection is based on contents rather than filename. This is a historical compatibility branch, not the current 0.6.3 release APK. Builds code304 and below remain previous versions and are not outputs of the current command.
