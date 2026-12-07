@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: c90ec406758f8f50bb6051bf364379555d506a99
+          ref: eced847fa5a05dde1a96bab9a5b12e0b485ba7e9
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'c90ec406758f8f50bb6051bf364379555d506a99'
+          test "$(git rev-parse HEAD)" = 'eced847fa5a05dde1a96bab9a5b12e0b485ba7e9'
           grep -Fx '4184778857bf56d954e73f300e56725833aaa8e8' candidates/host-sha.txt
           grep -Fx '72b97e5d5ab8c98a160ab32a09323cbc01697baf' candidates/launcher-sha.txt
           python3 -m py_compile tools/qa/verify-kadb-artifact-alias.py tools/qa/check-reviewed-dependency-metadata.py
