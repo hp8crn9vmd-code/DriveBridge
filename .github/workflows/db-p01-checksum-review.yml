@@ -2,6 +2,9 @@ name: DB-P01 published dependency consistency
 on:
   push:
     branches: [audit/db-p01-checksum-review]
+    paths:
+      - 'tools/qa/review-dependency-checksums.py'
+      - '.github/workflows/db-p01-checksum-review.yml'
   workflow_dispatch:
 permissions:
   contents: read
