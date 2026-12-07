@@ -1,5 +1,7 @@
 # DriveBridge
 
+**Engineering:** [Master plan](https://github.com/hp8crn9vmd-code/DriveBridge/blob/main/docs/engineering/MASTER_PLAN.md) | [Roadmap](docs/engineering/ROADMAP.md) | [Live tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) | [Governance](docs/engineering/GOVERNANCE.md)
+
 Independent English edition of [HeadSwap Desktop](https://github.com/SadykovIV/headswap_desk), retaining the CarLife USB and wireless engines and original author credits.
 
 **[Download DriveBridge releases](https://github.com/hp8crn9vmd-code/DriveBridge/releases)** | Android 13 or later | Application ID `com.headswap.desk`.
