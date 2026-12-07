@@ -162,6 +162,28 @@ internal object LauncherSplitIntegrationProbe {
                     tasks(scene.context).any { it.first == placement[first.packageName] && it.second == first.packageName }
             }
             result.putBoolean("${label}_firstPaneRetainedAfterTouch", true)
+            // A single successful observation is not a stable split. Sample the exact
+            // three tasks and composed fixture for a full resume-record refresh interval.
+            val stableFrom = SystemClock.elapsedRealtime()
+            val stableUntil = stableFrom + 18000L
+            var samples = 0
+            while (SystemClock.elapsedRealtime() < stableUntil) {
+                val actual = tasks(scene.context)
+                val registered = DelegatedInputGateway.ownedDisplayIds()
+                check(placement.all { (pkg, id) ->
+                    id in registered && actual.filter { it.second == pkg }.map { it.first }.distinct() == listOf(id)
+                }) { "$label: a split task left its verified display during stability sampling" }
+                check(pixels.fixtureColorFraction(false) >= 0.03) { "$label: fixture disappeared during stability sampling" }
+                samples++
+                SystemClock.sleep(500)
+            }
+            val refreshed = readPrefs(ui)
+            val refreshedTime = observedTimestamp(refreshed) ?: 0L
+            check(refreshedTime > saved && refreshed.contains(first.flattenToString()) &&
+                refreshed.contains(second.flattenToString())) { "$label: stable split did not refresh the observed record" }
+            saved = refreshedTime
+            result.putBoolean("${label}_continuousSplitVerified", true)
+            result.putInt("${label}_stabilitySamples", samples)
             result.putString("${label}_displays", placement.toString())
             result.putLong("${label}_observedTimestamp", saved)
             scene.frames.first().save(File(scene.context.filesDir, "qa-launcher-$label.png"))

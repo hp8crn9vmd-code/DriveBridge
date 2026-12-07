@@ -118,7 +118,7 @@ host_uid=$(adb shell pm list packages -U com.headswap.desk | tr -d '\r' | sed -n
 test -n "$host_apk" && test -n "$host_uid"
 adb shell "CLASSPATH=$host_apk app_process / com.headswap.desk.dex.ShellPanelHelper $host_uid $panel_token ime" >/dev/null 2>&1 &
 helper_pid=$!
-timeout 300s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe launcher-split-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
+timeout 360s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe launcher-split-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' runtime-evidence/instrumentation.txt
 grep -q 'reconnectUsesObservedRecord=true' runtime-evidence/instrumentation.txt
 grep -q 'initial_parentOwnershipVerified=true' runtime-evidence/instrumentation.txt
@@ -130,6 +130,7 @@ for scene in initial reconnect; do
   grep -q "${scene}_fixtureRendered=true" runtime-evidence/instrumentation.txt
   grep -q "${scene}_parentTouchReachedFixture=true" runtime-evidence/instrumentation.txt
   grep -q "${scene}_firstPaneRetainedAfterTouch=true" runtime-evidence/instrumentation.txt
+  grep -q "${scene}_continuousSplitVerified=true" runtime-evidence/instrumentation.txt
 done
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt
  > runtime-evidence/application-uids.txt
