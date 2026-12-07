@@ -212,7 +212,7 @@ object LogDiag {
             orphanOk = false
             var lastPause: Long? = null
             text.lineSequence().forEachIndexed { i, raw ->
-                if (i == 0 && raw.startsWith("[... начало обрезано")) { orphanOk = true; return@forEachIndexed }
+                if (i == 0 && (raw.startsWith("[... начало обрезано") || raw.startsWith("[... beginning truncated"))) { orphanOk = true; return@forEachIndexed }
                 val m = TS_RE.matchEntire(raw)
                 val t = m?.let { g -> g.groupValues.let { clock.at(it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4].toInt()) } }
                 scanMarkers(raw, t)

@@ -34,7 +34,7 @@ import com.headswap.desk.aa.TouchDecimation
 import com.headswap.desk.aa.TtsPreroll
 import com.headswap.desk.aa.VoiceChunk
 
-/** «Для разработчиков» (Dev.dc.html): отладочные флажки, кнопки, статус и живой лог (последние ~200 строк). */
+/** Developer screen (Dev.dc.html): debug toggles, buttons, status and live log (last ~200 lines). */
 class DevScreen(host: MainActivity) : Screen(host) {
     private val aa = AaPrefs(ctx)
     private lateinit var statusView: TextView
@@ -58,7 +58,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
     private val ttsPrerollRows = LinkedHashMap<TtsPreroll, RadioRow>()
     private val touchDecimationRows = LinkedHashMap<TouchDecimation, RadioRow>()
 
-    /** AVC-энкодеры телефона (null = список получить не удалось, тогда размер не проверяем). Список не меняется, считаем один раз. */
+    /** Phone AVC encoders (null if enumeration failed; skip size validation in that case). The list is stable; compute once. */
     private val avcEncoders: List<MediaCodecInfo.VideoCapabilities>? by lazy {
         try {
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
@@ -150,7 +150,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
 
         body.addView(c.sectionTitle(c.getString(R.string.dev_section_actions)))
         val actions = listOf(
-            c.getString(R.string.dev_action_scan) to { Actions.scan(c, "кнопка") },
+            c.getString(R.string.dev_action_scan) to { Actions.scan(c, "button") },
             c.getString(R.string.dev_action_stop_bridge) to { Actions.stopBridge(c) },
             c.getString(R.string.dev_action_aa_settings) to { Actions.openAaSettings(c) },
             c.getString(R.string.dev_action_check_server) to { Actions.checkServer(c) },
@@ -274,7 +274,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
     private fun row(title: String, sub: String, checked: Boolean, onChange: (Boolean) -> Unit) =
         ToggleRow(ctx, title, sub, checked, 64, false, 16f, 13f, onChange)
 
-    /** Карточка из строк-переключателей с разделителями. */
+    /** Card containing toggle rows with dividers. */
     private fun group(rows: List<ToggleRow>): LinearLayout {
         val c = ctx
         val card = c.card()
@@ -285,7 +285,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
         return card
     }
 
-    /** Карточка «Своё разрешение»: переключатель и, когда включено, поля ширины/высоты с живым расчётом. */
+    /** Custom resolution card: toggle, and when enabled, width/height fields with live calculation. */
     private fun customResCard(): LinearLayout {
         val c = ctx
         val card = c.card()
@@ -371,7 +371,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
         return card
     }
 
-    /** Поле ввода числа: как wifiField в настройках, но 18sp/500; высота 52dp задаётся при добавлении. */
+    /** Numeric field: like wifiField in settings, but 18sp/500; height of 52dp is set when added. */
     private fun customField(): EditText = EditText(ctx).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
         setTextColor(ctx.clr(R.color.on))
@@ -384,14 +384,14 @@ class DevScreen(host: MainActivity) : Screen(host) {
         filters = arrayOf(InputFilter.LengthFilter(4))
     }
 
-    /** Кнопка «Как просит ГУ» видна, только когда ГУ уже называла размер. */
+    /** Requested by head unit button is visible only after the head unit has specified a size. */
     private fun refreshCustomFromHu() {
         val ok = aa.lastHuW > 0 && aa.lastHuH > 0
         customFromHu?.visibility = if (ok) View.VISIBLE else View.GONE
         if (ok) customFromHuText?.text = ctx.getString(R.string.dev_custom_from_hu, aa.lastHuW, aa.lastHuH)
     }
 
-    /** Проверка введённого размера: ошибка = не сохраняем, предупреждения сохранению не мешают. */
+    /** Validate entered size: errors prevent saving; warnings do not. */
     private fun validateCustom() {
         val c = ctx
         val w = customWField?.text?.toString()?.toIntOrNull() ?: 0
@@ -478,7 +478,7 @@ class DevScreen(host: MainActivity) : Screen(host) {
         if (atBottom) logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    /** Время приглушено, ошибки/предупреждения/успех окрашены. */
+    /** Dim timestamps; color errors, warnings and successes. */
     private fun colorize(lines: List<String>): CharSequence {
         val c = ctx
         val dim = (c.clr(R.color.on2) and 0x00FFFFFF) or 0xBF000000.toInt()
@@ -502,8 +502,8 @@ class DevScreen(host: MainActivity) : Screen(host) {
     }
 
     private companion object {
-        val ERR_RE = Regex("ERROR|ОШИБКА|FAIL|упал|Exception")
-        val WARN_RE = Regex("ОТКАТ|потерян|не пришёл|недоступен|не вышло|!!!|не удалось|отброшен")
-        val OK_RE = Regex("\\bOK\\b|загружен|подключена|первый IDR|успеш")
+        val ERR_RE = Regex("ERROR|\u041e\u0428\u0418\u0411\u041a\u0410|FAIL|\u0443\u043f\u0430\u043b|Exception|crash")
+        val WARN_RE = Regex("\u041e\u0422\u041a\u0410\u0422|\u043f\u043e\u0442\u0435\u0440\u044f\u043d|\u043d\u0435 \u043f\u0440\u0438\u0448\u0451\u043b|\u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d|\u043d\u0435 \u0432\u044b\u0448\u043b\u043e|!!!|\u043d\u0435 \u0443\u0434\u0430\u043b\u043e\u0441\u044c|\u043e\u0442\u0431\u0440\u043e\u0448\u0435\u043d|fallback|lost|unavailable|could not|dropped")
+        val OK_RE = Regex("\\bOK\\b|\u0437\u0430\u0433\u0440\u0443\u0436\u0435\u043d|\u043f\u043e\u0434\u043a\u043b\u044e\u0447\u0435\u043d\u0430|\u043f\u0435\u0440\u0432\u044b\u0439 IDR|\u0443\u0441\u043f\u0435\u0448|loaded|connected|first IDR|success")
     }
 }

@@ -14,7 +14,7 @@ object DiagRunner {
     private const val RULES_ASSET = "logdiag_rules.json"
     private const val MAX_LOGS = 5
     private const val MAX_FILE_BYTES = 4L * 1024 * 1024
-    private const val CUT_MARK = "[... начало обрезано ...]"
+    private const val CUT_MARK = "[... beginning truncated ...]"
 
     fun run(ctx: Context, onDone: (Result<LogDiag.Result>) -> Unit) {
         val app = ctx.applicationContext
