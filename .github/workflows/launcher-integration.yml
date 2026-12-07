@@ -1,7 +1,7 @@
 name: Independent Launcher runtime integration
 on:
   push:
-    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup]
+    branches: [fix/launcher-runtime-integration, fix/launcher-resource-cleanup, fix/display-owner-diagnostic]
   workflow_dispatch:
 permissions:
   contents: read
