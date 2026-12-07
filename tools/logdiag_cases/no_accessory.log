@@ -1,4 +1,4 @@
-09:00:00.000 сканирование (старт activity)
-09:00:00.001 аксессуар не найден (getAccessoryList=null)
-09:00:00.010 AA selftest [jvc]: TLS in-memory OK TLSv1.3 TLS_AES_128_GCM_SHA256 клиентский сертификат принят сервером
-09:00:05.000 открыты настройки Android Auto
+09:00:00.000 scan (activity start)
+09:00:00.001 accessory not found (getAccessoryList=null)
+09:00:00.010 AA selftest [jvc]: TLS in-memory OK TLSv1.3 TLS_AES_128_GCM_SHA256 client certificate accepted by server
+09:00:05.000 Android Auto settings opened

@@ -19,8 +19,9 @@ class LogDiagTest {
     private val casesDir = File(toolsDir, "logdiag_cases")
     private val rules = LogDiag.parseRules(File(toolsDir, "logdiag_rules.json").readText(Charsets.UTF_8))
 
-    private fun runCase(log: String, version: String, en: Boolean = false): LogDiag.Result {
-        val text = File(casesDir, log).readText(Charsets.UTF_8)
+    private fun runCase(log: String, version: String, en: Boolean = false, legacy: Boolean = false): LogDiag.Result {
+        val text = if (legacy) JSONObject(File(casesDir, "legacy_logs.json").readText(Charsets.UTF_8)).getString(log)
+            else File(casesDir, log).readText(Charsets.UTF_8)
         return LogDiag.run(
             listOf("headswap-20261012-090000.log" to text),
             LogDiag.Env(version, "Google Pixel 8", "16", 36),
@@ -41,6 +42,7 @@ class LogDiagTest {
             val name = "${case.getString("log")} @ ${case.getString("version")}"
             try {
                 check(case)
+                check(case, legacy = true)
             } catch (e: AssertionError) {
                 failures.add("$name: ${e.message}")
             }
@@ -48,8 +50,8 @@ class LogDiagTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
-    private fun check(case: JSONObject) {
-        val r = runCase(case.getString("log"), case.getString("version"))
+    private fun check(case: JSONObject, legacy: Boolean = false) {
+        val r = runCase(case.getString("log"), case.getString("version"), legacy = legacy)
         val causes = r.causes.filter { !it.isNote && it.score >= LogDiag.MIN_SCORE }.map { it.id }
         val notes = r.causes.filter { it.isNote }.map { it.id }
         if (case.has("top")) {
