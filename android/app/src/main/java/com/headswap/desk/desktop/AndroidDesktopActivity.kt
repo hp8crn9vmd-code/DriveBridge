@@ -66,7 +66,7 @@ class AndroidDesktopActivity : Activity() {
     private lateinit var musicPane: DesktopAppPane
     private lateinit var secondPane: DesktopAppPane
     @Volatile private var splitEnabled = false
-    private var splitRatio = 500
+    @Volatile private var splitRatio = 500
     private var focusedPane = ProfileContract.PANE_FIRST
     private val splitLaunchSerial = LongArray(2)
     private val secondGuidance = GuidancePaneVisibility()
@@ -74,7 +74,7 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var musicVisible = true
     private var musicOnRight = false
     @Volatile private var profileExposed = false
-    private var targetVisible = false
+    @Volatile private var targetVisible = false
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
     private var phoneConfirmation: AlertDialog? = null
@@ -671,7 +671,7 @@ class AndroidDesktopActivity : Activity() {
                         launchApp(app, requestedByPanel = true, paneIndex = index)
                     }
                 }
-            }, onCatalog = {
+            }, onSplitStatus = { observedSplitStatus() }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
                     if (current() && (!dashboard || profileExposed)) { if (dashboard) showTarget(); pane.home() }
                 }
@@ -742,6 +742,22 @@ class AndroidDesktopActivity : Activity() {
             else showError("Application window is not ready.")
         }
         openWhenMeasured(0)
+    }
+
+    private fun observedSplitStatus(): Bundle? {
+        val enabled = splitEnabled
+        val ratio = splitRatio
+        val shown = targetVisible
+        val first = if (enabled) pane.observedDashboardTarget() else null
+        val second = if (enabled) secondPane.observedDashboardTarget() else null
+        if (enabled != splitEnabled || ratio != splitRatio || shown != targetVisible) return null
+        return Bundle().apply {
+            putBoolean(ProfileContract.SPLIT_ENABLED, enabled)
+            putBoolean(ProfileContract.SPLIT_VISIBLE, shown)
+            putInt(ProfileContract.SPLIT_RATIO, ratio)
+            putString(ProfileContract.SPLIT_FIRST, first)
+            putString(ProfileContract.SPLIT_SECOND, second)
+        }
     }
 
     private fun activeAppPane(): DesktopAppPane =

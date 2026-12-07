@@ -42,7 +42,7 @@ internal class DesktopAppPane(
     private val inputTiming = com.headswap.desk.dex.DesktopInputDiagnostics("child-pane")
     private val uid = Process.myUid()
     @Volatile private var current: Output? = null
-    private var wanted: DesktopAppCatalog.Entry? = null
+    @Volatile private var wanted: DesktopAppCatalog.Entry? = null
     private var fromPanel = false
     private var notification: com.headswap.desk.notify.HuNotificationLaunch.Ticket? = null
     data class DashboardLaunch(val provider: DesktopComponentEntry, val allowTaskMove: Boolean,
@@ -59,13 +59,26 @@ internal class DesktopAppPane(
         @Volatile var handle = 0 // Written only on the serial worker.
         @Volatile var buffer: Buffer? = null
         var appPackage: String? = null
-        var dashboardTarget: ComponentName? = null
+        @Volatile var dashboardTarget: ComponentName? = null
         var needsFreshChild = false
     }
 
     private data class Buffer(val width: Int, val height: Int, val density: Int)
 
     fun requestedPackage(): String? = wanted?.packageName
+
+    /** Binder worker observation: only the requested task on this pane's current lease can count. */
+    fun observedDashboardTarget(): String? {
+        val serial = request
+        val entry = wanted ?: return null
+        val output = current ?: return null
+        val handle = output.handle
+        val target = ComponentName(entry.packageName, entry.className)
+        if (output.retired || handle <= 0 || output.dashboardTarget != target) return null
+        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, handle, target.packageName) }.getOrNull()
+        return target.flattenToString().takeIf { state == 2 && request == serial && wanted === entry &&
+            current === output && !output.retired && output.handle == handle && output.dashboardTarget == target }
+    }
 
     fun open(entry: DesktopAppCatalog.Entry, requestedByPanel: Boolean = false, dashboard: DashboardLaunch? = null) {
         notification = null

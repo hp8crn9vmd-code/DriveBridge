@@ -46,7 +46,7 @@ public final class ProfileSession {
     /** Only one implemented SDK capability may be requested. An advertised unknown, reserved or composite bit is insufficient. */
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
-                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT;
+                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT || capability == ProfileContract.CAP_SPLIT_STATUS;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -69,6 +69,15 @@ public final class ProfileSession {
     public boolean canUseProfileChrome() { return supports(ProfileContract.CAP_PROFILE_CHROME); }
 
     public boolean canUseSplit() { return canUseProfileChrome() && canLaunchApps() && supports(ProfileContract.CAP_SPLIT); }
+
+    public boolean canReadSplitStatus() { return canUseSplit() && supports(ProfileContract.CAP_SPLIT_STATUS); }
+
+    /** Null means unavailable; a component is reported only when its task was observed in its owned window. */
+    public Bundle getSplitStatus() {
+        if (!canReadSplitStatus()) return null;
+        try { return remote.getSplitStatus(); }
+        catch (RemoteException | RuntimeException unavailable) { return null; }
+    }
 
     /** Acceptance is not proof that a window was allocated. Call on a worker. */
     public boolean setSplitLayout(boolean enabled, int dividerPermille, int dockHeightPx) {

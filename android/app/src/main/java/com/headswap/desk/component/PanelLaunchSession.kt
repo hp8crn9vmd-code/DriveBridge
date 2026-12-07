@@ -26,6 +26,7 @@ internal class PanelLaunchSession(
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
     private val onSplitLayout: ((Boolean, Int, Int) -> Unit)? = null,
     private val onPaneLaunch: ((Int, ComponentName) -> Unit)? = null,
+    private val onSplitStatus: (() -> Bundle?)? = null,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -38,13 +39,16 @@ internal class PanelLaunchSession(
     private val gate = PanelRequestGate(uid, app.packageName, entry.packageName)
     private val media by lazy { PanelMediaSource(app) }
     @Volatile private var attachedMedia = false
+    private val splitStatusBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val lastSplitStatus = java.util.concurrent.atomic.AtomicLong(-1000L)
 
     fun attach(intent: Intent) {
         check(gate.live && intent.component == entry.componentName && intent.action == DesktopComponents.ACTION)
         attachedMedia = DesktopComponents.mediaAllowed(app, entry)
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
         val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME else 0
-        val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT else 0
+        val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT or
+            (if (onSplitStatus != null) ProfileContract.CAP_SPLIT_STATUS else 0) else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
@@ -85,6 +89,24 @@ internal class PanelLaunchSession(
         if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
         val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
         return submit({ chromeVisible() && publicLauncher(target) }) { onPaneLaunch?.invoke(pane, target) }
+    }
+
+    override fun getSplitStatus(): Bundle? {
+        if (!splitAvailable() || onSplitStatus == null || !gate.live || Binder.getCallingUid() != uid ||
+            !splitStatusBusy.compareAndSet(false, true)) return null
+        val identity = Binder.clearCallingIdentity()
+        fun current(): Boolean = gate.live && isCurrent() && stillSelected() && parentProof != null &&
+            com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof) &&
+            chromeForeground()
+        return try {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastSplitStatus.get() < 500L || !current()) null
+            else {
+                lastSplitStatus.set(now)
+                onSplitStatus.invoke()?.takeIf { current() }
+            }
+        } catch (_: RuntimeException) { null }
+        finally { Binder.restoreCallingIdentity(identity); splitStatusBusy.set(false) }
     }
 
     override fun requestCatalog(): Boolean {

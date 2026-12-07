@@ -15,4 +15,6 @@ interface IDesktopPanelSession {
     /** Optional CAP_SPLIT. Existing transaction IDs remain unchanged. */
     boolean setSplitLayout(boolean enabled, int dividerPermille, int dockHeightPx) = 7;
     boolean requestLaunchInPane(int pane, String packageName, String activityName) = 8;
+    /** Optional CAP_SPLIT_STATUS: observations of this session's owned windows only. */
+    Bundle getSplitStatus() = 9;
 }
