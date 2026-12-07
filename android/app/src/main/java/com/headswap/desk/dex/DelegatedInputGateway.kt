@@ -282,6 +282,9 @@ internal class DelegatedInputGateway(context: Context,
         val expected = displayOwnerUid(id)
         val observed = DesktopDisplayIsolation.readOwner(display)
         check(observed.uid != null) { "Cannot verify display owner: id=$id expected=$expected ${observed.source}" }
+        if (observed.packageName != null && vdmSession == null) {
+            check(observed.packageName == context.packageName) { "Local display owner package mismatch" }
+        }
         check(observed.uid == expected) {
             "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
         }

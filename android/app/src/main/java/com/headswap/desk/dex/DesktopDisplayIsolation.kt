@@ -21,7 +21,7 @@ internal object DesktopDisplayIsolation {
         if (valid == false) null else type.getField("displayGroupId").getInt(info)
     }.getOrNull()
 
-    data class OwnerRead(val uid: Int?, val source: String)
+    data class OwnerRead(val uid: Int?, val source: String, val packageName: String? = null)
 
     /** Use framework data only. A blocked reflection path is not a foreign UID. */
     fun readOwner(display: Display): OwnerRead {
@@ -36,6 +36,13 @@ internal object DesktopDisplayIsolation {
             type.getField("ownerUid").getInt(value)
         }
         info.getOrNull()?.let { if (it >= 0) return OwnerRead(it, "DisplayInfo.ownerUid") }
+        // Android's public Display.toString delegates to its real DisplayInfo. Unlike arbitrary
+        // diagnostic text, this exact framework object is obtained from DisplayManager.
+        val diagnostic = runCatching {
+            if (display.javaClass != Display::class.java || !display.isValid) null
+            else FrameworkDisplayOwnerText.read(display.toString(), display.displayId, display.name)
+        }.getOrNull()
+        if (diagnostic != null) return OwnerRead(diagnostic.uid, "Display framework readback", diagnostic.packageName)
         return OwnerRead(null, "getter=${direct.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}; " +
             "info=${info.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}")
     }
