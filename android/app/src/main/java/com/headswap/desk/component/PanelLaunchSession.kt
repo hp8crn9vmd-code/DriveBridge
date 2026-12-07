@@ -27,6 +27,8 @@ internal class PanelLaunchSession(
     private val onSplitLayout: ((Boolean, Int, Int) -> Unit)? = null,
     private val onPaneLaunch: ((Int, ComponentName) -> Unit)? = null,
     private val onSplitStatus: (() -> Bundle?)? = null,
+    private val onWorkspace: ((Int, Int, Boolean, Boolean, Int, Long) -> Unit)? = null,
+    private val onWorkspaceStatus: (() -> Bundle?)? = null,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -49,10 +51,11 @@ internal class PanelLaunchSession(
         val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME else 0
         val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT or
             (if (onSplitStatus != null) ProfileContract.CAP_SPLIT_STATUS else 0) else 0
+        val workspaceCap = if (workspaceAvailable()) ProfileContract.CAP_EDGE_WORKSPACE else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or ProfileContract.CAP_NOTIFICATIONS))
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or workspaceCap or ProfileContract.CAP_NOTIFICATIONS))
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
@@ -79,6 +82,24 @@ internal class PanelLaunchSession(
     private fun splitAvailable(): Boolean =
         OfficialLauncher.matches(entry) && onSplitLayout != null && onPaneLaunch != null
 
+    private fun workspaceAvailable(): Boolean =
+        splitAvailable() && onSplitStatus != null && onWorkspace != null && onWorkspaceStatus != null
+
+    override fun requestWorkspace(edge: Int, dockThicknessPx: Int, targetVisible: Boolean,
+        split: Boolean, dividerPermille: Int, revision: Long): Boolean {
+        if (!workspaceAvailable() || !ProfileContract.validWorkspace(edge, dockThicknessPx, split, dividerPermille, revision)) return false
+        return chromeRequest(layout = true) {
+            if (parentProof != null &&
+                com.headswap.desk.embed.EmbeddedSessionRegistry.isCurrentParent(parentDisplayId, parentProof))
+                onWorkspace?.invoke(edge, dockThicknessPx, targetVisible, split, dividerPermille, revision)
+        }
+    }
+
+    override fun getWorkspaceStatus(): Bundle? {
+        if (!workspaceAvailable()) return null
+        return readObservedStatus(onWorkspaceStatus)
+    }
+
     override fun setSplitLayout(enabled: Boolean, dividerPermille: Int, dockHeightPx: Int): Boolean {
         if (!splitAvailable() || !ProfileContract.validSplitLayout(dividerPermille, dockHeightPx)) return false
         return chromeRequest(layout = true) { onSplitLayout?.invoke(enabled, dividerPermille, dockHeightPx) }
@@ -92,7 +113,13 @@ internal class PanelLaunchSession(
     }
 
     override fun getSplitStatus(): Bundle? {
-        if (!splitAvailable() || onSplitStatus == null || !gate.live || Binder.getCallingUid() != uid ||
+        if (!splitAvailable()) return null
+        return readObservedStatus(onSplitStatus)
+    }
+
+    // Both observation operations share the existing authenticated rate limit.
+    private fun readObservedStatus(observe: (() -> Bundle?)?): Bundle? {
+        if (observe == null || !gate.live || Binder.getCallingUid() != uid ||
             !splitStatusBusy.compareAndSet(false, true)) return null
         val identity = Binder.clearCallingIdentity()
         fun current(): Boolean = gate.live && isCurrent() && stillSelected() && parentProof != null &&
@@ -103,7 +130,7 @@ internal class PanelLaunchSession(
             if (now - lastSplitStatus.get() < 500L || !current()) null
             else {
                 lastSplitStatus.set(now)
-                onSplitStatus.invoke()?.takeIf { current() }
+                observe.invoke()?.takeIf { current() }
             }
         } catch (_: RuntimeException) { null }
         finally { Binder.restoreCallingIdentity(identity); splitStatusBusy.set(false) }
