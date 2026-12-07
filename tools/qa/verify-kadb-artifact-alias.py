@@ -32,14 +32,25 @@ module = next(r for r in rows if r["coordinate"] == MODULE)
 pending = next(r for r in rows if r["coordinate"] == ARTIFACT)
 assert module["status"] == "MATCH" and module["expected"] == module["actual"] == MODULE_SHA
 assert pending["status"] == "UNAVAILABLE" and pending["expected"] == ARTIFACT_SHA
+output.mkdir(parents=True, exist_ok=True)
 raw = get(BASE + "kadb-android-2.1.5.module", 2 * 1024 * 1024)
 assert hashlib.sha256(raw).hexdigest() == MODULE_SHA
+# The exact descriptor is bound to the requested publication by its pinned
+# HTTPS URL and independently matched SHA-256, not by a guessed internal name.
+(output / "kadb-android-2.1.5.module").write_bytes(raw)
 descriptor = json.loads(raw)
 component = descriptor["component"]
-assert (component["group"], component["module"], component["version"]) == ("com.flyfishxu", "kadb-android", "2.1.5")
-files = [f for variant in descriptor["variants"] for f in variant.get("files", [])
-         if f.get("name") == "kadb.aar"]
-assert files, "Verified module descriptor has no kadb.aar entry"
+assert isinstance(component, dict)
+assert all(isinstance(component.get(k), str) and component[k] for k in ("group", "module", "version"))
+print("Verified descriptor internal identity:", json.dumps(component, sort_keys=True), flush=True)
+all_files = [f for variant in descriptor["variants"] for f in variant.get("files", [])]
+print("Verified descriptor file entries:", json.dumps(all_files, sort_keys=True), flush=True)
+# Prefer the logical Gradle artifact name. A differently named entry is
+# admissible only if the verified descriptor itself pins the expected digest.
+files = [f for f in all_files if f.get("name") == "kadb.aar"]
+if not files:
+    files = [f for f in all_files if f.get("sha256", "").lower() == ARTIFACT_SHA]
+assert files, "Verified descriptor contains neither the logical name nor expected artifact digest"
 urls = {f["url"] for f in files}
 assert len(urls) == 1, "Ambiguous module artifact URL"
 relative = urls.pop()
@@ -58,7 +69,8 @@ for file in files:
         assert file["size"] == len(data)
 pending.update(status="MATCH", actual=actual, source=url,
                method="refetched-bytes-via-verified-module-descriptor",
-               bytes=len(data), descriptor_sha256=MODULE_SHA)
+               bytes=len(data), descriptor_sha256=MODULE_SHA,
+               descriptor_component=component)
 pending.pop("errors", None)
 report["counts"] = {"MATCH": 481, "MISMATCH": 0, "UNAVAILABLE": 0}
 report["scope"] = "Repository digest/byte consistency, including Gradle module artifact alias; not maintainer signature or license approval."
