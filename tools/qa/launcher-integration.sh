@@ -7,6 +7,8 @@ collect() {
   for scene in initial reconnect; do
     adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene.png" > "runtime-evidence/$scene.png" || true
     test -s "runtime-evidence/$scene.png" || rm -f "runtime-evidence/$scene.png"
+    adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene-display-failure.txt" > "runtime-evidence/$scene-display-failure.txt" || true
+    test -s "runtime-evidence/$scene-display-failure.txt" || rm -f "runtime-evidence/$scene-display-failure.txt"
   done
 }
 trap collect EXIT

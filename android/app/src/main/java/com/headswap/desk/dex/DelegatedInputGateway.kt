@@ -279,8 +279,11 @@ internal class DelegatedInputGateway(context: Context,
         require(id > 0) { "Input on the primary phone display is prohibited" }
         val display = checkNotNull(displays.getDisplay(id)) { "Display is already closed" }
         check(display.isValid && display.flags and 128 != 0) { "Expected a trusted separate display" }
-        check(DesktopDisplayIsolation.ownerUid(display) == displayOwnerUid(id)) {
-            "Display belongs to another process"
+        val expected = displayOwnerUid(id)
+        val observed = DesktopDisplayIsolation.readOwner(display)
+        check(observed.uid != null) { "Cannot verify display owner: id=$id expected=$expected ${observed.source}" }
+        check(observed.uid == expected) {
+            "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
         }
     }
 

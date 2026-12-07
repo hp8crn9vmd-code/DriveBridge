@@ -93,6 +93,11 @@ internal object LauncherSplitIntegrationProbe {
             result.putLong("${label}_observedTimestamp", saved)
             scene.frames.first().save(File(scene.context.filesDir, "qa-launcher-$label.png"))
             return saved
+        } catch (failure: Throwable) {
+            // Save the framework's own dump while the disposable scene still exists.
+            runCatching { File(scene.context.filesDir, "qa-launcher-$label-display-failure.txt")
+                .writeText(shell(ui, "dumpsys display")) }
+            throw failure
         } finally {
             EmbeddedSessionRegistry.deactivate(owner)
             try { scene.close() } finally {
