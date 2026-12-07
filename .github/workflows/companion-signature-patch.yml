@@ -1,0 +1,56 @@
+name: Produce verified DriveDeck signature-only patch
+on:
+  push:
+    branches: [release/companion-signature-334]
+permissions:
+  contents: read
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify upstream companion and host, then generate signature patch
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          KEYFILE="$RUNNER_TEMP/drivebridge.jks"
+          trap 'rm -f "$KEYFILE"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$KEYFILE"
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/host.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.15/DriveBridge-0.6.15.apk
+          echo "15c89815d19d59a53b1084e27e4c7167c4d289dd6fde7161348c026fb36c83d8  $RUNNER_TEMP/host.apk" | sha256sum -c
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/source.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          mkdir -p patch-assets
+          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/source.apk" --output "$RUNNER_TEMP/signed.apk" --host "$RUNNER_TEMP/host.apk" --keystore "$KEYFILE" --apksigner "$APKSIGNER" --aapt "$AAPT" > patch-assets/COMPANION-VERIFICATION.json
+          python3 tools/drivedeck-companion/make_signature_patch.py --source "$RUNNER_TEMP/source.apk" --signed "$RUNNER_TEMP/signed.apk" --out patch-assets | tee patch-assets/PATCH-VERIFICATION.json
+          cat patch-assets/COMPANION-VERIFICATION.json
+          (cd patch-assets && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveDeck-DriveBridge-code334-signature-patch
+          path: patch-assets/
+          if-no-files-found: error
+  publish:
+    needs: patch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DriveDeck-DriveBridge-code334-signature-patch
+          path: patch-assets
+      - name: Publish patch only, not third-party APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd patch-assets && sha256sum -c SHA256SUMS.txt)
+          gh release create component-drivedeck-334 patch-assets/* --target "$GITHUB_SHA" --title "DriveDeck for DriveBridge - code334 signature patch" --notes "Verified signature-only patch for the exact upstream adapted code334 APK. Download the HTML tool and the original upstream APK, then reconstruct locally. No third-party APK payload is distributed. Host and companion signing certificates match. Runtime compatibility has not been tested." --prerelease
