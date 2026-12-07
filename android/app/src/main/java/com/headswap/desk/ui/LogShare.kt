@@ -34,7 +34,7 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/** Раздаёт файлы логов и отчётов другим приложениям (ACTION_SEND); без AndroidX FileProvider. Только чтение. */
+/** Shares log and report files with other applications (ACTION_SEND), without AndroidX FileProvider. Read-only. */
 class LogProvider : ContentProvider() {
     override fun onCreate() = true
 
@@ -104,12 +104,12 @@ object LogShare {
         try {
             ctx.startActivity(Intent.createChooser(send, subject).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         } catch (e: Exception) {
-            AppLog.e("не открыть меню «Поделиться»", e)
+            AppLog.e("could not open Share menu", e)
             Toast.makeText(ctx, ctx.getString(R.string.share_failed, e.message), Toast.LENGTH_LONG).show()
         }
     }
 
-    /** Текущий файл журнала как есть. */
+    /** Current log file unchanged. */
     fun shareLog(ctx: Context) {
         val f = AppLog.file?.takeIf { it.isFile } ?: logFiles(ctx).firstOrNull()
         if (f == null) {
@@ -119,24 +119,24 @@ object LogShare {
         shareFile(ctx, f, "text/plain", ctx.getString(R.string.share_subject_log, f.name))
     }
 
-    /** Архив: логи + сведения об устройстве и настройках. Без контактов и геопозиции. */
+    /** Archive: logs, device information and settings. No contacts or location. */
     fun shareReport(ctx: Context) {
         val zip = try {
             buildZip(ctx)
         } catch (e: Exception) {
-            AppLog.e("не собрать архив отчёта", e)
+            AppLog.e("could not create report archive", e)
             Toast.makeText(ctx, ctx.getString(R.string.share_report_failed, e.message), Toast.LENGTH_LONG).show()
             return
         }
         shareFile(ctx, zip, "application/zip", ctx.getString(R.string.share_subject_report))
     }
 
-    /** Архив в «Загрузки» (MediaStore, без разрешений); при неудаче - меню «Поделиться». */
+    /** Archive to Downloads (MediaStore, no permissions); use Share menu on failure. */
     fun saveZip(ctx: Context) {
         val zip = try {
             buildZip(ctx)
         } catch (e: Exception) {
-            AppLog.e("не собрать архив", e)
+            AppLog.e("could not create archive", e)
             Toast.makeText(ctx, ctx.getString(R.string.share_zip_failed, e.message), Toast.LENGTH_LONG).show()
             return
         }
@@ -147,12 +147,12 @@ object LogShare {
                 put(MediaStore.Downloads.RELATIVE_PATH, "Download/")
             }
             val dst = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw java.io.IOException("MediaStore не создал файл")
+                ?: throw java.io.IOException("MediaStore did not create file")
             ctx.contentResolver.openOutputStream(dst)!!.use { out -> zip.inputStream().use { it.copyTo(out) } }
-            AppLog.i("архив сохранён в Загрузки: ${zip.name}")
+            AppLog.i("archive saved to Downloads: ${zip.name}")
             Toast.makeText(ctx, ctx.getString(R.string.share_saved, zip.name), Toast.LENGTH_LONG).show()
         } catch (e: Exception) {
-            AppLog.e("не сохранить в Загрузки, делюсь файлом", e)
+            AppLog.e("could not save to Downloads, sharing file", e)
             shareFile(ctx, zip, "application/zip", ctx.getString(R.string.share_subject_archive))
         }
     }
@@ -179,7 +179,7 @@ object LogShare {
         return out
     }
 
-    /** wireless.log: на каждый файл (от старых к новым) строка `== имя` и его WL-строки; везде пусто - «WL-строк нет». */
+    /** wireless.log: for each file (oldest first), a `== name` line followed by WL lines; if all empty, report No WL lines. */
     fun wirelessLog(files: List<Pair<String, List<String>>>): String {
         val sb = StringBuilder()
         var any = false
@@ -190,21 +190,21 @@ object LogShare {
                 any = true
             }
         }
-        return if (any) sb.toString() else "WL-строк нет\n"
+        return if (any) sb.toString() else "No WL lines\n"
     }
 
-    /** Строки беспровода: `HH:mm:ss.SSS WL <фаза> ...`, ищем метку с пробелами вокруг. */
+    /** Wireless lines: `HH:mm:ss.SSS WL <phase> ...`; look for the marker surrounded by spaces. */
     fun wirelessLines(lines: Sequence<String>): Sequence<String> = lines.filter { WL_MARK in it }
 
     fun wirelessLines(lines: List<String>): List<String> = wirelessLines(lines.asSequence()).toList()
 
-    /** Файл целиком или только последние MAX_FILE_BYTES (hexdump'ы раздувают лог). */
+    /** Entire file or only last MAX_FILE_BYTES (hex dumps increase log size). */
     private fun copyTail(f: File, to: java.io.OutputStream) {
         RandomAccessFile(f, "r").use { raf ->
             val len = raf.length()
             if (len > MAX_FILE_BYTES) {
                 raf.seek(len - MAX_FILE_BYTES)
-                to.write("[... начало обрезано, показаны последние ${MAX_FILE_BYTES / 1024} КиБ ...]\n".toByteArray())
+                to.write("[... beginning truncated, showing last ${MAX_FILE_BYTES / 1024} KiB ...]\n".toByteArray())
             }
             val buf = ByteArray(64 * 1024)
             while (true) {
@@ -225,54 +225,54 @@ object LogShare {
         }
         return buildString {
             appendLine("${AppLog.TAG} $ver")
-            appendLine("Время: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
-            appendLine("Устройство: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.DISPLAY}")
-            appendLine("Аптайм: ${SystemClock.elapsedRealtime() / 1000} с")
+            appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US).format(Date())}")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.DISPLAY}")
+            appendLine("Uptime: ${SystemClock.elapsedRealtime() / 1000} s")
             appendLine()
-            appendLine("Настройки моста")
-            appendLine("  видео: ${if (aa.transcode) "перекодирование" else "passthrough"}")
-            appendLine("  разрешение видео: выбрано ${aa.videoGeometry.label}, в сессии: ${CarLifeState.videoMode?.describe(CarLifeState.densityOverride) ?: "сессии не было"}")
-            appendLine("  масштаб интерфейса AA: ${if (aa.aaDensity == AaDensity.AUTO) "авто" else "${aa.aaDensity} dpi"}")
-            appendLine("  частота кадров: ${aa.fpsSetting.name}")
-            appendLine("  звук по USB: ${aa.usbAudio}")
-            appendLine("  частота музыки: ${aa.musicRate.name}")
-            appendLine("  размер пакета музыки: ${aa.mediaChunk.name}")
-            appendLine("  размер пакета голоса: ${aa.voiceChunk.name}")
-            appendLine("  тишина перед подсказкой: ${aa.ttsPreroll.name}")
-            appendLine("  прореживание тача: ${aa.touchDecimation.name}")
-            appendLine("  мой автомобиль: ${aa.carPreset?.let { "${it.name}${if (aa.carSettings == it.settings) "" else ", настройки изменены вручную"}" } ?: "не выбрана"}")
-            appendLine("  сертификат: ${aa.certSet}")
-            appendLine("  микрофон: ${aa.micMode.label}, MODULE_STATUS VR: ${aa.micVrStatus}")
-            appendLine("  проверка обновлений: ${upd.enabled}, на GitHub: ${upd.release()?.version ?: "не проверялось"}")
-            appendLine("  метаданные: музыка ${aa.metaMusic}, навигация ${aa.metaNavi}, поле 6 NAVI_NEXT_TURN_INFO: ${aa.naviField6}, прогресс в ${if (aa.progressSeconds) "с" else "мс"}")
+            appendLine("Bridge settings")
+            appendLine("  video: ${if (aa.transcode) "transcoding" else "passthrough"}")
+            appendLine("  video resolution: selected ${aa.videoGeometry.label}, in session: ${CarLifeState.videoMode?.describe(CarLifeState.densityOverride) ?: "no previous session"}")
+            appendLine("  AA interface scale: ${if (aa.aaDensity == AaDensity.AUTO) "auto" else "${aa.aaDensity} dpi"}")
+            appendLine("  frame rate: ${aa.fpsSetting.name}")
+            appendLine("  USB audio: ${aa.usbAudio}")
+            appendLine("  music sample rate: ${aa.musicRate.name}")
+            appendLine("  music packet size: ${aa.mediaChunk.name}")
+            appendLine("  voice packet size: ${aa.voiceChunk.name}")
+            appendLine("  silence before guidance: ${aa.ttsPreroll.name}")
+            appendLine("  touch decimation: ${aa.touchDecimation.name}")
+            appendLine("  my car: ${aa.carPreset?.let { "${it.name}${if (aa.carSettings == it.settings) "" else ", settings modified manually"}" } ?: "not selected"}")
+            appendLine("  certificate: ${aa.certSet}")
+            appendLine("  microphone: ${aa.micMode.label}, MODULE_STATUS VR: ${aa.micVrStatus}")
+            appendLine("  update check: ${upd.enabled}, on GitHub: ${upd.release()?.version ?: "not checked"}")
+            appendLine("  metadata: music ${aa.metaMusic}, navigation ${aa.metaNavi}, field 6 NAVI_NEXT_TURN_INFO: ${aa.naviField6}, progress in ${if (aa.progressSeconds) "s" else "ms"}")
             appendLine()
-            appendLine("Данные ГУ и состояние")
+            appendLine("Head unit data and state")
             appendLine(CarLifeState.summary())
             appendLine(AaState.summary())
             appendLine()
-            appendLine("Беспровод")
-            appendLine("  бета: ${BuildConfig.WIRELESS_BETA}")
+            appendLine("Wireless")
+            appendLine("  beta: ${BuildConfig.WIRELESS_BETA}")
             appendLine("  ACCESS_LOCAL_NETWORK: ${NetProbe.localNetworkGranted(ctx)}")
-            appendLine("  сети: ${lanText()}")
-            appendLine("  режим: ${CarLifeState.wireless ?: "выключен"}")
-            appendLine("  Bluetooth carlife: ${CarLifeState.btProbe ?: "не запускался"}")
-            val car = CarProfile(ctx)      // без MAC и имени
-            appendLine("  машина: ${if (car.isSet) "выбрана (CDM id ${car.cdmAssociationId})" else "не выбрана"}")
-            if (car.isSet) appendLine("  подключение машины: ${car.connMode}")
-            appendLine("  триггер Bluetooth: ${if (CarProfile.triggerEnabled(ctx)) "включён" else "выключен"}")
-            appendLine("  авто: ${if (CarLifeState.carAuto) "да" else "нет"}")
-            appendLine("  Wi-Fi машины: ${if (CarWifi(ctx).isSet) "задан" else "не задан"}")      // без SSID и пароля
-            appendLine("  сеть машины: ${CarLifeState.carNet}")
+            appendLine("  networks: ${lanText()}")
+            appendLine("  mode: ${CarLifeState.wireless ?: "disabled"}")
+            appendLine("  Bluetooth carlife: ${CarLifeState.btProbe ?: "not started"}")
+            val car = CarProfile(ctx)      // without MAC or name
+            appendLine("  car: ${if (car.isSet) "selected (CDM id ${car.cdmAssociationId})" else "not selected"}")
+            if (car.isSet) appendLine("  car connection: ${car.connMode}")
+            appendLine("  Bluetooth trigger: ${if (CarProfile.triggerEnabled(ctx)) "enabled" else "disabled"}")
+            appendLine("  auto: ${if (CarLifeState.carAuto) "yes" else "no"}")
+            appendLine("  car Wi-Fi: ${if (CarWifi(ctx).isSet) "configured" else "not configured"}")      // without SSID or password
+            appendLine("  car network: ${CarLifeState.carNet}")
         }
     }
 
     private fun lanText(): String = try {
-        LanIface.scan().joinToString(", ").ifEmpty { "нет" }
+        LanIface.scan().joinToString(", ").ifEmpty { "no" }
     } catch (e: Exception) {
-        "ошибка ${e.javaClass.simpleName}"
+        "error ${e.javaClass.simpleName}"
     }
 
-    /** При явной очистке удаляются старые журналы обоих форматов. */
+    /** Explicit cleanup deletes old logs in both formats. */
     fun deleteOldLogs(ctx: Context): Int {
         val cur = AppLog.file
         var n = 0
