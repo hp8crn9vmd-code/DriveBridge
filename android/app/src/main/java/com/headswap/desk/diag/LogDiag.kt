@@ -129,15 +129,15 @@ object LogDiag {
 
     private val TS_RE = Regex("""^(\d\d):(\d\d):(\d\d)\.(\d{3}) (.*)$""")
     private val STAMP_RE = Regex("""(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)""")
-    private val RESUME_RE = Regex("""^== РЕЗЮМЕ СЕССИИ \((\d+) с, причина: (.*)\)\s*$""")
-    private val SENT_RE = Regex("""^видео: отправлено кадров=(\d+).*\(\+(\d+) за (\d+)с\)""")
+    private val RESUME_RE = Regex("""^== (?:РЕЗЮМЕ СЕССИИ|SESSION SUMMARY) \((\d+) (?:с, причина|s, reason): (.*)\)\s*$""")
+    private val SENT_RE = Regex("""^(?:видео: отправлено кадров|video: sent frames)=(\d+).*\(\+(\d+) (?:за|over) (\d+)(?:с|s)\)""")
     private val HU_INFO_RE = Regex("""manufacturer="([^"]*)".*?model="([^"]*)"""")
     private val AA_SUMMARY_RE = Regex("""AA (?:итог: кадров|summary: frames) rx=(\d+) tx=(\d+); (?:видео|video) config=(\d+) data=(\d+)""")
     private val AA_MSG_RE = Regex("""^AA (RX|TX) ([A-Z_]+)\((\d+)\) ([A-Z_0-9]+)""")
     private val CHANNEL_RE = Regex("""STATISTIC_INFO channel=(\d+)""")
     private val EIO_RE = Regex("""EIO \(I/O error\)|ENODEV""")
     private val PAUSE_RE = Regex("""VIDEO_ENCODER_PAUSE""")
-    private val FRAMES_RE = Regex("""кадров=(\d+)""")
+    private val FRAMES_RE = Regex("""(?:кадров|frames)=(\d+)""")
     private val EIO_REASON_RE = Regex("EIO|ENODEV")
     private const val DAY = 86_400_000L
 
@@ -260,10 +260,10 @@ object LogDiag {
             val k = line.trim().substringBefore(':').trim()
             val v = line.trim().substringAfter(':').trim()
             when (k) {
-                "запрошенное разрешение" -> s.requested = v.substringBefore("; ответ:").trim()
-                "видео" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
+                "запрошенное разрешение", "requested resolution" -> s.requested = v.substringBefore("; ответ:").substringBefore("; reply:").trim()
+                "видео", "video" -> FRAMES_RE.find(v)?.let { s.frames = it.groupValues[1].toInt() }
                 "HU_INFO" -> HU_INFO_RE.find(v)?.let {
-                    val h = "${it.groupValues[1]} ${it.groupValues[2]}".trim().ifEmpty { "пустой HU_INFO" }
+                    val h = "${it.groupValues[1]} ${it.groupValues[2]}".trim().ifEmpty { "empty HU_INFO" }
                     hu[h] = (hu[h] ?: 0) + 1
                 }
             }
@@ -284,13 +284,13 @@ object LogDiag {
                 }
                 when {
                     body.startsWith("== USB_ACCESSORY_ATTACHED") -> lastAttach = t
-                    body.startsWith("== ГУ ПРОСИТ РАЗРЕШЕНИЕ:") -> cur?.requested = body.substringAfter(':').trim()
+                    (body.startsWith("== ГУ ПРОСИТ РАЗРЕШЕНИЕ:") || body.startsWith("== HU REQUESTS RESOLUTION:")) -> cur?.requested = body.substringAfter(':').trim()
                 }
                 return false
             }
-            if (body == "сессия: старт") {
+            if (body == "сессия: старт" || body == "session: start") {
                 orphanOk = false
-                cur?.let { if (it.reason == null) it.reason = "без резюме" }
+                cur?.let { if (it.reason == null) it.reason = "no summary" }
                 val la = lastAttach
                 cur = if (la != null && t - la in 0..10_000) newSession(la) else newSession(t)
                 return false
