@@ -1,0 +1,66 @@
+name: Audit APK packing details
+on:
+  push:
+    branches: [audit/apk-size-0.6.15]
+permissions:
+  contents: read
+jobs:
+  packing:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect exact APK layout
+        run: |
+          curl -fLsS --retry 2 -o original.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/HeadSwap-Desktop-0.6.13.apk
+          curl -fLsS --retry 2 -o release.apk https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.15/DriveBridge-0.6.15.apk
+          echo '8588b6c3c9eced88a60329306a7de37abfcfcfd0a5e3cd852461a7440416e9b8  original.apk' | sha256sum -c
+          echo '15c89815d19d59a53b1084e27e4c7167c4d289dd6fde7161348c026fb36c83d8  release.apk' | sha256sum -c
+          python3 - <<'PY'
+          import zipfile,struct,collections,pathlib,re
+          allclasses={}
+          for n in ['original','release']:
+              d=pathlib.Path(n+'.apk').read_bytes()
+              z=zipfile.ZipFile(n+'.apk')
+              info=sorted(z.infolist(),key=lambda i:i.header_offset)
+              cd=z.start_dir
+              gaps=[]
+              for i,j in zip(info,info[1:]):
+                  x=i.header_offset
+                  a,b=struct.unpack_from('<HH',d,x+26)
+                  end=x+30+a+b+i.compress_size
+                  gaps.append((j.header_offset-end,i.filename,j.filename))
+              i=info[-1];a,b=struct.unpack_from('<HH',d,i.header_offset+26)
+              last=i.header_offset+30+a+b+i.compress_size
+              sig=struct.unpack_from('<Q',d,cd-24)[0]+8 if d[cd-16:cd]==b'APK Sig Block 42' else 0
+              print('PACKING',n,'leading',info[0].header_offset,'interentry_gaps',sum(x[0] for x in gaps),'after_last_entry',cd-last,'signing_block',sig,'central_directory_and_end',len(d)-cd)
+              print('LARGEST_GAPS',n,sorted(gaps,reverse=True)[:12])
+              if sig:
+                  off=cd-sig+8
+                  end=cd-24
+                  while off<end:
+                      size,ident=struct.unpack_from('<QI',d,off)
+                      print('SIGNING_BLOCK_ENTRY',n,hex(ident),size)
+                      if size<4 or off+8+size>end: break
+                      off+=8+size
+              cls=set()
+              for p in z.namelist():
+                  if not re.fullmatch(r'classes\d*\.dex',p):continue
+                  dex=z.read(p);u=lambda q:struct.unpack_from('<I',dex,q)[0]
+                  for j in range(u(96)):
+                      idx=u(u(100)+j*32);sidx=u(u(68)+idx*4);pos=u(u(60)+sidx*4)
+                      while dex[pos]&128:pos+=1
+                      pos+=1
+                      cls.add(dex[pos:dex.index(0,pos)].decode('utf-8',errors='replace'))
+              allclasses[n]=cls
+          for label,delta in [('REMOVED',allclasses['original']-allclasses['release']),('ADDED',allclasses['release']-allclasses['original'])]:
+              print('APP_CLASS_DELTA',label,sorted(c for c in delta if c.startswith('Lcom/headswap/')))
+              print('NON_ANDROID_DELTA',label,collections.Counter(c.split('/')[0] for c in delta))
+          PY
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          if [[ -n "$AAPT" ]]; then
+            for n in original release; do
+              "$AAPT" dump permissions "$n.apk" | sort > "$n.permissions"
+              "$AAPT" dump xmltree "$n.apk" AndroidManifest.xml | grep -E 'E: (activity|service|receiver|provider)|A: android:name' > "$n.components"
+            done
+            if cmp -s original.permissions release.permissions; then echo PERMISSIONS_IDENTICAL; else diff -u original.permissions release.permissions || true; fi
+            if cmp -s original.components release.components; then echo COMPONENTS_IDENTICAL; else diff -u original.components release.components | head -100 || true; fi
+          fi
