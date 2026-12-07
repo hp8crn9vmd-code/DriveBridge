@@ -28,9 +28,13 @@ internal object ComponentPackages {
         ctx.packageManager.getPackageInfo(spec.pkg, sigFlags)
     } catch (_: PackageManager.NameNotFoundException) { null }
 
-    /** A setup screen must not recommend sensitive access to an APK with an untrusted publisher. */
-    fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = installed(ctx, spec)?.also {
+    /** An older package from the correct publisher may be upgraded without uninstalling it. */
+    fun publisherVerifiedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = installed(ctx, spec)?.also {
         checkPublisher(ctx, spec, it)
+    }
+
+    /** Sensitive access and runtime use still require the supported minimum version. */
+    fun trustedInstalled(ctx: Context, spec: DesktopComponent): PackageInfo? = publisherVerifiedInstalled(ctx, spec)?.also {
         check(it.longVersionCode >= spec.minCode) { "An incompatible component version is installed." }
     }
 
