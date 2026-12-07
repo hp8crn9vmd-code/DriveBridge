@@ -1,0 +1,127 @@
+name: Build and publish signed English release
+on:
+  push:
+    branches: [release/0.6.15]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: drivebridge-production-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check production signing configuration
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Production signing secrets are missing. Configure DRIVEBRIDGE_KEYSTORE_BASE64, DRIVEBRIDGE_STORE_PASSWORD, DRIVEBRIDGE_KEY_ALIAS and DRIVEBRIDGE_KEY_PASSWORD."
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          PLAT=$("$SDKM" --list 2>/dev/null | grep -o 'platforms;android-37[0-9A-Za-z.-]*' | sort -uV | head -1)
+          "$SDKM" --install "${PLAT:?no android-37 platform}"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify language inventory
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess, unicodedata
+          report=[]
+          for name in filter(None, subprocess.check_output(['git','ls-files','-z']).decode().split('\0')):
+              try:
+                  data=pathlib.Path(name).read_bytes()
+                  if b'\0' in data: continue
+                  lines=data.decode('utf-8').splitlines()
+              except UnicodeDecodeError:
+                  continue
+              hits=[i for i,line in enumerate(lines,1) if any(unicodedata.category(c).startswith('L') and ord(c)>=128 and 'LATIN' not in unicodedata.name(c,'') for c in line)]
+              if hits: report.append({'path':name,'lines':hits})
+          pathlib.Path('language-inventory.json').write_text(json.dumps(report,indent=2))
+          assert not report, report
+          PY
+      - name: Build production APK and verify signature
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          KEY_DIR="$HOME/.android-keys"
+          mkdir -p "$KEY_DIR"
+          trap 'rm -f "$KEY_DIR/drivebridge-release.jks" "$KEY_DIR/headswap-release.properties"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$KEY_DIR/drivebridge-release.jks"
+          python3 - <<'PY'
+          import os, pathlib
+          p=pathlib.Path.home()/'.android-keys'
+          def esc(v):
+              return ''.join('\\u%04x'%ord(c) if ord(c)<65536 else ''.join('\\u%04x'%int.from_bytes(c.encode('utf-16-be')[i:i+2],'big') for i in (0,2)) for c in v)
+          props={'storeFile':str(p/'drivebridge-release.jks'),'storePassword':os.environ['STORE_PASSWORD'],'keyAlias':os.environ['KEY_ALIAS'],'keyPassword':os.environ['KEY_PASSWORD']}
+          (p/'headswap-release.properties').write_text(''.join(k+'='+esc(v)+'\n' for k,v in props.items()),encoding='ascii')
+          PY
+          keytool -list -keystore "$KEY_DIR/drivebridge-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+          (cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease)
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.15.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.15.apk > release-assets/APK-SIGNATURE.txt
+          if grep -qi 'CN=Android Debug' release-assets/APK-SIGNATURE.txt; then
+            echo "::error::Debug certificate rejected"
+            exit 1
+          fi
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$AAPT" dump badging release-assets/DriveBridge-0.6.15.apk > release-assets/APK-METADATA.txt
+          if grep -q '^application-debuggable' release-assets/APK-METADATA.txt; then
+            echo "::error::Debuggable APK rejected"
+            exit 1
+          fi
+          cp language-inventory.json INSTALL.md release-assets/
+          cp docs/CHANGES-0.6.15.md release-assets/RELEASE_NOTES.md
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, json, os
+          totals=dict(tests=0,failures=0,errors=0,skipped=0)
+          for f in pathlib.Path('android/app/build/test-results/testDebugUnitTest').glob('TEST-*.xml'):
+              root=ET.parse(f).getroot()
+              for k in totals: totals[k]+=int(root.get(k,'0'))
+          assert totals['tests']>0 and totals['failures']==0 and totals['errors']==0
+          totals.update(commit=os.environ['GITHUB_SHA'],signing='production release')
+          pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals,indent=2)+'\n')
+          PY
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveBridge-0.6.15-release
+          path: release-assets/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DriveBridge-0.6.15-release
+          path: release-assets
+      - name: Publish production-signed release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release-assets && sha256sum -c SHA256SUMS.txt)
+          gh release create v0.6.15 release-assets/* --target "$GITHUB_SHA" --title "DriveBridge 0.6.15 - English Edition" --notes-file release-assets/RELEASE_NOTES.md --latest
