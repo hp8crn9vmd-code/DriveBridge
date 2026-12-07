@@ -5,7 +5,7 @@ import com.headswap.desk.aa.NaviField6
 import com.headswap.desk.aa.NaviTurnInfo
 import java.io.ByteArrayOutputStream
 
-/** Каналы внешнего заголовка (спека §2.2). */
+/** Outer-header channels (spec §2.2). */
 object Ch {
     const val CMD = 1
     const val VIDEO = 2
@@ -24,11 +24,11 @@ object Ch {
         else -> "CH$c"
     }
 
-    /** Внутренний заголовок: 8 байт (CMD, TOUCH) или 12 (остальные). */
+    /** Inner header: eight bytes (CMD, TOUCH) or 12 (others). */
     fun isCmdStyle(c: Int) = c == CMD || c == TOUCH
 }
 
-/** Коды сообщений (спека §3, §5, §6, §7). */
+/** Message codes (spec §3, §5, §6, §7). */
 object Msg {
     const val HU_PROTOCOL_VERSION = 0x00018001
     const val PROTOCOL_VERSION_MATCH_STATUS = 0x00010002
@@ -90,7 +90,7 @@ object Msg {
     const val TTS_INIT = 0x00040001
     const val VR_INIT = 0x00050002
 
-    /** HU -> MD по каналу VR: PCM16 mono 16 кГц с микрофона ГУ (Baidu CommonParams.MSG_VR_DATA = 360449). */
+    /** HU -> MD on VR channel: PCM16 mono 16 kHz from head unit microphone (Baidu CommonParams.MSG_VR_DATA = 360449). */
     const val VR_MIC_DATA = 0x00058001
 
     const val TOUCH_ACTION = 0x00068001
@@ -238,14 +238,14 @@ object Msg {
     fun hex(type: Int): String = "0x%08X".format(type)
 }
 
-/** Разобранное CMD/TOUCH сообщение: заголовок 8 байт [len u16][resv u16][type u32] + body. */
+/** Parsed CMD/TOUCH message: eight-byte header [len u16][resv u16][type u32] + body. */
 class CmdMsg(val type: Int, val resv: Int, val declaredLen: Int, val body: ByteArray, val truncated: Boolean)
 
-/** Разобранное VIDEO/MEDIA/TTS/VR сообщение: заголовок 12 байт [len u32][time u32][type u32] + data. */
+/** Parsed VIDEO/MEDIA/TTS/VR message: 12-byte header [len u32][time u32][type u32] + data. */
 class DataMsg(val type: Int, val time: Int, val declaredLen: Int, val data: ByteArray, val truncated: Boolean)
 
 object Wire {
-    /** Максимум одного куска bulk-записи (спека §1.4). */
+    /** Maximum bulk-write chunk size (spec §1.4). */
     const val CHUNK = 16384
     const val MAX_OUTER_LEN = 64 * 1024 * 1024
 
@@ -267,7 +267,7 @@ object Wire {
         b[o + 3] = v.toByte()
     }
 
-    /** Внешний заголовок [chan u32 BE][len u32 BE]. */
+    /** Outer header [chan u32 BE][len u32 BE]. */
     fun outerHeader(chan: Int, innerLen: Int): ByteArray {
         val h = ByteArray(8)
         putU32(h, 0, chan)
@@ -275,7 +275,7 @@ object Wire {
         return h
     }
 
-    /** Внутреннее CMD/TOUCH сообщение: [len u16][0 u16][type u32] + body. */
+    /** Inner CMD/TOUCH message: [len u16][0 u16][type u32] + body. */
     fun cmdInner(type: Int, body: ByteArray?): ByteArray {
         val n = body?.size ?: 0
         require(n <= 0xFFFF) { "CMD body too long: $n" }
@@ -286,7 +286,7 @@ object Wire {
         return m
     }
 
-    /** Внутреннее VIDEO/... сообщение: [len u32][time u32][type u32] + data. */
+    /** Inner VIDEO/... message: [len u32][time u32][type u32] + data. */
     fun dataInner(type: Int, time: Int, data: ByteArray?): ByteArray {
         val n = data?.size ?: 0
         val m = ByteArray(12 + n)
@@ -298,8 +298,8 @@ object Wire {
     }
 
     /**
-     * Последовательность отдельных write(): сначала 8-байтный заголовок, затем тело кусками <= 16384
-     * (так делает HU Baidu и на это рассчитан f_accessory, спека §1.4).
+     * Sequence of separate write() calls: eight-byte header first, then body chunks <= 16384
+     * (as in Baidu HU and expected by f_accessory, spec §1.4).
      */
     fun writeSequence(chan: Int, inner: ByteArray): List<ByteArray> {
         val out = ArrayList<ByteArray>()
@@ -314,8 +314,8 @@ object Wire {
     }
 
     /**
-     * Запись как у Baidu (AoaWriteTransport :73-85, AOAConnectManager :177-190): 8 байт заголовка одним write,
-     * весь inner одним write любого размера. Для ГУ Mobis CCNC (h242).
+     * Write as in Baidu (AoaWriteTransport :73-85, AOAConnectManager :177-190): eight-byte header in one write,
+     * entire inner in one write of any size. For Mobis CCNC head units (h242).
      */
     fun writeWhole(chan: Int, inner: ByteArray): List<ByteArray> =
         if (inner.isEmpty()) listOf(outerHeader(chan, 0)) else listOf(outerHeader(chan, inner.size), inner)
@@ -342,19 +342,19 @@ object Wire {
 }
 
 /**
- * Сборка data-сообщения, которое ГУ режет на несколько внешних кадров одного канала. VW CNS2 Delphi (h425) шлёт
- * MIC_DATA [12 + 1024 Б] кадрами по 256 Б: первый с заголовком, дальше голое продолжение.
- * feed() возвращает целое inner или null, пока сообщение не собрано.
+ * Assemble a data message split by head unit across multiple outer frames of one channel. VW CNS2 Delphi (h425) sends
+ * MIC_DATA [12 + 1024 bytes] in 256-byte frames: first has header, subsequent frames contain continuation only.
+ * feed() returns complete inner or null until assembled.
  */
 class DataReassembler(private val maxLen: Int = 64 * 1024) {
     private var buf: ByteArray? = null
     private var have = 0
 
-    /** Сколько сообщений собрано из кусков (для лога). */
+    /** Number of messages assembled from chunks (for logging). */
     var assembled = 0
         private set
 
-    /** Размер первого куска последнего собранного сообщения (для лога). */
+    /** Size of first chunk in last assembled message (for logging). */
     var firstFragment = 0
         private set
 
@@ -384,15 +384,15 @@ class DataReassembler(private val maxLen: Int = 64 * 1024) {
 class ProtocolDesync(msg: String) : Exception(msg)
 
 /**
- * Накопительный разбор внешнего заголовка: читаемые из USB куски могут резаться как угодно,
- * сообщения собираются из потока байт, границы transfer не важны.
+ * Incremental outer-header parsing: chunks read from USB may be split arbitrarily,
+ * messages are assembled from byte stream, regardless of transfer boundaries.
  */
 class FrameParser {
     private var buf = ByteArray(32768)
     private var start = 0
     private var end = 0
 
-    /** Подать очередной кусок; sink вызывается на каждое полное сообщение. */
+    /** Feed next chunk; call sink for every complete message. */
     fun feed(data: ByteArray, off: Int, n: Int, sink: (chan: Int, inner: ByteArray) -> Unit) {
         ensure(n)
         System.arraycopy(data, off, buf, end, n)
@@ -404,7 +404,7 @@ class FrameParser {
             val len = Wire.u32(buf, start + 4)
             if (chan < 0 || chan > 0xFF || len < 0 || len > Wire.MAX_OUTER_LEN) {
                 // Invalid framing may actually point into PCM. Do not log interpreted sample bytes.
-                throw ProtocolDesync("плохой внешний заголовок ($have доступных байт)")
+                throw ProtocolDesync("invalid outer header ($have available bytes)")
             }
             if (have < 8 + len) break
             val inner = buf.copyOfRange(start + 8, start + 8 + len)
@@ -417,7 +417,7 @@ class FrameParser {
         }
     }
 
-    /** Байт в буфере, ещё не составивших целое сообщение. */
+    /** Buffered bytes not yet forming a complete message. */
     fun pending() = end - start
 
     private fun ensure(n: Int) {
@@ -436,14 +436,14 @@ class FrameParser {
 }
 
 /**
- * Сборка inner-сообщений по каналам. Часть ГУ (VW Tharu XR 2026) шлёт заголовок inner (8 байт для CMD/TOUCH,
- * 12 для data-каналов) и тело отдельными внешними кадрами. Если кадр - ровно заголовок с declared len > 0,
- * он удерживается, и кадры этого же канала дописываются, пока не наберётся declared len; потом уходит одно inner.
- * Тот же ГУ режет поток и в другую сторону: кадр = хвост тела + следующие inner целиком + заголовок следующего
- * (154 байта: конец MODULE_CONTROL, HU_AUTHEN_RESULT, STATISTIC_INFO). Поэтому после удержания канал разбирается
- * как поток по declared len, а кадр без удержания режется на несколько inner, если он целиком складывается
- * в цепочку заголовков с правильным типом (старшие 16 бит типа = номер канала).
- * Сообщения целиком в одном кадре (Honda Vezel) проходят как есть, в том числе с неверным declared len.
+ * Assemble inner messages per channel. Some head units (VW Tharu XR 2026) send inner header (eight bytes for CMD/TOUCH,
+ * 12 for data channels) and body in separate outer frames. If frame is exactly a header with declared len > 0,
+ * retain it and append same-channel frames until declared len is reached; then emit one inner.
+ * Same head unit also splits stream in the opposite direction: frame = body tail + following complete inner messages + next header
+ * (154 bytes: end of MODULE_CONTROL, HU_AUTHEN_RESULT, STATISTIC_INFO). Thus after retaining bytes parse the channel
+ * as a stream using declared len; split an unretained frame into multiple inner messages if it forms
+ * a chain of headers with valid types (upper 16 bits of type = channel number).
+ * Messages entirely in one frame (Honda Vezel) pass through unchanged, including incorrect declared len.
  */
 class InnerAssembler {
     private val pending = HashMap<Int, ByteArray>()
@@ -469,7 +469,7 @@ class InnerAssembler {
         sink(chan, inner)
     }
 
-    /** Отдать все целые inner из buf; неполный хвост удержать. Битый заголовок посреди потока: остаток уходит как есть. */
+    /** Emit all complete inner messages from buf; retain incomplete tail. Invalid header midstream: emit remaining bytes unchanged. */
     private fun drain(chan: Int, buf: ByteArray, sink: (chan: Int, inner: ByteArray) -> Unit) {
         val hdrLen = hdrLen(chan)
         var off = 0
@@ -486,7 +486,7 @@ class InnerAssembler {
         if (off < buf.size) pending[chan] = buf.copyOfRange(off, buf.size)
     }
 
-    /** Кадр - цепочка inner с правильными заголовками; последний может быть неполным (или обрывком заголовка). */
+    /** Frame is a chain of inner messages with valid headers; last may be incomplete (or partial header). */
     private fun chainOk(chan: Int, buf: ByteArray): Boolean {
         val hdrLen = hdrLen(chan)
         var off = 0
@@ -509,7 +509,7 @@ class InnerAssembler {
         return declared in 0..limit && type ushr 16 == chan
     }
 
-    /** Сколько каналов сейчас ждут тело. */
+    /** Number of channels currently awaiting body. */
     fun waiting() = pending.size
 
     companion object {
@@ -518,8 +518,8 @@ class InnerAssembler {
 }
 
 /**
- * Данные для MD_INFO (поля CarlifeDeviceInfo).
- * Источник: CarlifeDeviceInfoManager.getCarlifeDeviceInfoBuilder (Baidu CarLife 8.6.7, :70-114).
+ * Data for MD_INFO (CarlifeDeviceInfo fields).
+ * Source: CarlifeDeviceInfoManager.getCarlifeDeviceInfoBuilder (Baidu CarLife 8.6.7, :70-114).
  */
 class DeviceInfo(
     val os: String = "Android",
@@ -549,15 +549,15 @@ class DeviceInfo(
 ) {
     companion object {
         /**
-         * Как в 8.6.7 (:90-98): при SDK_INT >= 33 MD врёт ГУ "29"/29, иначе шлёт настоящие значения.
-         * @return пара (sdk строкой, sdk_int)
+         * As in 8.6.7 (:90-98): for SDK_INT >= 33 MD reports "29"/29 to head unit; otherwise reports actual values.
+         * @return pair (sdk as string, sdk_int)
          */
         fun reportedSdk(realSdkInt: Int): Pair<String, Int> =
             if (realSdkInt >= 33) Pair("29", 29) else Pair(realSdkInt.toString(), realSdkInt)
     }
 }
 
-/** Тела сообщений (protobuf), байты сверены со спекой §9. */
+/** Message bodies (protobuf), bytes checked against spec §9. */
 object Msgs {
     fun protocolVersion(major: Int, minor: Int) =
         PbWriter().int32(1, major).int32(2, minor).toByteArray()
@@ -576,7 +576,7 @@ object Msgs {
     /** CarlifeBTIdentifyResultInd {required int32 status=1; required string address=2} (Baidu BtHfpProtocolHelper :135-147). */
     fun btIdentifyResult(status: Int, address: String) = PbWriter().int32(1, status).string(2, address).toByteArray()
 
-    /** CarlifeTouchAction; pointerx/pointery (второй палец) optional, без них тело как у одного пальца. */
+    /** CarlifeTouchAction; pointerx/pointery (second finger) optional; without them body matches single-finger input. */
     fun touchAction(action: Int, x: Int, y: Int, pointerX: Int? = null, pointerY: Int? = null): ByteArray {
         val w = PbWriter().int32(1, action).int32(2, x).int32(3, y)
         if (pointerX != null) w.int32(4, pointerX)
@@ -586,7 +586,7 @@ object Msgs {
 
     fun deviceInfo(d: DeviceInfo): ByteArray {
         val w = PbWriter()
-        // поля optional: пустые строки не пишем
+        // optional fields: omit empty strings
         fun s(f: Int, v: String) {
             if (v.isNotEmpty()) w.string(f, v)
         }
@@ -602,8 +602,8 @@ object Msgs {
     }
 
     /**
-     * CarlifeModuleStatusList для MODULE_STATUS (ModuleStatusManage.sendCarlifeModuleListStatus, :158-221):
-     * модули 1,2,3,4,6 всегда, 8 и 9 только если у ГУ major >= 2. Исходный статус каждого модуля — 0.
+     * CarlifeModuleStatusList for MODULE_STATUS (ModuleStatusManage.sendCarlifeModuleListStatus, :158-221):
+     * always include modules 1,2,3,4,6; 8 and 9 only if HU major >= 2. Initial status of each module is 0.
      */
     fun moduleStatusList(huMajor: Int, statuses: Map<Int, Int> = emptyMap()): ByteArray {
         val ids = if (huMajor >= 2) intArrayOf(1, 2, 3, 4, 6, 8, 9) else intArrayOf(1, 2, 3, 4, 6)
@@ -613,16 +613,16 @@ object Msgs {
     }
 
     /**
-     * MODULE_STATUS об одном модуле (ModuleStatusManage.sendCarlifeModuleStatus, :260-273): cnt=1 и {moduleID, statusID}.
-     * Для VR (moduleID 4): 1 = голосовой помощник работает, 0 = нет.
+     * MODULE_STATUS for one module (ModuleStatusManage.sendCarlifeModuleStatus, :260-273): cnt=1 and {moduleID, statusID}.
+     * For VR (moduleID 4): 1 = voice assistant active, 0 = inactive.
      */
     fun moduleStatusSingle(moduleId: Int, statusId: Int): ByteArray =
         PbWriter().int32(1, 1).bytes(2, PbWriter().int32(1, moduleId).int32(2, statusId).toByteArray()).toByteArray()
 
     /**
-     * CARLIFE_DATA_SUBSCRIBE_DONE на запрос ГУ (CarlifeDataSubscribe.handleMobileCarLifeInfoList, :18-53):
-     * moduleID зеркалится, supportFlag: 0 -> true, 1 -> false, 2 -> true, прочие false.
-     * null, если запрос не разобрался (Baidu в этом случае не отвечает).
+     * CARLIFE_DATA_SUBSCRIBE_DONE in response to HU request (CarlifeDataSubscribe.handleMobileCarLifeInfoList, :18-53):
+     * Echo moduleID, supportFlag: 0 -> true, 1 -> false, 2 -> true, others false.
+     * null if request cannot be parsed (Baidu does not respond in this case).
      */
     fun subscribeDone(req: ByteArray, navigation: Boolean = true, music: Boolean = true): ByteArray? {
         val f = PbReader.parse(req) ?: return null
@@ -636,7 +636,7 @@ object Msgs {
         return w.toByteArray()
     }
 
-    /** moduleID из запроса подписки (для лога START/STOP). */
+    /** moduleID from subscription request (for START/STOP log). */
     fun subscribeIds(req: ByteArray): List<Int> {
         val f = PbReader.parse(req) ?: return emptyList()
         return PbReader.all(f, 2).mapNotNull { it.data?.let { d -> PbReader.parse(d) }?.let { s -> PbReader.int(s, 1) } }
@@ -645,8 +645,8 @@ object Msgs {
     fun themeState(mode: Int) = PbWriter().int32(1, mode).toByteArray()
 
     /**
-     * CarlifeMediaInfo (MusicInfoSender.sendMusicInfoToVehicle :160-262). Все 9 полей proto2 required: пишем всегда,
-     * пустые строки тоже, иначе ГУ на protobuf с required выбросит сообщение. duration в секундах.
+     * CarlifeMediaInfo (MusicInfoSender.sendMusicInfoToVehicle :160-262). All nine proto2 fields are required: always write them,
+     * including empty strings, otherwise head unit with required protobuf fields drops the message. duration in seconds.
      */
     fun mediaInfo(i: CarlifeMediaInfo, albumArt: ByteArray): ByteArray =
         PbWriter().string(1, i.source).string(2, i.song).string(3, i.artist).string(4, i.album)
@@ -657,8 +657,8 @@ object Msgs {
     fun mediaProgress(progressBar: Int) = PbWriter().int32(1, progressBar).toByteArray()
 
     /**
-     * CarlifeNaviNextTurnInfo (RGEventHUDCollection :109-125). Поля 1-5 всегда; поле 6 по режиму [NaviField6]:
-     * bytes turnIconData (8.6.7) и/или int32 time (apollo-DuerOS / CarProjection) под одним номером 6.
+     * CarlifeNaviNextTurnInfo (RGEventHUDCollection :109-125). Always fields 1-5; field 6 according to [NaviField6]:
+     * bytes turnIconData (8.6.7) and/or int32 time (apollo-DuerOS / CarProjection) under the same field number 6.
      */
     fun naviNextTurn(t: NaviTurnInfo, field6: NaviField6, icon: ByteArray): ByteArray {
         val w = PbWriter().int32(1, t.action).int32(2, t.nextTurn).string(3, t.roadName)
@@ -671,7 +671,7 @@ object Msgs {
     fun frameRate(fps: Int) = PbWriter().int32(1, fps).toByteArray()
 }
 
-/** Разобранный HU_FEATURE_CONFIG_RESPONSE (CarlifeFeatureConfigList). */
+/** Parsed HU_FEATURE_CONFIG_RESPONSE (CarlifeFeatureConfigList). */
 class FeatureConfig(
     val items: List<Pair<String, Int>>,
     val huBtAudioSupport: Boolean?,
@@ -710,7 +710,7 @@ object Hex {
         return sb.toString()
     }
 
-    /** Классический дамп 16 байт в строке, первые max байт. */
+    /** Classic dump, 16 bytes per line, first max bytes. */
     fun dump(b: ByteArray, max: Int = 256): String {
         val n = minOf(b.size, max)
         val sb = StringBuilder()
@@ -731,16 +731,16 @@ object Hex {
             o += l
             if (o < n) sb.append('\n')
         }
-        if (b.size > n) sb.append("\n... еще ${b.size - n} байт")
+        if (b.size > n) sb.append("\n... ${b.size - n} more bytes")
         return sb.toString()
     }
 }
 
-/** Работа с H.264 Annex-B. */
+/** H.264 Annex-B utilities. */
 object AnnexB {
     private val SC4 = byteArrayOf(0, 0, 0, 1)
 
-    /** Позиции стартовых кодов: (начало кода, длина кода 3 или 4). */
+    /** Start code positions: (code start, code length 3 or 4). */
     private fun startCodes(d: ByteArray): List<IntArray> {
         val res = ArrayList<IntArray>()
         var i = 0
@@ -758,7 +758,7 @@ object AnnexB {
         return res
     }
 
-    /** Все стартовые коды приводятся к 4-байтным 00 00 00 01. Данные без стартовых кодов возвращаются как есть. */
+    /** Normalize all start codes to four-byte 00 00 00 01. Return data without start codes unchanged. */
     fun normalize(d: ByteArray): ByteArray {
         val sc = startCodes(d)
         if (sc.isEmpty() || sc.all { it[1] == 4 }) return d
@@ -773,7 +773,7 @@ object AnnexB {
         return out.toByteArray()
     }
 
-    /** NAL-типы (nal_unit_type) в порядке следования. */
+    /** NAL types (nal_unit_type) in order. */
     fun nalTypes(d: ByteArray): List<Int> {
         val res = ArrayList<Int>()
         for (s in startCodes(d)) {
@@ -786,8 +786,8 @@ object AnnexB {
     fun startsWithSps(d: ByteArray) = nalTypes(d).firstOrNull() == 7
 
     /**
-     * Минимальный level_idc H.264 для кадра w x h при 30 fps по MaxFS: 31 до 720p (3600 MB), 40 до 8192 MB (1080p),
-     * 42 до 8704 MB (2240x976 = 8540), 50 до 22080 MB (2560x1440 = 14400), выше 51.
+     * Minimum H.264 level_idc for w x h at 30 fps by MaxFS: 31 up to 720p (3600 MB), 40 up to 8192 MB (1080p),
+     * 42 up to 8704 MB (2240x976 = 8540), 50 up to 22080 MB (2560x1440 = 14400), otherwise 51.
      */
     fun levelFor(w: Int, h: Int): Int {
         val mb = ((w + 15) / 16) * ((h + 15) / 16)
@@ -801,11 +801,11 @@ object AnnexB {
     }
 
     /**
-     * Подпись SPS Exynos (c2.exynos: Baseline, constraints 0x00, level_idc 52) старые ГУ CarLife не декодируют,
-     * экран остаётся чёрным (Desay G6S, Samsung A55). Приводим к подписи c2.qti: constraint_set0 = 1, level по размеру.
-     * Трогаем только SPS с level_idc > 41 (для наших размеров это ошибочная подпись), остальные отдаём как есть.
-     * Байты profile/constraints/level идут сразу за заголовком NAL, эмуляционных 0x03 перед ними нет, а новые значения
-     * (constraints 0x80, level >= 31) пару 00 00 не образуют. Возвращает исходный массив, если менять нечего.
+     * Older CarLife head units cannot decode Exynos SPS signature (c2.exynos: Baseline, constraints 0x00, level_idc 52),
+     * leaving a black screen (Desay G6S, Samsung A55). Normalize to c2.qti signature: constraint_set0 = 1, level based on size.
+     * Modify only SPS with level_idc > 41 (incorrect signature for our sizes); pass others unchanged.
+     * profile/constraints/level bytes follow NAL header directly, without emulation-prevention 0x03 bytes before them; new values
+     * (constraints 0x80, level >= 31) do not form a 00 00 pair. Return original array if no change is needed.
      */
     fun fixSps(d: ByteArray, w: Int, h: Int): ByteArray {
         var out = d
@@ -817,7 +817,7 @@ object AnnexB {
             if (level <= 41) continue
             val cons = if (profile == 66) (d[p + 2].toInt() or 0x80).toByte() else d[p + 2]
             val lvl = levelFor(w, h).toByte()
-            // c2.qti на 2240x976 уже пишет 0x80/42: копия без изменений ломала поиск отличий в withFixedSps
+            // c2.qti at 2240x976 already writes 0x80/42: unchanged copy broke difference lookup in withFixedSps
             if (cons == d[p + 2] && lvl == d[p + 3]) continue
             if (out === d) out = d.copyOf()
             out[p + 2] = cons
