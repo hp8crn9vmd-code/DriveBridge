@@ -1,100 +1,100 @@
-# Android 17: VirtualDeviceManager и независимая блокировка ГУ
+# Android 17: VirtualDeviceManager and independent head unit display locking
 
-Проверка исходников и отдельного runtime-прототипа: 9 ноября 2026. Это исследование границ нового backend, а не заявление о готовности интеграции. Проверки выполнялись на disposable AVD; пользовательский телефон не изменялся.
+Source review and standalone runtime prototype verification: November 9, 2026. This research examines the boundaries of the new backend; it does not claim integration readiness. Checks were performed on a disposable AVD; the user's phone was not modified.
 
-## Вывод
+## Conclusion
 
-На Android 17 создание обычного `VirtualDisplay` и создание дисплея устройства `VirtualDeviceManager` — разные пути. Для второго существует отдельная группа дисплеев и политика `LOCK_STATE_ALWAYS_UNLOCKED`. Это подходящий механизм для сохранения рабочего стола ГУ при блокировке телефона; его нужно проверить вместе с дочерними окнами, вводом, клавиатурой и жизненным циклом USB.
+On Android 17, creating an ordinary `VirtualDisplay` and creating a display through a `VirtualDeviceManager` device are separate paths. The latter has a separate display group and the `LOCK_STATE_ALWAYS_UNLOCKED` policy. This is a suitable mechanism for keeping the head unit desktop active while the phone is locked; it needs verification with child windows, input, keyboard and the USB lifecycle.
 
-Делегирования `CREATE_VIRTUAL_DEVICE` приложению недостаточно. VDM требует Companion association с разрешённым профилем, принадлежащую тому же пакету и пользователю. Все четыре подходящих профиля в Android 17 соответствуют системным ролям. Поэтому обычный HeadSwap APK не может получить такую association через пользовательский диалог даже при временном праве на создание VDM.
+Delegating `CREATE_VIRTUAL_DEVICE` to an app is insufficient. VDM requires a Companion association with an allowed profile belonging to the same package and user. All four eligible profiles in Android 17 correspond to system roles. Therefore, an ordinary HeadSwap APK cannot obtain such an association through a user dialog even with temporary permission to create a VDM.
 
-Рабочее направление — выделенный shell-хост, как в оригинале, но с обычной командой CDM для создания association, проверкой фактической группы дисплея и явным жизненным циклом. Восстановление синтетического backup не является обязательным шагом AOSP: штатная команда `associate` проходит тот же processor и выдачу роли. Синтаксис команды в Android 17 изменился; старый positional-вызов оригинала не соответствует новому `cmdOptions`.
+The viable direction is a dedicated shell host, as in the original project, but using the ordinary CDM command to create an association, verifying the actual display group and explicitly managing the lifecycle. Restoring a synthetic backup is not a required AOSP step: the standard `associate` command goes through the same processor and role grant. The command syntax changed in Android 17; the original positional invocation does not match the new `cmdOptions`.
 
-## Первичные источники
+## Primary sources
 
-Снимки ветки `android17-release`:
+Snapshots of the `android17-release` branch:
 
 - frameworks/base: `94b4c163b7dfe5ce3607f7bb8456f9573f7de57d`.
 - packages/modules/Permission: `1093eca7407576c72e51b1a88550ee0667a6e5dc`.
-- Локальные исходники и SHA-256: `../artifacts/0.6.0-local/android17-vdm-research/sources.json` относительно корня репозитория. Эта папка находится в workspace вне Git.
-- Оригинал HeadSwap: ADR 0033 и `VdmHostMain.kt` из изученного снимка `8ab72c8`; соответствующий код не изменился в релизе 4.1.1 (`43c32c6a00f7bbfe99f5db12a60abbd40484a26b`).
+- Local sources and SHA-256: `../artifacts/0.6.0-local/android17-vdm-research/sources.json` relative to the repository root. This directory is in the workspace outside Git.
+- Original HeadSwap: ADR 0033 and `VdmHostMain.kt` from the reviewed snapshot `8ab72c8`; the relevant code was unchanged in release 4.1.1 (`43c32c6a00f7bbfe99f5db12a60abbd40484a26b`).
 
-Основные ссылки:
+Main references:
 
-- [VirtualDeviceManager](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/companion/virtual/VirtualDeviceManager.java): `createVirtualDevice(int, VirtualDeviceParams)`, строки 225–250.
-- [VirtualDeviceManagerService](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/virtual/VirtualDeviceManagerService.java): профили 127–132, Binder-метод 609–636, owner attribution 652–670, поиск association 891–909.
+- [VirtualDeviceManager](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/core/java/android/companion/virtual/VirtualDeviceManager.java): `createVirtualDevice(int, VirtualDeviceParams)`, lines 225–250.
+- [VirtualDeviceManagerService](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/virtual/VirtualDeviceManagerService.java): profiles 127–132, Binder method 609–636, owner attribution 652–670, association lookup 891–909.
 - [roles.xml](https://android.googlesource.com/platform/packages/modules/Permission/+/1093eca7407576c72e51b1a88550ee0667a6e5dc/PermissionController/res/xml/roles.xml): SYSTEM_SHELL 663–700, APP_STREAMING 1286–1293, NEARBY_DEVICE_STREAMING 1378–1385, VIRTUAL_DEVICE 2083–2100.
-- [Role.java](https://android.googlesource.com/platform/packages/modules/Permission/+/1093eca7407576c72e51b1a88550ee0667a6e5dc/PermissionController/role-controller/java/com/android/role/controller/model/Role.java): проверка `FLAG_SYSTEM` 901–910.
-- [CompanionDeviceShellCommand](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/CompanionDeviceShellCommand.java): обе формы `associate`, 107–179.
+- [Role.java](https://android.googlesource.com/platform/packages/modules/Permission/+/1093eca7407576c72e51b1a88550ee0667a6e5dc/PermissionController/role-controller/java/com/android/role/controller/model/Role.java): `FLAG_SYSTEM` check 901–910.
+- [CompanionDeviceShellCommand](https://android.googlesource.com/platform/frameworks/base/+/94b4c163b7dfe5ce3607f7bb8456f9573f7de57d/services/companion/java/com/android/server/companion/CompanionDeviceShellCommand.java): both forms of `associate`, 107–179.
 
-## Проверки платформы
+## Platform checks
 
-| Путь | Обязательные проверки | Вывод |
+| Path | Required checks | Conclusion |
 | --- | --- | --- |
-| `VDM.createVirtualDevice(associationId, params)` | `CREATE_VIRTUAL_DEVICE`; association того же пакета/пользователя; один из 4 профилей; attribution UID и package | Временное permission delegation проходит только первую проверку. |
-| `VDM.createVirtualDevice(params)` без association | Такого Binder/public-SystemApi overload нет в Android 17; подтверждено также inventory framework.jar API 37 | Нельзя строить backend на отсутствующем методе. |
-| Внутренний `createLocalVirtualDevice` | Private метод внутри system_server, используется отдельным computer-control механизмом | Не является API для HeadSwap. |
-| Association с профилем `null`, WATCH, COMPUTER и т. п. | Профиль не входит в список VDM | Обычного пользовательского CDM-сопряжения недостаточно. |
-| APP_STREAMING / NEARBY_DEVICE_STREAMING / VIRTUAL_DEVICE / AUTOMOTIVE для HeadSwap APK | Системная роль; `Role.isPackageMinimallyQualifiedAsUser` проверяет `ApplicationInfo.FLAG_SYSTEM` | Диалог согласия не отменяет системную проверку. |
-| APP_STREAMING для `com.android.shell` | Shell является системным пакетом; роль SYSTEM_SHELL уже даёт CREATE_VIRTUAL_DEVICE | Реализуемое направление. |
-| Public `CDM.associate()` от Shell | Требуется `<uses-feature companion_device_setup>`; Shell его не объявляет; исключение только для UID 1000 | Даже self-managed запрос с пользовательским согласием упирается в manifest. |
-| `AssociationRequest.setSkipRoleGrant(true)` | TestApi, `ASSOCIATE_COMPANION_DEVICES` и отсутствие защищённого keyguard | Не подходит телефону с PIN; не использовать как исправление. |
-| `cmd companiondevice associate` от Shell | Стандартный служебный путь CDM; processor и реальная выдача роли; правильный синтаксис версии | Предпочтительный bootstrap, проверяется на AVD с PIN. |
+| `VDM.createVirtualDevice(associationId, params)` | `CREATE_VIRTUAL_DEVICE`; association of the same package/user; one of four profiles; attribution UID and package | Temporary permission delegation passes only the first check. |
+| `VDM.createVirtualDevice(params)` without an association | No such Binder/public SystemApi overload in Android 17; also confirmed by the API 37 framework.jar inventory | A backend cannot rely on a nonexistent method. |
+| Internal `createLocalVirtualDevice` | Private method within system_server, used by a separate computer-control mechanism | Not an API for HeadSwap. |
+| Association with `null`, WATCH, COMPUTER or similar profile | Profile is not in the VDM allowlist | Ordinary user CDM pairing is insufficient. |
+| APP_STREAMING / NEARBY_DEVICE_STREAMING / VIRTUAL_DEVICE / AUTOMOTIVE for the HeadSwap APK | System role; `Role.isPackageMinimallyQualifiedAsUser` checks `ApplicationInfo.FLAG_SYSTEM` | The consent dialog does not override the system check. |
+| APP_STREAMING for `com.android.shell` | Shell is a system package; SYSTEM_SHELL role already grants CREATE_VIRTUAL_DEVICE | Viable direction. |
+| Public `CDM.associate()` from Shell | Requires `<uses-feature companion_device_setup>`; Shell does not declare it; exception only for UID 1000 | Even a self-managed request with user consent is blocked by the manifest requirement. |
+| `AssociationRequest.setSkipRoleGrant(true)` | TestApi, `ASSOCIATE_COMPANION_DEVICES` and no secure keyguard | Unsuitable for a phone with a PIN; do not use as a fix. |
+| `cmd companiondevice associate` from Shell | Standard CDM service path; processor and actual role grant; correct syntax for the version | Preferred bootstrap, to be verified on a PIN-protected AVD. |
 
-`CREATE_VIRTUAL_DEVICE` не обязательно видно в Shell Manifest: оно выдаётся ролью `SYSTEM_SHELL`. Там же есть `ADD_ALWAYS_UNLOCKED_DISPLAY`, а с API 36 — `ASSOCIATE_COMPANION_DEVICES`. Проверять нужно фактические grants и роли, а не только список uses-permission.
+`CREATE_VIRTUAL_DEVICE` need not appear in the Shell Manifest: it is granted by the `SYSTEM_SHELL` role. That role also includes `ADD_ALWAYS_UNLOCKED_DISPLAY` and, from API 36, `ASSOCIATE_COMPANION_DEVICES`. Check actual grants and roles, not just the uses-permission list.
 
-`AssociationRequest.setExtraPermissions()` в API 37 не даёт альтернативы: публичный список дополнительных групп содержит только nearby-devices. Нельзя запросить через него CREATE_VIRTUAL_DEVICE.
+`AssociationRequest.setExtraPermissions()` in API 37 offers no alternative: the public list of additional groups contains only nearby-devices. It cannot request CREATE_VIRTUAL_DEVICE.
 
-## CDM: почему оригинал использует restore, и что можно улучшить
+## CDM: why the original uses restore and what can be improved
 
-Оригинал сначала вызывает `apply-restored-payload`, создавая запись APP_STREAMING для `com.android.shell` с заранее выбранным MAC. Затем пробует старую форму `associate USER PACKAGE MAC PROFILE`.
+The original first invokes `apply-restored-payload`, creating an APP_STREAMING record for `com.android.shell` with a preselected MAC. It then tries the old `associate USER PACKAGE MAC PROFILE` form.
 
-В исходниках Android 17 при включённом `cmdOptions` требуется именованный синтаксис:
+In the Android 17 sources, when `cmdOptions` is enabled, named syntax is required:
 
 ```text
 cmd companiondevice associate USER com.android.shell --mac-address MAC --profile android.app.role.COMPANION_DEVICE_APP_STREAMING --self-managed false
 ```
 
-В проверяемом AVD 37 справка показывает эту новую форму, но реальный parser отверг `--mac-address` как MAC, то есть использует старую positional-ветку. Поэтому одной справки недостаточно: выбирать форму нужно по результату и проверять созданную association. Это не доказательство, что старый вызов оригинала сломан на каждой прошивке Android 17.
+In the tested API 37 AVD, help displays this new form, but the actual parser rejected `--mac-address` as a MAC address, meaning it uses the old positional branch. Help alone is therefore insufficient: select the form based on the result and verify the created association. This does not prove that the original old invocation is broken on every Android 17 firmware.
 
-Команда принимает и self-managed association без MAC. Это потенциально более точная модель USB/Wi-Fi проекции, чем выдуманный Bluetooth-адрес. Её нужно отдельно подтвердить runtime; успешная проба с MAC не доказывает этот вариант.
+The command also accepts a self-managed association without a MAC. This may be a more accurate model for USB/Wi-Fi projection than an invented Bluetooth address. It needs separate runtime confirmation; a successful MAC-based probe does not prove this variant.
 
-И `associate`, и восстановление установленного пакета вызывают `maybeGrantRoleAndStoreAssociation`. Это означает, что restore не заменяет выдачу роли и не устраняет фундаментальную проверку системного пакета. Основное различие здесь — интерфейс bootstrap и версия синтаксиса.
+Both `associate` and restore for an installed package invoke `maybeGrantRoleAndStoreAssociation`. Thus restore neither replaces role granting nor removes the fundamental system-package check. The main difference here is the bootstrap interface and syntax version.
 
-Production-реализация должна владеть только своей записью: фиксировать созданный ID, валидировать package/profile/user, не переиспользовать случайную association оригинального HeadSwap и не удалять чужие записи. При неоднозначном результате создания безопаснее сообщить ошибку, чем выбирать первую запись Shell.
+The production implementation must own only its own record: record the created ID, validate package/profile/user, avoid reusing an arbitrary association belonging to the original HeadSwap, and never remove other records. If creation is ambiguous, reporting an error is safer than selecting the first Shell record.
 
-## Минимальная схема backend
+## Minimal backend architecture
 
-1. При явной активации на API 37 проверить доступность VDM, grants Shell и поддерживаемую форму `cmd companiondevice associate`.
-2. Создать либо проверить собственную CDM association; выбрать настоящий пользовательский ID, а не всегда `0`.
-3. В shell-хосте создать `VirtualDevice` с `LOCK_STATE_ALWAYS_UNLOCKED`. Не менять блокировку телефона, PIN и системные таймеры.
-4. Создавать **родительский и встроенные дочерние дисплеи** через это устройство. Использовать TRUSTED/OWN_CONTENT_ONLY и DEVICE_DISPLAY_GROUP; не возвращать обычный display в группу телефона при ошибке.
-5. Проверить фактический `displayGroupId > 0`, принадлежность устройству и состояние при настоящей блокировке PIN. Один успешный API-вызов или выданное право не считается подтверждением.
-6. Выдать приложению ограниченный Binder-интерфейс для собственных дисплеев: создание, resize/surface, release. Проверять UID клиента, nonce активации и generation сеанса. Не отдавать произвольный shell execution.
-7. При остановке/смерти клиента закрыть дочерние дисплеи, родительский display и VirtualDevice. При смерти хоста остановить или восстановить этот backend с явным статусом; не продолжать с незаметно заблокированным экраном.
+1. During explicit activation on API 37, check VDM availability, Shell grants and the supported form of `cmd companiondevice associate`.
+2. Create or verify the application's own CDM association; select the actual user ID rather than always using `0`.
+3. In the shell host, create a `VirtualDevice` with `LOCK_STATE_ALWAYS_UNLOCKED`. Do not change the phone lock, PIN or system timers.
+4. Create **parent and embedded child displays** through this device. Use TRUSTED/OWN_CONTENT_ONLY and DEVICE_DISPLAY_GROUP; do not fall back to an ordinary display in the phone group on failure.
+5. Verify actual `displayGroupId > 0`, device ownership and state during a real PIN lock. A successful API call or permission grant alone is not proof.
+6. Give the app a restricted Binder interface for its own displays: creation, resize/surface and release. Verify client UID, activation nonce and session generation. Do not expose arbitrary shell execution.
+7. On client stop/death, close child displays, parent display and VirtualDevice. On host death, stop or recover the backend with explicit status; do not continue with a silently locked screen.
 
-VDM строго проверяет owner UID в `VirtualDeviceImpl.createVirtualDisplay` (1582) и `checkCallerIsDeviceOwner` (1780). Передача приложению сырого Shell-owned `IVirtualDevice` не даёт ему права создавать следующие дочерние дисплеи. Поэтому lifetime хоста относится ко всему рабочему столу, а не только к первоначальному parent display.
+VDM strictly verifies owner UID in `VirtualDeviceImpl.createVirtualDisplay` (1582) and `checkCallerIsDeviceOwner` (1780). Passing a raw Shell-owned `IVirtualDevice` to an app does not authorize it to create further child displays. The host lifetime therefore covers the entire desktop, not just the initial parent display.
 
-## Что ещё надо доказать
+## Remaining evidence requirements
 
-- Работа с PIN **в интеграции**: main display действительно заблокирован, а собственные parent/child продолжают рисовать и принимать ввод.
-- Home, Back, клавиатура, запуск обычных приложений и ограничения remote-display manifest. Не расширять доступ вопреки `canDisplayOnRemoteDevices=false`.
-- Переподключение USB на настоящем Samsung. Shell-хост из `app_process` может погибать вместе с группой adbd, тогда как наша текущая app-UID активация сохраняется. Успех на AVD не доказывает независимость от USB lifecycle Samsung.
-- Чистый shutdown и повторная активация без накопления associations, устройств, дисплеев или ролей.
+- PIN operation **in the integration**: the main display is actually locked while the dedicated parent/child displays continue rendering and accepting input.
+- Home, Back, keyboard, launching ordinary applications and remote-display manifest restrictions. Do not extend access contrary to `canDisplayOnRemoteDevices=false`.
+- USB reconnection on a real Samsung. The shell host launched from `app_process` may die with the adbd process group, whereas the current app-UID activation survives. AVD success does not establish independence from the Samsung USB lifecycle.
+- Clean shutdown and reactivation without accumulating associations, devices, displays or roles.
 
-Оригинальный автоматический `tcpip:5555` — отдельное изменение ADB lifecycle, не обязательное условие самого VDM. Оно не включено этим исследованием. Инструментировать `com.android.shell` нашим APK также не является заменой: ActivityManagerService 15357–15379 требует совпадения подписей на production Android.
+The original automatic `tcpip:5555` is a separate ADB lifecycle change, not a requirement of VDM itself. It is not included in this research. Instrumenting `com.android.shell` with our APK is not an alternative either: ActivityManagerService 15357–15379 requires matching signatures on production Android.
 
-## Подтверждённый runtime-прототип API 37
+## Confirmed API 37 runtime prototype
 
-Отдельная проба создала Shell association обычной positional-командой `associate`. `apply-restored-payload` не применялся. Через неё создан один VDM display и запущена одна QA Activity.
+A separate probe created a Shell association through the ordinary positional `associate` command. `apply-restored-payload` was not used. One VDM display was created through this association and one QA Activity was launched.
 
-При установленном тестовом PIN одновременно зафиксированы `secure=true`, `locked=true`, `phoneState=OFF`, `displayState=ON`, `groupId=1`. Число полученных кадров, их timestamps и CRC менялись после блокировки. Касание на этом дисплее записало marker `touches=1` при всё ещё заблокированном телефоне. Это положительное доказательство механизма VDM, но не доказательство родительского/дочерних окон HeadSwap или устойчивости при USB-переключении Samsung.
+With a test PIN configured, `secure=true`, `locked=true`, `phoneState=OFF`, `displayState=ON` and `groupId=1` were recorded simultaneously. The received frame count, timestamps and CRC changed after locking. A touch on that display recorded marker `touches=1` while the phone remained locked. This is positive evidence for the VDM mechanism, but not evidence for HeadSwap parent/child windows or resilience during Samsung USB switching.
 
-Материалы вне Git: `../artifacts/runtime-qa/0.6.0-vdm/`:
+Materials outside Git: `../artifacts/runtime-qa/0.6.0-vdm/`:
 
-- `api37-gates.txt`: CREATE/ADD_ALWAYS до и после временного делегирования; единственный overload; отсутствие association отклонено.
-- `api37-cmd-associate-positional.txt`, `api37-after-associate.json`: штатное создание записи Shell.
-- `api37-pin-lock-positive.json`, `api37-frames.csv`: одновременные lock/power/display/frame/touch показания.
-- `api37-before-pin.png`, `api37-locked-after-touch.png`, `HeadSwapVdmProbe.java`: изображения и исходник изолированной пробы.
+- `api37-gates.txt`: CREATE/ADD_ALWAYS before and after temporary delegation; sole overload; rejection without an association.
+- `api37-cmd-associate-positional.txt`, `api37-after-associate.json`: standard creation of a Shell record.
+- `api37-pin-lock-positive.json`, `api37-frames.csv`: simultaneous lock/power/display/frame/touch readings.
+- `api37-before-pin.png`, `api37-locked-after-touch.png`, `HeadSwapVdmProbe.java`: images and source code of the isolated probe.
 
-Удаление association должно выполняться по собственному ID. `DisassociationProcessor.disassociate` проверяет другие записи того же профиля перед снятием роли; если Shell сейчас foreground, удаление может быть отложено через состояние `revoked`. После закрытия хоста требуется сверка с исходным списком, а не безусловное удаление всех Shell associations.
+Remove an association only by its own ID. `DisassociationProcessor.disassociate` checks other records with the same profile before revoking the role; if Shell is currently in the foreground, removal may be deferred through the `revoked` state. After closing the host, compare against the original list rather than unconditionally removing all Shell associations.
