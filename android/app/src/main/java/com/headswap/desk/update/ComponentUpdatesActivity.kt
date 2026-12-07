@@ -150,16 +150,17 @@ class ComponentUpdatesActivity : Activity() {
         fun refresh() {
             val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
             version.text = if (current == null) "Not installed" else "Installed: ${current.versionName} (code ${current.longVersionCode})"
-            val trusted = current == null || runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isSuccess
+            val trusted = current == null || runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isSuccess
             incompatible?.visibility = if (trusted) View.GONE else View.VISIBLE
             incompatible?.isEnabled = !busy
-            if (!trusted) version.text = "Incompatible installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
+            if (!trusted) version.text = "Untrusted installed component. Back up its data and remove it in Android app settings before installing the compatible companion."
+            else if (current != null && current.longVersionCode < spec.minCode) version.text = "Installed: ${current.versionName} (code ${current.longVersionCode}). Update required before use."
             val next = available?.takeIf { trusted && (current == null || it.code > current.longVersionCode) }
             remote.text = "${if (current == null) "Download" else "Update to"} ${next?.version} (code ${next?.code})"
             remote.visibility = if (next != null) View.VISIBLE else View.GONE
             install.visibility = if (pending != null) View.VISIBLE else View.GONE
             remove.visibility = if (current == null || !trusted) View.GONE else View.VISIBLE
-            permissions?.apply { isEnabled = !busy && current != null && trusted }
+            permissions?.apply { isEnabled = !busy && current != null && trusted && current.longVersionCode >= spec.minCode }
             prepareDriveDeck?.apply {
                 visibility = if (trusted && (current == null || current.longVersionCode < DriveDeckPreparation.CODE)) View.VISIBLE else View.GONE
                 isEnabled = !busy && trusted
@@ -197,13 +198,14 @@ class ComponentUpdatesActivity : Activity() {
                 val current = ComponentPackages.installed(this@ComponentUpdatesActivity, spec)
                 status.text = when {
                     newest == null && spec == DesktopComponent.DRIVEDECK -> when {
-                        current != null && runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component has a different signature. Back up and remove it in Android Settings before installation."
+                        current != null && runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component has a different signature. Back up and remove it in Android Settings before installation."
                         current != null && current.longVersionCode >= DriveDeckPreparation.CODE -> "The verified local-preparation version is already installed."
                         else -> "Compatible DriveDeck is available through Download and prepare DriveDeck."
                     }
+                    newest == null && current != null && current.longVersionCode < spec.minCode -> "An update is required before use. No compatible release found." 
                     newest == null -> "No compatible component release found."
                     current == null -> "Installation available."
-                    runCatching { ComponentPackages.trustedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
+                    runCatching { ComponentPackages.publisherVerifiedInstalled(this@ComponentUpdatesActivity, spec) }.isFailure -> "Installed component is incompatible. Use Android app settings to remove the old copy before installing."
                     current.longVersionCode >= newest.code -> "No update required."
                     else -> "A new version is available."
                 }
