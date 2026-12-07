@@ -1,0 +1,77 @@
+name: DB-P01 integrity candidate
+on:
+  push:
+    branches: [audit/db-p01-integrity]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: db-p01-integrity-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 72b97e5d5ab8c98a160ab32a09323cbc01697baf
+          path: independent-launcher
+          persist-credentials: false
+      - name: Verify official wrapper checksums before executing Gradle
+        run: |
+          mkdir -p integrity-evidence/host integrity-evidence/launcher
+          printf '%s\n' '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  independent-launcher/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c - | tee integrity-evidence/wrapper-verification.txt
+          for p in android independent-launcher; do
+            grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' "$p/gradle/wrapper/gradle-wrapper.properties"
+          done
+          git rev-parse HEAD > integrity-evidence/host-sha.txt
+          git -C independent-launcher rev-parse HEAD > integrity-evidence/launcher-sha.txt
+          diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
+      - name: Confirm inherited Guava license from Maven Central
+        run: |
+          curl -fsSL --retry 3 'https://repo.maven.apache.org/maven2/com/google/guava/guava-parent/26.0-android/guava-parent-26.0-android.pom' -o integrity-evidence/guava-parent.pom
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("integrity-evidence/guava-parent.pom").getroot()
+          ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+          assert root.findtext("m:artifactId", namespaces=ns) == "guava-parent"
+          assert root.findtext("m:version", namespaces=ns) == "26.0-android"
+          licenses = [x.text or "" for x in root.findall("m:licenses/m:license/m:name", ns)]
+          assert any("Apache" in x and "2.0" in x for x in licenses), licenses
+          print("Inherited Guava license:", licenses)
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install compile SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --list > integrity-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' integrity-evidence/sdk-packages.txt | sort -uV | head -1)
+          "$SDKM" --install "${PLAT:?No SDK 37 platform available}"
+      - name: Generate host verification candidate without assembling
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --write-verification-metadata sha256 --dry-run -Pdrivebridge.launcherQaFixture=true :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :launcher-qa-fixture:assembleDebug :app:assembleRelease
+          test -s gradle/verification-metadata.xml
+          cp gradle/verification-metadata.xml ../integrity-evidence/host/
+      - name: Generate Launcher verification candidate without assembling
+        working-directory: independent-launcher
+        run: |
+          ./gradlew --no-daemon --write-verification-metadata sha256 --dry-run :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
+          test -s gradle/verification-metadata.xml
+          cp gradle/verification-metadata.xml ../integrity-evidence/launcher/
+      - name: Save unreviewed checksum candidates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-p01-unreviewed-verification-candidates
+          path: integrity-evidence/
