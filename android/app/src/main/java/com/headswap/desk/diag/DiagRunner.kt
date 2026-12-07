@@ -34,7 +34,8 @@ object DiagRunner {
         } catch (_: Exception) {
             null
         }
-        val env = LogDiag.Env(ver, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT)
+        val env = LogDiag.Env(ver, "${Build.MANUFACTURER} ${Build.MODEL}", Build.VERSION.RELEASE, Build.VERSION.SDK_INT,
+            independentRelease = true)
         return LogDiag.run(logs, env, rules, en = true)
     }
 

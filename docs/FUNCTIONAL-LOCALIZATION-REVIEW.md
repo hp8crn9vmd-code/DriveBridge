@@ -17,3 +17,7 @@ Vehicle tests and Android 12 compatibility are excluded from scope. Full build a
 The desktop activation screen, permission descriptions and phone pairing notifications use the DriveBridge display name. Package IDs, ADB commands, intent actions, notification channel IDs and external component publisher identifiers remain unchanged. The upstream CarBridge asset naming convention and publisher pin are retained intentionally.
 
 The optional companion is prepared using the published code334 signature-only patch. Download the original adapted APK and offline HTML patch from the component release page, select the original file, reconstruct the verified APK and install it manually. The previous differently signed companion must be removed after backup. No private signing key is included in the patch. The SHA-256 and matching certificate are verified by the companion workflow; this does not claim runtime testing.
+
+## Independent diagnostic versions
+
+The upstream diagnostic rules contain seven fixed-in thresholds and an old-version rule using the upstream 1.x/2.x release series. DriveBridge uses its own 0.x series. Live DriveBridge analysis now skips the upstream-only old-version verdict and does not infer that an upstream version threshold establishes a DriveBridge fix. Symptom rules still run and retain relevant remediation. Historical upstream fixtures continue to use the original version policy. Added regression coverage for both version namespaces. No rule thresholds or protocol engines changed.

@@ -61,7 +61,7 @@ object LogDiag {
     }
 
     /** Environment from device.txt (from PackageInfo and Build in the app). */
-    class Env(val version: String?, val device: String? = null, val android: String? = null, val sdk: Int? = null)
+    class Env(val version: String?, val device: String? = null, val android: String? = null, val sdk: Int? = null, val independentRelease: Boolean = false)
 
     class Marker {
         var n = 0
@@ -433,10 +433,13 @@ object LogDiag {
         }
     }
 
-    fun diagnose(f: Map<String, Any?>, found: Map<String, Marker>, rules: Rules, en: Boolean = false): List<Cause> {
+    fun diagnose(f: Map<String, Any?>, found: Map<String, Marker>, rules: Rules, en: Boolean = false,
+                 independentRelease: Boolean = false): List<Cause> {
         val hits = ArrayList<Pair<Cause, List<String>>>()
         val myVer = vtuple(f["version"] as? String)
         for (r in rules.rules) {
+            // Upstream version numbers are not comparable with DriveBridge releases.
+            if (independentRelease && r.id == "old_version") continue
             if (!r.all.all { check(it, f) }) continue
             if (r.any.isNotEmpty() && !r.any.any { check(it, f) }) continue
             if (r.none.any { check(it, f) }) continue
@@ -444,7 +447,7 @@ object LogDiag {
             for ((c, add) in r.boost) if (check(c, f)) score += add
             var advice = (if (en) r.adviceEn else null) ?: r.advice
             var steps = r.steps.map { Step((if (en) it.textEn else null) ?: it.text, it.action) }
-            r.fixedIn?.let { fixed ->
+            if (!independentRelease) r.fixedIn?.let { fixed ->
                 val fv = vtuple(fixed)
                 if (myVer != null && fv != null && cmpVer(myVer, fv) >= 0) continue
                 // if a rule has no steps, use the advice as the second step so the screen does not show only an update instruction
@@ -452,19 +455,27 @@ object LogDiag {
                 steps = listOf(Step("Update Headswap to $fixed or newer", "update")) + steps
                 advice = "Update Headswap to $fixed or newer (latest ${rules.latest}): this is fixed there. " + advice
             }
+            fun display(text: String): String = if (independentRelease) text
+                .replace("Headswap", "DriveBridge").replace("HeadSwap", "DriveBridge")
+                .replace("Until you update, choose", "Try")
+                .replace("If the connection still drops after updating", "If the connection still drops")
+                .replace("If the drops remain after updating", "If the drops remain")
+                .replace("Install the version from yegorkapomidorka.com/headswap or from the Telegram channel",
+                    "Check the official DriveBridge release and report the missing certificates if the problem persists")
+                else text
             val evidence = r.evidence.mapNotNull { k ->
                 found[k]?.takeIf { it.n > 0 }?.let { e -> "${e.first}" + if (e.n > 1) "  (×${e.n})" else "" }
             }
             val cause = Cause(
                 id = r.id,
-                title = (if (en) r.titleEn else null) ?: r.title,
+                title = display((if (en) r.titleEn else null) ?: r.title),
                 category = r.category,
                 score = minOf(score, 100),
-                advice = advice,
-                ask = (if (en) r.askEn else null) ?: r.ask,
+                advice = display(advice),
+                ask = ((if (en) r.askEn else null) ?: r.ask)?.let(::display),
                 evidence = evidence,
-                what = (if (en) r.whatEn else null) ?: r.what,
-                steps = steps,
+                what = ((if (en) r.whatEn else null) ?: r.what)?.let(::display),
+                steps = steps.map { Step(display(it.text), it.action) },
             )
             hits.add(cause to r.suppresses)
         }
@@ -474,7 +485,7 @@ object LogDiag {
 
     fun run(logs: List<Pair<String, String>>, env: Env, rules: Rules, en: Boolean = false): Result {
         val (f, found) = facts(logs, env, rules)
-        return Result(f, diagnose(f, found, rules, en))
+        return Result(f, diagnose(f, found, rules, en, env.independentRelease))
     }
 
     /** Causes to display (exclude notes, apply threshold, limit to SHOW). */

@@ -97,6 +97,23 @@ class LogDiagTest {
     }
 
     @Test
+    fun independentReleaseDoesNotRecommendUpstreamVersionNumbers() {
+        val log = File(casesDir, "vw_pause.log").readText(Charsets.UTF_8)
+        for (version in listOf("0.6.17", "9.0.0")) {
+            val result = LogDiag.run(listOf("drivebridge-20261012-090000.log" to log),
+                LogDiag.Env(version, independentRelease = true), rules, en = true)
+            assertFalse(result.causes.any { it.id == "old_version" })
+            val cause = result.causes.first { it.id == "vw_pause_eio" }
+            assertFalse(cause.steps.any { it.action == "update" })
+            assertFalse(cause.advice.contains("2.4.0"))
+            assertTrue(cause.steps.any { it.action == "share_log" })
+        }
+        val ordinary = LogDiag.run(emptyList(), LogDiag.Env("0.6.17", independentRelease = true), rules, en = true)
+        assertFalse(ordinary.causes.any { it.id == "old_version" })
+        // Historical upstream fixture behavior remains covered by fixedInStartsWithUpdateStep.
+    }
+
+    @Test
     fun englishTitle() {
         val legacy = runCase("aa_server_off.log", "2.4.4", en = false)
         val en = runCase("aa_server_off.log", "2.4.4", en = true)
