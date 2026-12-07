@@ -76,3 +76,16 @@ No completed runtime or transitive license result is asserted.
 - [Host pin](https://github.com/hp8crn9vmd-code/DriveBridge/commit/014c5f01a7e1b565e5703685c82b0364508a1325); [DB-P01 pinned joint baseline](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47896934261) (in_progress, pending). Paired split/reconnect and catalog resize repeat without weakening acceptance.
 - Integrity run 47896200209 verified both official wrapper JAR hashes and inherited Guava Apache-2.0 license from exact Maven Central parent. Dry-run reported build success but metadata nonempty assertion failed, so no dependency metadata accepted. [Integrity retry](https://github.com/hp8crn9vmd-code/DriveBridge/commit/4184778857bf56d954e73f300e56725833aaa8e8) uses actual build/test dependency resolution and disables configuration cache; [DB-P01 integrity candidate](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47896988058) (in_progress, pending). Generated checksums still require independent review and strict rerun.
 - No merge or release. Next: inspect paired runtime and checksum generation results; verify the race correction, review supply-chain evidence, complete baseline gates. Runtime widget gesture, corresponding source/notice review and other baseline gaps remain open.
+
+## EV-012 — Standalone widget runtime harness
+
+
+## DB-P01 widget acceptance harness — 2026-12-07
+
+**IN_PROGRESS.** Added independent real Android UI gesture and persistence test on QA-only branch `qa/db-p01-widget-runtime`, Launcher commit [9662df0deec9cf012ac4d2fac166e0b445602867](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/commit/9662df0deec9cf012ac4d2fac166e0b445602867) (production-source parent d86cc5e1e9b48afbb25cd9288fc3c16ef39f9401). No operational source changes. Six assertions: real drag reorders draft without persistence, width toggle/undo, exact save, reset/cancel preserves saved data, force-stop/relaunch restores layout, reset/save restores defaults. No synthetic preferences or direct model mutation. Screenshots and result JSON are archived. Standalone API 36 UI scope; projected touch and physical vehicle not covered. [Widget runtime CI](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/47897660367) — in_progress, pending.
+
+Existing retests at this check:
+- [Run 47896934261](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47896934261): in_progress, pending (Build independent Launcher).
+- [Run 47896988058](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47896988058): in_progress, pending (Generate host verification candidate with actual dependency resolution).
+
+Do not claim widget runtime pass or close the phase before actual results. Next: inspect all three runs; investigate failures and preserve exact evidence. No merge, release or competitive superiority claim.
