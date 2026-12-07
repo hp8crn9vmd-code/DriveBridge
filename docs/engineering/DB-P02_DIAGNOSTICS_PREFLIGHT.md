@@ -1,0 +1,25 @@
+# DB-P02 — Diagnostics preflight inventory
+
+Status: PREPARATION ONLY. Reviewed host candidate 85691bd2561162abb8bb7123cadcb982f8e5fce9 while DB-P01 strict run 47905255680 is executing. Do not integrate new instrumentation into that candidate. This inventory is source inspection, not measured performance or proof of exhaustive call-site coverage.
+
+| Existing source | Reusable evidence | Gap for DB-P02 |
+|---|---|---|
+| AppLog.kt | Synchronized file/logcat output, 200-line UI ring | File writes flush synchronously; no rotation bound in this class; free-form messages and exception text must not be used as a privacy-safe telemetry contract |
+| ProtocolLogPolicy.kt | No raw fallback for malformed/unknown packets; selected HUD text suppressed | Other known STR fields can still be emitted; typed allowlist required before export |
+| link/diag/WLog.kt | Monotonic connection-attempt timings | Global attempt clock and arbitrary key/value strings; explicit per-session generation and field allowlist needed |
+| dex/DesktopInputDiagnostics.kt | Five-second numeric aggregation of count/errors, mean/max queue and injection time, max queue depth | No percentiles, final partial window, or touch-to-wire/photon measurement; generation change discards prior partial window |
+| aa/VideoPacing.kt | EWMA drain rate and queue frame/byte counters | Zero is used for unmeasured rate/backlog; preserve unknown explicitly; busy-write rate is not end-to-end FPS |
+| dex/DesktopVideoDelivery.kt | Actual completed video writes, heartbeat cannot establish first picture, session identity guard | No receiver decode/presentation proof; first-wire time and first usable frame must be distinct |
+| dex/DesktopPowerDiagnostics.kt | Session power, lock, thermal and display state observations; 15-second polling plus broadcasts | State-change log is not fixed-rate sampling; no energy, CPU, GPU or memory measurement |
+| AudioDiag.kt | Output route and player usage/content classification | Device product name is free-form; routing metadata is not proof of non-silent playback or A/V sync |
+| dex/DexAccessDiagnostics.kt | Enumerated stage/reason; omits raw cause | Preserve this typed failure model in new diagnostics |
+| diag/LogDiag.kt | Existing rule-based diagnosis and shared fixture strategy | Probable causes are not measurements; do not reclassify inferred failures as observed facts |
+| ui/LogShare.kt | User-invoked Android share flow; existing bounded export constants | No automated upload introduced; raw logs remain separate from structured telemetry; inspect provider/export paths before expanding scope |
+
+## Proposed version-1 measurement contract (not implemented)
+
+Use monotonic elapsed nanoseconds within a single session; explicit schema version, scenario ID, event enum, ephemeral session ordinal, stage, status, sample count, numeric value and unit. A metric with no permitted observation uses UNAVAILABLE and a typed reason; zero is a measured value only. Do not send package names, raw input coordinates, payloads, route names, SSIDs, addresses, pairing secrets, personal app content, free-form exception strings or stable device identifiers. Per-app measurements use session-local slots. Keep raw troubleshooting logs distinct. No automatic remote export without a separately reviewed user-controlled mechanism.
+
+First deliverable after DB-P01: typed schema and pure aggregation tests (missing vs zero, session replacement, bounded memory, percentile definition, partial-window flush, invalid time order and privacy rejection). Follow with an opt-in local export fixture; then integrate at observed event boundaries and measure overhead against unchanged baseline. Preserve HSD comparison context and units in MASTER_PLAN; do not compare touch-to-wire against touch-to-photon, or idle FPS against active motion. B01–B15 remain acceptance scenarios, not completed tests. Physical vehicle and Android 12 scope deferred per plan.
+
+DB-P01 is not closed by this work. Strict run and source/license obligations remain pending.
