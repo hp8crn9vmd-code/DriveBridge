@@ -66,7 +66,7 @@ android {
     }
 }
 
-// Правила диагностики подключения общие с tools/logdiag.py: лежат в tools/, в APK копируются как assets/logdiag_rules.json
+// Connection diagnostic rules shared with tools/logdiag.py: stored in tools/ and copied into the APK as assets/logdiag_rules.json.
 abstract class CopyLogdiagRules : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
@@ -104,13 +104,13 @@ dependencies {
     implementation("com.flyfishxu:kadb:2.1.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
-    // В unit-тестах android.jar — заглушки (isReturnDefaultValues), настоящий org.json нужен LogDiag
+    // Unit tests use android.jar stubs (isReturnDefaultValues); LogDiag needs the real org.json.
     testImplementation("org.json:json:20240303")
 }
 
-// Сертификаты head unit AA (assets/aa/<профиль>/cert.pem, key.pem) не в git, в свежем worktree их нет.
-// Подтягиваем из основного checkout (родитель git common dir) или из HEADSWAP_AA_CERTS / -Pheadswap.aaCertsDir.
-// Release без них не собираем: APK без сертификатов падает у юзера с «Нет сертификата head unit».
+// AA head unit certificates (assets/aa/<profile>/cert.pem, key.pem) are not in Git and are absent in a fresh worktree.
+// Retrieve from the main checkout (parent of the Git common directory) or HEADSWAP_AA_CERTS / -Pheadswap.aaCertsDir.
+// Do not build a release without them: an APK without certificates fails with a missing head unit certificate error.
 val syncAaCerts = tasks.register("syncAaCerts") {
     val dst = file("src/main/assets/aa")
     val root = projectDir
@@ -140,7 +140,7 @@ val syncAaCerts = tasks.register("syncAaCerts") {
         }
         val left = missing()
         if (left.isNotEmpty()) {
-            // по-английски: консоль Windows в cp1251/cp866 превращает кириллицу в кашу
+            // Use English to avoid corrupted Cyrillic in Windows cp1251/cp866 consoles.
             val msg = "AA head unit certs missing in $dst: ${left.joinToString()}. " +
                 "Put them there or point HEADSWAP_AA_CERTS / -Pheadswap.aaCertsDir to a directory with them"
             if (release) throw GradleException(msg) else logger.warn("syncAaCerts: $msg")
