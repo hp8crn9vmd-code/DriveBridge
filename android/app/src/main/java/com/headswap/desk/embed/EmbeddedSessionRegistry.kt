@@ -77,9 +77,9 @@ internal object EmbeddedSessionRegistry {
         shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder()) = synchronized(lock) {
         require(displayId > 0)
         DesktopGeometryPolicy.requireDensity(density)
-        check(parent == null || parent?.owner === owner) { "Предыдущий рабочий стол ещё активен" }
+        check(parent == null || parent?.owner === owner) { "Previous desktop is still active" }
         val selected = if (compactMapSymbols) correctionPackages.toSet() else emptySet()
-        check(nativeLifetime.isBinderAlive) { "Производитель рабочего стола завершился" }
+        check(nativeLifetime.isBinderAlive) { "Desktop producer ended" }
         parent = Parent(owner, remote, displayId, calls, mode, density, selected, shizuku, nativeLifetime)
     }
 
@@ -105,7 +105,7 @@ internal object EmbeddedSessionRegistry {
 
 
     fun renderConfig(parentId: Int, ownDesktop: Boolean, packageName: String? = null): IntArray = synchronized(lock) {
-        val active = checkNotNull(parent) { "Рабочий стол ещё не готов" }
+        val active = checkNotNull(parent) { "Desktop is not ready yet" }
         EmbeddedGatewayPolicy.requireParent(active.mode, parentId, active.displayId, ownDesktop)
         // Older companions have one flag for both maps. Never turn on a package the user removed.
         val corrected = if (packageName == null) active.correctedPackages.containsAll(DesktopRenderPolicy.DEFAULT_PACKAGES)
@@ -197,12 +197,12 @@ internal object EmbeddedSessionRegistry {
         width: Int, height: Int, density: Int, ownDesktop: Boolean = false, fullscreen: Boolean = false,
         guidanceVisibility: GuidancePaneVisibility? = null): Int {
         EmbeddedGatewayPolicy.requireGeometry(width, height, density)
-        require(surface.isValid && token.isBinderAlive) { "Поверхность встроенного приложения недоступна" }
+        require(surface.isValid && token.isBinderAlive) { "Embedded application surface unavailable" }
         val lease = synchronized(lock) {
-            val active = checkNotNull(parent) { "Рабочий стол ещё не готов" }
+            val active = checkNotNull(parent) { "Desktop is not ready yet" }
             EmbeddedGatewayPolicy.requireParent(active.mode, requestedParent, active.displayId, ownDesktop)
-            check(active.remote.asBinder().isBinderAlive) { "Служба рабочего стола завершилась" }
-            require(leases.values.none { it.token == token }) { "Токен поверхности уже используется" }
+            check(active.remote.asBinder().isBinderAlive) { "Desktop service ended" }
+            require(leases.values.none { it.token == token }) { "Surface token already in use" }
             if (fullscreen) {
                 EmbeddedGatewayPolicy.requireFullscreenCaller(active.mode, uid, android.os.Process.myUid())
                 if (leases.values.any { it.fullscreen }) throw FullscreenSlotBusyException()
@@ -219,12 +219,12 @@ internal object EmbeddedSessionRegistry {
                 val bufferDpi = lease.parent.bufferDensity(density)
                 val id = if (fullscreen) it.createFullscreenChildDisplay(surface, token, width, height, bufferDpi)
                 else it.createChildDisplay(surface, token, width, height, bufferDpi)
-                check(id > 0 && id != requestedParent) { "Приложение не получило отдельный дисплей" }
+                check(id > 0 && id != requestedParent) { "Application did not receive a separate display" }
                 lease.displayId = id
             }
             synchronized(lock) {
                 check(parent === lease.parent && leases[lease.handle] === lease && token.isBinderAlive) {
-                    "Сеанс рабочего стола завершился"
+                    "Desktop session ended"
                 }
             }
             return lease.handle
@@ -236,9 +236,9 @@ internal object EmbeddedSessionRegistry {
     }
 
     private fun active(uid: Int, handle: Int): Lease = synchronized(lock) {
-        val lease = checkNotNull(leases[handle]) { "Встроенное окно уже закрыто" }
-        if (lease.uid != uid) throw SecurityException("Чужое встроенное окно")
-        check(parent === lease.parent && lease.token.isBinderAlive) { "Сеанс рабочего стола завершился" }
+        val lease = checkNotNull(leases[handle]) { "Embedded window already closed" }
+        if (lease.uid != uid) throw SecurityException("Embedded window belongs to another caller")
+        check(parent === lease.parent && lease.token.isBinderAlive) { "Desktop session ended" }
         lease
     }
 
@@ -277,7 +277,7 @@ internal object EmbeddedSessionRegistry {
         launchHostChild(activity, handle, target.componentName, decorate) {
             val selected = DesktopComponents.selected(activity)
             check(selected == target) {
-                "Компонент рабочего стола изменился"
+                "Desktop component changed"
             }
             // A warm provider also opened on the phone keeps its own task there.
             Intent(DesktopComponents.ACTION).addCategory(Intent.CATEGORY_DEFAULT).addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
@@ -295,7 +295,7 @@ internal object EmbeddedSessionRegistry {
                     info.applicationInfo.enabled && info.exported && info.permission.isNullOrEmpty() &&
                     DesktopComponentPolicy.supportsIsolatedTask(info.launchMode, info.documentLaunchMode,
                         info.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
-            }) { "Приложение не поддерживает независимую задачу в окне панели" }
+            }) { "Application does not support an independent task in the panel window" }
             launcher.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
         }
     }
@@ -315,7 +315,7 @@ internal object EmbeddedSessionRegistry {
             val info = pm.queryIntentActivities(query, 0).mapNotNull { it.activityInfo }.firstOrNull {
                 it.packageName == target.packageName && it.name == target.className && it.enabled &&
                     it.exported && it.applicationInfo.enabled && it.permission.isNullOrEmpty()
-            } ?: error("Приложение недоступно на рабочем столе")
+            } ?: error("Application unavailable on the desktop")
             // Some Android versions do not copy all launch attributes onto an exported alias.
             val declared = info.targetActivity?.let { pm.getActivityInfo(ComponentName(target.packageName, it), 0) } ?: info
             check(declared.enabled && declared.applicationInfo.enabled &&
@@ -339,7 +339,7 @@ internal object EmbeddedSessionRegistry {
             val intent = resolve()?.setComponent(target)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return@activeCall false
             check(context.packageManager.hasSystemFeature(PackageManager.FEATURE_ACTIVITIES_ON_SECONDARY_DISPLAYS) &&
                 context.getSystemService(ActivityManager::class.java).isActivityStartAllowedOnDisplay(context, id, intent)) {
-                "Android не разрешил запуск на дочернем дисплее рабочего стола"
+                "Android did not allow launch on the desktop child display"
             }
             decorate(intent, id)
             remote.trackDesktopChildLaunch(lease.token, target.packageName)
@@ -401,7 +401,7 @@ internal object EmbeddedSessionRegistry {
     }
     fun release(uid: Int, handle: Int) {
         val lease = synchronized(lock) { leases[handle] } ?: return // Already stopped with ACK.
-        if (lease.uid != uid) throw SecurityException("Чужое встроенное окно")
+        if (lease.uid != uid) throw SecurityException("Embedded window belongs to another caller")
         close(lease)
     }
     /** Also acknowledges a partially created producer whose original create() reply was lost. */
@@ -428,7 +428,7 @@ internal object EmbeddedSessionRegistry {
                 } catch (error: Exception) { if (lease.parent.nativeLifetime.isBinderAlive) throw error }
             } else {
                 check(!lease.parent.nativeLifetime.isBinderAlive) {
-                    "Нативный производитель ещё не подтвердил закрытие окна"
+                    "Native producer has not yet confirmed window closure"
                 }
             }
             synchronized(lock) { if (leases[lease.handle] === lease) leases.remove(lease.handle) }
@@ -444,7 +444,7 @@ internal object EmbeddedSessionRegistry {
     private fun <T> activeCall(lease: Lease, action: (IDexUserService) -> T): T = call(lease.parent) { remote ->
         synchronized(lock) {
             check(parent === lease.parent && leases[lease.handle] === lease && lease.closing == null &&
-                lease.token.isBinderAlive) { "Встроенное окно уже закрыто" }
+                lease.token.isBinderAlive) { "Embedded window already closed" }
         }
         action(remote)
     }
