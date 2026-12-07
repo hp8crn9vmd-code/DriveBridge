@@ -328,7 +328,7 @@ class AaBridgeCoreTest {
         core.onCarlifeTouch(0, 10, 10)
         assertEquals("тач ушёл в AA", 1, peer.touches.size)
         assertEquals("сразу полный цикл", 1, peer.keyframes)
-        assertTrue(logs.any { it == "BRIDGE h295: тач после 5000 мс без IDR, первый тач в сессии -> keyframe-цикл" })
+        assertTrue(logs.any { it == "BRIDGE h295: touch after 5000 ms without IDR, first touch in session -> keyframe cycle" })
         core.onFrame(p1, 3)                                   // gate открыт: P-кадр проходит
         assertEquals(sentBefore + 1, link.sent.size)
         assertArrayEquals(p1, link.sent.last())
@@ -355,7 +355,7 @@ class AaBridgeCoreTest {
         core.onFrame(idr, 4)
         assertArrayEquals(cfg + idr, link.sent.last())
         assertEquals(listOf(7, 8, 5), types(link.sent.last()))
-        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR через 2500 мс после тача, nal=[5] -> [7, 8, 5]") })
+        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR 2500 ms after touch, nal=[5] -> [7, 8, 5]") })
         now = 7600
         core.onFrame(idr, 5)                                  // ожидание закончено: следующий IDR как в main
         assertArrayEquals(idr, link.sent.last())
@@ -371,7 +371,7 @@ class AaBridgeCoreTest {
         now = 6000
         core.onFrame(cfg + idr, 4)
         assertArrayEquals(cfg + idr, link.sent.last())
-        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR через 1000 мс после тача, nal=[7, 8, 5] -> [7, 8, 5]") })
+        assertTrue(logs.any { it.startsWith("BRIDGE h295: IDR 1000 ms after touch, nal=[7, 8, 5] -> [7, 8, 5]") })
     }
 
     @Test
@@ -384,7 +384,7 @@ class AaBridgeCoreTest {
         core.onTouch(0)
         core.onFrame(idr, 5)
         assertArrayEquals(idr, link.sent.last())
-        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR через") })
+        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR ") })
     }
 
     @Test
@@ -405,7 +405,7 @@ class AaBridgeCoreTest {
         core.tick()                                           // 10.1 с без IDR: ожидание сброшено
         core.onFrame(idr, 4)
         assertArrayEquals(idr, link.sent.last())
-        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR через") })
+        assertTrue(logs.none { it.startsWith("BRIDGE h295: IDR ") })
     }
 
     @Test
@@ -624,7 +624,7 @@ class AaBridgeCoreTest {
             listOf(Triple(0, 10, 10), Triple(2, 11, 11), Triple(2, 13, 13), Triple(2, 14, 14), Triple(1, 14, 14)),
             peer.touches.toList(),
         )
-        assertTrue(logs.any { it.contains("прореживание MOVE ×2") })
+        assertTrue(logs.any { it.contains("MOVE decimation ×2") })
     }
 
     private fun pts(vararg p: Int) = p.toList().chunked(3).map { TouchPoint(it[0], it[1], it[2]) }
@@ -654,7 +654,7 @@ class AaBridgeCoreTest {
             ),
             peer.events.toList(),
         )
-        assertTrue(logs.any { it.contains("POINTER_DOWN[1] пальцев 2") })
+        assertTrue(logs.any { it.contains("POINTER_DOWN[1] fingers 2") })
     }
 
     @Test
@@ -710,7 +710,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(0x1F)                           // MEDIA_START
         core.onCarlifeHardKey(0x2F)                           // DEL: нет аналога
         assertEquals(listOf(87, 88, 126), peer.keys.toList())
-        assertTrue(logs.any { it.contains("руль keycode=16 -> AA KEYCODE 87") })
+        assertTrue(logs.any { it.contains("steering wheel keycode=16 -> AA KEYCODE 87") })
         core.peer = null
         core.onCarlifeHardKey(16)                             // AA не подключён: игнор без исключений
         assertEquals(3, peer.keys.size)
@@ -760,7 +760,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(16)                             // без звонка снова перемотка
         core.onCarlifeHardKey(0)                              // удержание перемотки = пауза/плей
         assertEquals(listOf(5, 6, 6, 87, 85), peer.keys.toList())
-        assertTrue(logs.any { it.contains("руль keycode=15 -> AA KEYCODE 5 (звонок RINGING)") })
+        assertTrue(logs.any { it.contains("steering wheel keycode=15 -> AA KEYCODE 5 (call RINGING)") })
     }
 
     @Test
@@ -772,7 +772,7 @@ class AaBridgeCoreTest {
         core.onCarlifeHardKey(0x14)                           // OK: нажатие шайбы
         assertEquals(listOf(1, -1), peer.rotary.toList())
         assertEquals(listOf(23), peer.keys.toList())
-        assertTrue(logs.any { it.contains("шайба keycode=6 -> AA rotary 1") })
+        assertTrue(logs.any { it.contains("rotary keycode=6 -> AA rotary 1") })
         assertTrue(AapMessages.KEYCODE_ROTARY_CONTROLLER in AapMessages.KEYCODES_SUPPORTED)
         core.peer = null
         core.onCarlifeHardKey(6)                              // AA не подключён: игнор без исключений

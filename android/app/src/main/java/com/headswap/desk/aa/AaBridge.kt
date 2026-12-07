@@ -892,7 +892,7 @@ class AaBridgeCore(
     /**
      * Honda: before first SHOW (new route, rerouting) and repeat after silence, cluster needs MODULE_STATUS
      * NAVI 0->1 transition (h137, 2026-10-16 20:43:45: TTS held NAVI=1, new route SHOW sent without transition; arrows absent until
-     * конца поездки). Свежий NAVI=1 (моложе NAVI_REARM_FRESH_MS, стрелок после него не было) не трогаем: переход уже был.
+     * end of the trip). Leave a fresh NAVI=1 (younger than NAVI_REARM_FRESH_MS, with no arrows since it) alone: the transition has already occurred.
      */
     @Synchronized
     private fun rearmNavi() {
@@ -905,27 +905,27 @@ class AaBridgeCore(
         if (link.sendModuleStatus(CarlifeAudio.MODULE_NAVI, 1)) {
             naviSent = true
             naviRaised()
-            log("BRIDGE CarLife MODULE_STATUS NAVI 0->1 (Honda: перевзвод приборки перед SHOW)", true)
+            log("BRIDGE CarLife MODULE_STATUS NAVI 0->1 (Honda: rearm instrument cluster before SHOW)", true)
         }
     }
 
-    /** CarLife-сессия закрыта (USB EIO / detach / Стоп). AA не трогаем; from - закрываемая ссылка, чужую не отцепляем. */
+    /** CarLife session closed (USB EIO / detach / Stop). Leave AA untouched; from is the closing link, never detach another one. */
     fun onCarlifeClosed(from: CarlifeLink? = null) {
-        if (closeCarlife(from)) mic.onCarlifeLost()      // вне блокировки ядра: роутер микрофона берёт свою
+        if (closeCarlife(from)) mic.onCarlifeLost()      // outside the core lock: the microphone router takes its own lock
     }
 
     @Synchronized
     private fun closeCarlife(from: CarlifeLink?): Boolean {
         if (from != null && from !== link) {
-            log("BRIDGE закрытие старой CarLife-сессии, текущая уже другая: игнор", false)
+            log("BRIDGE old CarLife session closing, another session is current: ignored", false)
             return false
         }
         carlifeStarted = false
         exitPending = false
         gotIdr = false
-        telephonyCall = null                   // подписка на телефонию закрыта вместе с сессией
+        telephonyCall = null                   // telephony subscription closes with the session
         callPausedAa = false
-        spliceCancel("CarLife закрыт")
+        spliceCancel("CarLife closed")
         resetAudio()
         stopTranscoderAsync()
         active = Source.PLACEHOLDER
@@ -941,11 +941,11 @@ class AaBridgeCore(
             if (desktopInputEnabled && fingers.isNotEmpty()) peer?.let { sendFingers(it, 3, 0, "CANCEL") }
             fingers.clear()
         }
-        log("BRIDGE CarLife закрыт (AA ${if (aaVideoSeen) "жива" else "без видео"}, держим)", true)
+        log("BRIDGE CarLife closed (AA ${if (aaVideoSeen) "alive" else "no video"}, keeping it)", true)
         return true
     }
 
-    /** Палец CarLife-тача: id для AA и последние координаты кадра ГУ. */
+    /** CarLife touch finger: AA ID and last HU frame coordinates. */
     private class Finger(val id: Int, var x: Int, var y: Int) {
         fun set(nx: Int, ny: Int) {
             x = nx
@@ -955,14 +955,14 @@ class AaBridgeCore(
 
     private val touchLock = Any()
 
-    /** Активные пальцы в порядке индекса MotionEvent ГУ: x,y TOUCH_ACTION - индекс 0, pointerx/pointery - индекс 1. */
+    /** Active fingers in HU MotionEvent index order: x,y TOUCH_ACTION is index 0, pointerx/pointery is index 1. */
     private val fingers = ArrayList<Finger>(2)
 
     /**
-     * TOUCH_ACTION ГУ -> AA. action как у MotionEvent: action&255 = 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP,
-     * action>>8 = индекс пальца. Второй палец - в (px, py); 0,0 = координат нет (тогда последние известные).
-     * До двух пальцев; id оставшегося пальца после POINTER_UP не меняется. Координаты кадра ГУ -> кадр AA через
-     * [VideoMode.mapTouch] (без margin-ов 1:1). Один палец уходит в AA так же, как до мультитача (id 0, action_index 0).
+     * HU TOUCH_ACTION -> AA. Action follows MotionEvent: action&255 = 0 DOWN, 1 UP, 2 MOVE, 5 POINTER_DOWN, 6 POINTER_UP,
+     * action>>8 = finger index. Second finger at (px, py); 0,0 = coordinates unavailable (use last known values).
+     * Up to two fingers; the remaining finger ID stays unchanged after POINTER_UP. HU frame coordinates -> AA frame via
+     * [VideoMode.mapTouch] (1:1 without margins). Single-finger events go to AA as before multitouch (id 0, action_index 0).
      */
     fun onCarlifeTouch(action: Int, x: Int, y: Int, px: Int = 0, py: Int = 0) {
         if (desktopInputEnabled && action and 0xFF == 3) {
@@ -975,19 +975,19 @@ class AaBridgeCore(
         val every = touchDecimationProvider().every
         if (every != touchDecimationLogged) {
             touchDecimationLogged = every
-            log("BRIDGE тач: прореживание MOVE ${if (every > 1) "×$every" else "выкл"} (настройка)", true)
+            log("BRIDGE touch: MOVE decimation ${if (every > 1) "×$every" else "off"} (setting)", true)
         }
         touchDecimator.onTouch(action, x, y, px, py, every)
-        onHuTouch(action and 0xFF)                                            // вне touchLock: вложенных блокировок нет
+        onHuTouch(action and 0xFF)                                            // outside touchLock: no nested locks
     }
 
-    /** Выход прореживателя: на Delphi через пейсер пачек, на остальных ГУ сразу в AA. */
+    /** Decimator output: through the batch pacer on Delphi, directly to AA on other HUs. */
     private fun routeTouch(action: Int, x: Int, y: Int, px: Int, py: Int) {
         if (huVwCns2Delphi) {
             touchPacer.onTouch(action, x, y, px, py)
             if (touchPacer.bursts == 1 && !touchPacerLogged) {
                 touchPacerLogged = true
-                log("BRIDGE тач: ГУ шлёт MOVE пачками, раздаю равномерно между пачками (h425)", true)
+                log("BRIDGE touch: HU sends MOVE in batches, pacing evenly between batches (h425)", true)
             }
         } else {
             dispatchTouch(action, x, y, px, py)
@@ -995,12 +995,12 @@ class AaBridgeCore(
     }
 
     /**
-     * h295, Honda Civic 11 (20772121): ГУ после камеры заднего хода / меню машины молча сбрасывает декодер и ничего не шлёт
-     * (ни PAUSE, ни START), а AA в passthrough даёт IDR раз в минуты. Камера/меню - пауза в тачах CarLife, при обычной
-     * работе тапы идут чаще. DOWN после паузы >= [H295_TOUCH_IDLE_MS] при старом IDR - вероятно, чёрный экран: сразу просим
-     * у AA ключевой кадр полным циклом NATIVE -> PROJECTED (мягкий PROJECTED на Samsung IDR не давал), gate не закрываем,
-     * P-кадры идут. Пришедший IDR в [onFrame] получает SPS/PPS из CODEC_CONFIG: после сброса декодера ГУ голый IDR может не принять.
-     * Время прошлого тача читаем до обновления, поэтому второй DOWN-дубль ГУ (~2 мс) триггер не повторяет.
+     * h295, Honda Civic 11 (20772121): after the rear camera / vehicle menu, the HU silently resets the decoder and sends nothing
+     * (neither PAUSE nor START), while AA in passthrough provides an IDR only every few minutes. The camera/menu pauses CarLife touches; during normal
+     * use, taps are more frequent. DOWN after an idle period >= [H295_TOUCH_IDLE_MS] with an old IDR suggests a black screen: immediately request
+     * an AA keyframe through a full NATIVE -> PROJECTED cycle (soft PROJECTED did not produce an IDR on Samsung); keep the gate open,
+     * P-frames continue. The incoming IDR in [onFrame] receives SPS/PPS from CODEC_CONFIG: the HU may reject a bare IDR after a decoder reset.
+     * Read the previous touch time before updating it, so the second duplicate HU DOWN (~2 ms) does not retrigger.
      */
     @Synchronized
     private fun onHuTouch(act: Int) {
@@ -1010,42 +1010,42 @@ class AaBridgeCore(
         h295LastTouchAt = now
         if (act != AapMessages.TOUCH_DOWN) return
         if (!huHonda20772121 || transcoder != null || !carlifeStarted || !gotIdr) return
-        if (spliceWorks) return     // свой IDR и так раз в 2 с, цикл NATIVE -> PROJECTED только дёргает картинку под пальцем
+        if (spliceWorks) return     // our own IDR already arrives every 2 s; NATIVE -> PROJECTED only disrupts the image under the finger
         val sinceIdr = now - lastIdrSentMs
         if (sinceIdr <= H295_IDR_STALE_MS || sinceTouch < H295_TOUCH_IDLE_MS || now - h295LastTrigger < H295_TRIGGER_MIN_MS) return
         h295LastTrigger = now
         h295TouchAt = now
         lastKeyframeRequest = now
         keyframeRequests++
-        log("BRIDGE h295: тач после $sinceIdr мс без IDR, ${if (firstTouch) "первый тач в сессии" else "пауза в тачах $sinceTouch мс"} -> keyframe-цикл", true)
+        log("BRIDGE h295: touch after $sinceIdr ms without IDR, ${if (firstTouch) "first touch in session" else "touch idle for $sinceTouch ms"} -> keyframe cycle", true)
         peer?.requestKeyFrame()
     }
 
-    /** h295: IDR после цикла так и не пришёл за [H295_WAIT_GIVEUP_MS] - не вешаем на него чужой IDR в логе и склейке. */
+    /** h295: if no IDR arrived within [H295_WAIT_GIVEUP_MS] after the cycle, do not associate an unrelated IDR in logs or splicing. */
     private fun h295GiveUp(now: Long) {
         if (h295TouchAt == NEVER || now - h295TouchAt <= H295_WAIT_GIVEUP_MS) return
-        log("BRIDGE h295: IDR после тача не пришёл за ${H295_WAIT_GIVEUP_MS / 1000} с", true)
+        log("BRIDGE h295: no IDR after touch within ${H295_WAIT_GIVEUP_MS / 1000} s", true)
         h295TouchAt = NEVER
     }
 
-    /** h295: IDR, которого ждали после тача, уходит с SPS/PPS из CODEC_CONFIG, если в кадре их нет. Иначе кадр как есть. */
+    /** h295: the IDR awaited after touch is sent with SPS/PPS from CODEC_CONFIG if absent from the frame; otherwise unchanged. */
     private fun h295Prepare(b: ByteArray, types: List<Int>): ByteArray {
         if (h295TouchAt == NEVER || 5 !in types || (AnnexB.startsWithSps(b) && 8 in types)) return b
         val cfg = aaConfig ?: return b
         return AnnexB.glue(cfg, b)
     }
 
-    private var spsCropKickAt = NEVER              // h529: когда запросить повторный IDR после первого в CarLife-сессии
-    private var spsCropKickBase = NEVER            // когда ушёл тот первый IDR: свой IDR после него заменяет повтор
-    private var spsCropKickDeferred = false        // повтор уже отложен один раз в ожидании своего IDR
-    private var sessionKickDone = false            // повторный IDR уже назначен в этой CarLife-сессии; после PAUSE/START мост и так шлёт цикл
-    private var spsCropSrc: ByteArray? = null      // последний исходный SPS AA и его переписанная версия (null = не вышло)
+    private var spsCropKickAt = NEVER              // h529: when to request another IDR after the first one in the CarLife session
+    private var spsCropKickBase = NEVER            // when the first IDR was sent: our own IDR after it replaces the repeat
+    private var spsCropKickDeferred = false        // repeat already deferred once while waiting for our own IDR
+    private var sessionKickDone = false            // repeat IDR already scheduled in this CarLife session; after PAUSE/START the bridge sends a cycle anyway
+    private var spsCropSrc: ByteArray? = null      // last original AA SPS and its rewritten version (null = failed)
     private var spsCropDst: ByteArray? = null
 
     /**
-     * Passthrough с полями (WIDE*, R1024 при включённом SPS-кропе, h529): к кропу каждого SPS прибавляются поля AA,
-     * их отрезает декодер ГУ. Не разобрался SPS - уходит исходный (ГУ покажет кадр с полями), причина в логе один раз.
-     * Зовётся только из ветки без транскодера, поэтому срабатывает и при откате с несозданного транскодера.
+     * Passthrough with margins (WIDE*, R1024 with SPS cropping enabled, h529): AA margins are added to each SPS crop,
+     * then removed by the HU decoder. If SPS parsing fails, send the original (HU shows the margins), logging the reason once.
+     * Called only in the branch without a transcoder, so it also works when transcoder creation fails and falls back.
      */
     private fun spsCrop(au: ByteArray): ByteArray {
         if (videoMode.crop.isNone) return au
@@ -1058,14 +1058,14 @@ class AaBridgeCore(
         }
     }
 
-    /** SPS из AU в лог: POC, опорные кадры, VUI (bitstream_restriction решает, держит ли декодер ГУ кадры в DPB). */
+    /** Log SPS from AU: POC, reference frames, VUI (bitstream_restriction determines whether the HU decoder holds frames in DPB). */
     private fun logSps(who: String, au: ByteArray) {
         for (nal in IdrSplicer.nals(au)) {
             if (nal[0].toInt() and 0x1F != 7) continue
             val d = try {
                 SpsVui.parse(nal).toString()
             } catch (e: RuntimeException) {
-                "не разобрался: ${e.message}"
+                "parse failed: ${e.message}"
             }
             log("BRIDGE SPS $who: $d (${Hex.compact(nal, 48)})", true)
         }
@@ -1077,7 +1077,7 @@ class AaBridgeCore(
             val r = if (marginsAtBottom) SpsCrop.rewrite(sps, 0, g.marginW, 0, g.marginH)
             else SpsCrop.rewrite(sps, g.marginW / 2, g.marginW / 2, g.marginH / 2, g.marginH / 2)
             if (r.after.visibleW != g.outW || r.after.visibleH != g.outH) {
-                throw SpsCrop.SpsException("видимая часть ${r.after.visibleW}x${r.after.visibleH}, ГУ ждёт ${g.outW}x${g.outH}")
+                throw SpsCrop.SpsException("visible area ${r.after.visibleW}x${r.after.visibleH}, HU expects ${g.outW}x${g.outH}")
             }
             log("BRIDGE SPS crop$who: ${r.before} -> ${r.after}, ${sps.size} -> ${r.sps.size} bytes", true)
             r.sps
@@ -1088,30 +1088,30 @@ class AaBridgeCore(
     }
 
     /**
-     * Заглушка в passthrough с SPS-кропом кодируется в кадре AA (aaW×aaH) и режется тем же кропом (h529, Мазда 20622116):
-     * ГУ настраивает декодер по первому SPS после START и смену размера кадра посреди потока не переносит,
-     * после заглушки 1728x648 поток AA 1920x1088 шёл кашей из точек до следующего PAUSE/START.
+     * In passthrough with SPS cropping, the placeholder is encoded at AA frame size (aaW×aaH) and cropped identically (h529, Mazda 20622116):
+     * HU configures its decoder from the first SPS after START and cannot handle a midstream frame size change;
+     * after a 1728x648 placeholder, the 1920x1088 AA stream appeared as scrambled dots until the next PAUSE/START.
      */
     val stubInAaGeometry: Boolean get() = !transcodeEnabled && !videoMode.crop.isNone
 
-    /** Левый верхний угол видимой части кадра AA при SPS-кропе: там заглушка рисует надпись. */
+    /** Top-left corner of the visible AA frame with SPS cropping: where the placeholder draws text. */
     val spsCropOrigin: Pair<Int, Int> get() = if (marginsAtBottom) 0 to 0 else videoMode.marginW / 2 to videoMode.marginH / 2
 
-    private var stubCropSrc: ByteArray? = null     // то же, что spsCropSrc/Dst, для SPS энкодера заглушки (нить drain энкодера)
+    private var stubCropSrc: ByteArray? = null     // same as spsCropSrc/Dst, for placeholder encoder SPS (encoder drain thread)
     private var stubCropDst: ByteArray? = null
 
-    /** SPS энкодера заглушки с теми же полями, что у AA ([stubInAaGeometry]). */
+    /** Placeholder encoder SPS with the same margins as AA ([stubInAaGeometry]). */
     fun stubSpsCrop(au: ByteArray): ByteArray = SpsCrop.mapSps(au) { sps ->
         if (!sps.contentEquals(stubCropSrc)) {
             stubCropSrc = sps
-            stubCropDst = cropSps(sps, " заглушки")
+            stubCropDst = cropSps(sps, " placeholder")
         }
         stubCropDst ?: sps
     }
 
     private fun h295IdrSeen(before: ByteArray, after: ByteArray) {
         if (h295TouchAt == NEVER) return
-        log("BRIDGE h295: IDR через ${lastIdrSentMs - h295TouchAt} мс после тача, nal=${AnnexB.nalTypes(before)} -> ${AnnexB.nalTypes(after)}", true)
+        log("BRIDGE h295: IDR ${lastIdrSentMs - h295TouchAt} ms after touch, nal=${AnnexB.nalTypes(before)} -> ${AnnexB.nalTypes(after)}", true)
         h295TouchAt = NEVER
     }
 
@@ -1121,12 +1121,12 @@ class AaBridgeCore(
         if (act == AapMessages.TOUCH_DOWN || act == AapMessages.TOUCH_POINTER_DOWN) lastUserInputMs = clockMs()
         val name = if (desktopInputEnabled && act == 3) "CANCEL" else TOUCH_NAMES[act]
         if (name == null) {
-            log("BRIDGE тач action=$action x=$x y=$y не передаю (нет аналога в AA)", false)
+            log("BRIDGE touch action=$action x=$x y=$y not forwarded (no AA equivalent)", false)
             return@synchronized
         }
         val p = peer
         if (p == null) {
-            log("BRIDGE тач $name $x,$y проигнорирован: AA не подключён", false)
+            log("BRIDGE touch $name $x,$y ignored: AA not connected", false)
             fingers.clear()
             return@synchronized
         }
@@ -1142,14 +1142,14 @@ class AaBridgeCore(
                 sendFingers(p, act, 0, name)
             }
             AapMessages.TOUCH_MOVE -> {
-                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))   // DOWN потерян: как раньше, один палец id 0
+                if (fingers.isEmpty()) fingers.add(Finger(0, x, y))   // DOWN lost: as before, one finger with id 0
                 fingers[0].set(x, y)
                 if (fingers.size > 1 && second) fingers[1].set(px, py)
                 sendFingers(p, act, 0, name)
             }
             AapMessages.TOUCH_POINTER_DOWN -> {
                 if (fingers.size >= 2 || idx > 1) {
-                    log("BRIDGE тач $name action=$action: больше двух пальцев не передаю", false)
+                    log("BRIDGE touch $name action=$action: more than two fingers, not forwarded", false)
                     return@synchronized
                 }
                 if (fingers.isEmpty()) fingers.add(Finger(0, x, y))
@@ -1162,7 +1162,7 @@ class AaBridgeCore(
             }
             AapMessages.TOUCH_POINTER_UP -> {
                 if (fingers.size < 2 || idx > 1) {
-                    log("BRIDGE тач $name action=$action: пальцев ${fingers.size}, не передаю", false)
+                    log("BRIDGE touch $name action=$action: ${fingers.size} fingers, not forwarded", false)
                     return@synchronized
                 }
                 fingers[0].set(x, y)
@@ -1170,8 +1170,8 @@ class AaBridgeCore(
                 sendFingers(p, act, idx, name)
                 fingers.removeAt(idx)
             }
-            else -> {                                              // UP последнего пальца
-                if (fingers.size > 1) {                            // POINTER_UP потерян: сначала снимаем второй палец
+            else -> {                                              // UP of the last finger
+                if (fingers.size > 1) {                            // POINTER_UP lost: release the second finger first
                     sendFingers(p, AapMessages.TOUCH_POINTER_UP, 1, "POINTER_UP")
                     fingers.removeAt(1)
                 }
@@ -1183,7 +1183,7 @@ class AaBridgeCore(
         }
     }
 
-    /** Все активные пальцы -> AA одним событием; лог как до мультитача для одного пальца. */
+    /** All active fingers -> AA in one event; single-finger log remains as before multitouch. */
     private fun sendFingers(p: AaPeer, act: Int, index: Int, name: String) {
         val mode = videoMode
         val points = fingers.map { f ->
@@ -1194,57 +1194,57 @@ class AaBridgeCore(
         if (points.size == 1) {
             val f = fingers[0]
             val a = points[0]
-            if (a.x == f.x && a.y == f.y) log("BRIDGE тач $name ${f.x},${f.y} -> AA", ui)
-            else log("BRIDGE тач $name ГУ ${f.x},${f.y} -> AA ${a.x},${a.y} (${mode.label})", ui)
+            if (a.x == f.x && a.y == f.y) log("BRIDGE touch $name ${f.x},${f.y} -> AA", ui)
+            else log("BRIDGE touch $name HU ${f.x},${f.y} -> AA ${a.x},${a.y} (${mode.label})", ui)
         } else {
             val gu = fingers.joinToString(" ") { "#${it.id} ${it.x},${it.y}" }
             val aa = points.joinToString(" ") { "#${it.id} ${it.x},${it.y}" }
-            log("BRIDGE тач $name[$index] пальцев ${points.size}: ГУ $gu -> AA $aa (${mode.label})", ui)
+            log("BRIDGE touch $name[$index] fingers ${points.size}: HU $gu -> AA $aa (${mode.label})", ui)
         }
         p.sendTouch(act, index, points)
     }
 
-    /** TOUCH_CAR_HARD_KEY_CODE ГУ (кнопки руля) -> AA: нажатие Android KeyEvent по [HARD_KEY_TO_ANDROID]. */
+    /** HU TOUCH_CAR_HARD_KEY_CODE (steering wheel buttons) -> AA: Android KeyEvent press using [HARD_KEY_TO_ANDROID]. */
     fun onCarlifeHardKey(code: Int) {
         lastUserInputMs = clockMs()
         HARD_KEY_TO_ROTARY[code]?.let { delta ->
             val p = peer
             if (p == null) {
-                log("BRIDGE шайба keycode=$code проигнорирована: AA не подключён", true)
+                log("BRIDGE rotary keycode=$code ignored: AA not connected", true)
                 return
             }
-            log("BRIDGE шайба keycode=$code -> AA rotary $delta", true)
+            log("BRIDGE rotary keycode=$code -> AA rotary $delta", true)
             p.sendRotary(delta)
             return
         }
         val call = if (huVwCns2Delphi) currentCall() else PhoneCall.IDLE
-        if (code == HARD_KEY_MEDIA_STOP) muteMediaOnCall("ГУ прислало keycode=$code")
+        if (code == HARD_KEY_MEDIA_STOP) muteMediaOnCall("HU sent keycode=$code")
         val android = if (mapHomeKey && code == 0x01) 3 else delphiKey(code, call) ?: HARD_KEY_TO_ANDROID[code]
         if (call == PhoneCall.ACTIVE && code == HARD_KEY_SEEK_SUB) {
-            log("BRIDGE руль keycode=$code: идёт звонок, назад не шлю", true)
+            log("BRIDGE steering wheel keycode=$code: call active, not sending back", true)
             return
         }
         if (android == null) {
-            log("BRIDGE руль keycode=$code: нет аналога в AA, игнор", true)
+            log("BRIDGE steering wheel keycode=$code: no AA equivalent, ignored", true)
             return
         }
         val p = peer
         if (p == null) {
-            log("BRIDGE руль keycode=$code проигнорирован: AA не подключён", true)
+            log("BRIDGE steering wheel keycode=$code ignored: AA not connected", true)
             return
         }
-        if (android == KEYCODE_SEARCH && voiceKeyBounce("руль keycode=$code")) return
-        val note = if (call != PhoneCall.IDLE) " (звонок ${call.name})" else ""
-        log("BRIDGE руль keycode=$code -> AA KEYCODE $android$note", true)
+        if (android == KEYCODE_SEARCH && voiceKeyBounce("steering wheel keycode=$code")) return
+        val note = if (call != PhoneCall.IDLE) " (call ${call.name})" else ""
+        log("BRIDGE steering wheel keycode=$code -> AA KEYCODE $android$note", true)
         p.sendKey(android)
     }
 
     /**
-     * На новых рулях VW нет кнопки трубки: пока звонит или идёт звонок, перемотка отвечает за звонок.
-     * Как на телефоне: зелёная слева, красная справа. Звонит: назад = принять (CALL), вперёд = отклонить (ENDCALL).
-     * Разговор: вперёд = положить трубку.
-     * Кнопки паузы тоже нет: удержание перемотки ГУ шлёт как keycode 0, вне звонка это пауза/плей.
-     * Только VW CNS2 Delphi 20082114 ([huVwCns2Delphi], Дмитрий); на прочих ГУ всё как было.
+     * New VW steering wheels lack a handset button: while ringing or on a call, track-skip buttons control the call.
+     * As on a phone: green on the left, red on the right. Ringing: previous = answer (CALL), next = decline (ENDCALL).
+     * During a call: next = hang up.
+     * No pause button either: HU sends a held track-skip as keycode 0; outside calls it toggles pause/play.
+     * Only VW CNS2 Delphi 20082114 ([huVwCns2Delphi], Dmitry); other HUs remain unchanged.
      */
     private fun delphiKey(code: Int, call: PhoneCall): Int? = when {
         !huVwCns2Delphi -> null
@@ -1255,31 +1255,31 @@ class AaBridgeCore(
     }
 
     /**
-     * VW CNS2 Delphi (h425) шлёт VR_START дважды за 1-2 мс: второй KEYCODE_SEARCH закрывает только что открытого
-     * ассистента. Повтор кнопки голоса чаще [VOICE_KEY_DEBOUNCE_MS] глотаем.
+     * VW CNS2 Delphi (h425) sends VR_START twice within 1–2 ms: the second KEYCODE_SEARCH closes the just-opened
+     * assistant. Suppress repeated voice button presses within [VOICE_KEY_DEBOUNCE_MS].
      */
     private fun voiceKeyBounce(what: String): Boolean {
         val now = clockMs()
         val dup = now - lastVoiceKeyMs < VOICE_KEY_DEBOUNCE_MS
-        if (dup) log("BRIDGE $what: повтор кнопки голоса через ${now - lastVoiceKeyMs} мс, глотаю", true)
+        if (dup) log("BRIDGE $what: repeated voice button after ${now - lastVoiceKeyMs} ms, ignored", true)
         else lastVoiceKeyMs = now
         return dup
     }
 
-    /** MODULE_CONTROL VR=1 от ГУ (кнопка голоса) -> AA KEYCODE_SEARCH: AA открывает ассистента и сам просит микрофон. */
+    /** HU MODULE_CONTROL VR=1 (voice button) -> AA KEYCODE_SEARCH: AA opens the assistant and requests the microphone itself. */
     fun onCarlifeVoiceKey() {
         lastUserInputMs = clockMs()
         val p = peer
         if (p == null) {
-            log("BRIDGE кнопка голоса проигнорирована: AA не подключён", true)
+            log("BRIDGE voice button ignored: AA not connected", true)
             return
         }
-        if (voiceKeyBounce("кнопка голоса (MODULE_CONTROL VR=1)")) return
-        log("BRIDGE кнопка голоса (MODULE_CONTROL VR=1) -> AA KEYCODE $KEYCODE_SEARCH", true)
+        if (voiceKeyBounce("voice button (MODULE_CONTROL VR=1)")) return
+        log("BRIDGE voice button (MODULE_CONTROL VR=1) -> AA KEYCODE $KEYCODE_SEARCH", true)
         p.sendKey(KEYCODE_SEARCH)
     }
 
-    // --- события AA ---
+    // --- AA events ---
     @Synchronized
     fun onAaConnecting() {
         resetTranscodeForAa()
@@ -1292,7 +1292,7 @@ class AaBridgeCore(
     @Synchronized
     fun onAaEnded(established: Boolean) {
         meta.onAaEnded()
-        stopAllAudio("AA завершился")
+        stopAllAudio("AA ended")
         resetTranscodeForAa()
         spliceReset()
         val wasAa = active == Source.AA
@@ -1302,7 +1302,7 @@ class AaBridgeCore(
         if (established || wasAa) placeholderText = disconnectedText
         if (wasAa || established) {
             active = Source.PLACEHOLDER
-            log("BRIDGE AA завершился: источник -> заглушка '$placeholderText'", true)
+            log("BRIDGE AA ended: source -> placeholder '$placeholderText'", true)
             link.showPlaceholder(placeholderText)
         }
     }
