@@ -4,6 +4,7 @@ mkdir -p runtime-evidence
 collect() {
   adb logcat -d -t 5000 > runtime-evidence/logcat.txt || true
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
+  adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
     adb exec-out run-as com.headswap.desk cat "files/qa-launcher-$scene.png" > "runtime-evidence/$scene.png" || true
     test -s "runtime-evidence/$scene.png" || rm -f "runtime-evidence/$scene.png"
@@ -19,6 +20,18 @@ adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-android
 adb install independent-launcher/app/build/outputs/apk/debug/app-debug.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
+
+# Gather independent ownership evidence without relaxing the integration assertions.
+# The diagnostic has its own result; even a MATCH cannot count as a split pass.
+set +e
+timeout 90s adb shell am instrument -w -r -e probe display-owner-diagnostic com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/owner-diagnostic.txt
+diagnostic_exit=${PIPESTATUS[0]}
+set -e
+printf '%s\n' "$diagnostic_exit" > runtime-evidence/owner-diagnostic-exit.txt
+adb exec-out run-as com.headswap.desk cat files/qa-display-owner-diagnostic.txt > runtime-evidence/owner-diagnostic-displays.txt || true
+test -s runtime-evidence/owner-diagnostic-displays.txt || rm -f runtime-evidence/owner-diagnostic-displays.txt
+adb shell am force-stop com.headswap.desk
+adb shell am force-stop com.headswap.desk.test
 
 # Prepare only the disposable debug application's initial record from the runner.
 # UiAutomation.executeShellCommand does not reliably interpret nested shell quoting.
