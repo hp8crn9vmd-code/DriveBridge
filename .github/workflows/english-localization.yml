@@ -1,12 +1,12 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only]
+    branches: [localization/english-only, fix/functional-localization]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: english-localization
+  group: english-localization-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   inventory:
@@ -37,6 +37,7 @@ jobs:
                   kind='test or captured evidence' if '/src/test/' in name or '/src/androidTest/' in name or name.endswith('.log') else 'documentation' if name.endswith('.md') else 'source or resources'
                   report.append({'path':name,'kind':kind,'lines':hits})
           pathlib.Path('language-inventory.json').write_text(json.dumps(report,indent=2))
+          if report: raise SystemExit(json.dumps(report))
           print(json.dumps(collections.Counter(r['kind'] for r in report),indent=2))
           print('Files with non-Latin letters:',len(report))
           for r in report: print(r['path'],len(r['lines']))
