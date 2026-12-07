@@ -1,41 +1,41 @@
-# Пример «Дисплей HeadSwap»
+# HeadSwap Display example
 
-Небольшое Android-приложение с отдельным пакетом `com.example.headswap.displayinfo`. Его можно открыть на телефоне или из списка приложений **Android Desktop** в HeadSwap Desktop начиная с 0.4.1. Оно показывает ID дисплея, плотность из ресурсов Activity в DPI и текущий размер своего окна в пикселях. Кнопка считает нажатия и сохраняет результат при пересоздании Activity.
+A small Android application with separate package `com.example.headswap.displayinfo`. It can be opened on the phone or from the **Android Desktop** application list in HeadSwap Desktop 0.4.1 and later. It shows the display ID, density from Activity resources in DPI, and its current window size in pixels. The button counts taps and preserves the result across Activity recreation.
 
-У приложения одна стандартная точка входа `MAIN/LAUNCHER`. Этот APK открывается отдельным окном на рабочем столе. Для создания лаунчера, который появляется в меню «Профиль» HeadSwap Desktop 0.5.1, используйте [пример Profile API v1](../android-desktop-panel/README.md).
+The application has one standard `MAIN/LAUNCHER` entry point. This APK opens in a separate desktop window. To create a launcher appearing in the HeadSwap Desktop 0.5.1 Profile menu, use the [Profile API v1 example](../android-desktop-panel/README.md).
 
-## Сборка и установка
+## Build and install
 
-Понадобятся JDK 17, Android SDK с платформой API 37 и Build Tools 36.0.0. Укажите путь к JDK в `JAVA_HOME`, путь к SDK в `ANDROID_HOME`. Выполните команду из каталога этого примера.
+JDK 17, Android SDK Platform API 37 and Build Tools 36.0.0 are required. Set the JDK path in `JAVA_HOME` and SDK path in `ANDROID_HOME`. Run the command from this example directory.
 
 ```sh
 ../../android/gradlew -p . :app:assembleDebug
 ```
 
-В Windows используйте wrapper для командной строки.
+On Windows, use the command-line wrapper.
 
 ```bat
 ..\..\android\gradlew.bat -p . :app:assembleDebug
 ```
 
-Готовый файл — `app/build/outputs/apk/debug/app-debug.apk`. Gradle подписывает его отладочным ключом разработчика. Для публикации своего приложения задайте уникальный `applicationId` и используйте собственный постоянный ключ выпуска.
+The output file is `app/build/outputs/apk/debug/app-debug.apk`. Gradle signs it with the developer's debug key. To publish your own app, specify a unique `applicationId` and use your own permanent release key.
 
 ```sh
 adb devices -l
 adb -s SERIAL install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Вместо `SERIAL` подставьте идентификатор своего тестового устройства из первой команды.
+Replace `SERIAL` with the test device identifier from the first command.
 
-## Проверка в HeadSwap
+## Verify in HeadSwap
 
-1. На телефоне запустите «Дисплей HeadSwap» из списка приложений. Основной дисплей имеет ID 0. Нажмите «Проверить нажатие».
-2. В HeadSwap выберите **Android Desktop**, активируйте доступ и подключитесь к CarLife. На головном устройстве откройте список приложений и выберите «Дисплей HeadSwap».
-3. В окне на ГУ должен появиться ID дополнительного дисплея, отличный от 0. Нажатие в этом окне должно изменить его счётчик. Числовой ID может измениться после отключения и повторного запуска.
-4. Чтобы проверить изменение DPI, остановите сеанс, выберите другое значение в **Настройки → Изображение на магнитоле**, затем подключитесь снова. Для проверки базового DPI оставьте этот пример вне списка **Исправить DPI приложения**. У приложения из этого списка Android может показывать повышенную плотность внутреннего буфера.
+1. Launch HeadSwap Display from the phone application list. The primary display has ID 0. Select Test tap.
+2. In HeadSwap, select **Android Desktop**, activate access and connect to CarLife. Open the head unit application list and select HeadSwap Display.
+3. The head unit window should show a secondary display ID other than 0. Tapping in this window must change its counter. The numerical ID may change after disconnection and restart.
+4. To verify a DPI change, stop the session, select another value in **Settings → Video settings**, and reconnect. To verify base DPI, leave this example outside **Correct application DPI**. Android may report increased internal buffer density for an application on that list.
 
-Проверяемая Activity использует собственный контекст и прикреплённое окно. Ей не нужны права на USB, ADB, ввод или экран телефона. [Инструкция по подключению HeadSwap](../../INSTALL.md)
+The tested Activity uses its own context and attached window. It requires no USB, ADB, input or phone display permissions. [HeadSwap connection instructions](../../INSTALL.md)
 
-## Результат контрольного запуска
+## Verification run result
 
-На отдельном эмуляторе Android 17 / API 37 пример собран с сертификатом, отличным от сертификата опубликованного HeadSwap 0.4.1 (код 35). Из штатной сессии Android Desktop тестовый CarLife-клиент передал нажатие на ярлык боковой панели. `DisplayInfoActivity` стала активной на дочернем дисплее №4 при 128 DPI. Родительский дисплей №3 имел 1280 × 720 и 128 DPI, получено 92 видеокадра. Основной дисплей оставался на 420 DPI до запуска, во время сеанса и после отключения. Проверка выполнялась по TCP на тестовом стенде. Номера дисплеев относятся только к этому прогону.
+On a separate Android 17 / API 37 emulator, the example was built with a certificate different from published HeadSwap 0.4.1 (code 35). During a normal Android Desktop session, the test CarLife client transmitted a sidebar shortcut tap. `DisplayInfoActivity` became active on child display 4 at 128 DPI. Parent display 3 had 1280 × 720 and 128 DPI, and 92 video frames were received. The primary display stayed at 420 DPI before startup, during the session and after disconnection. The check used TCP on a test bench. Display IDs apply only to this run.
