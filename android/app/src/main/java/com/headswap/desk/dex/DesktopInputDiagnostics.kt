@@ -2,45 +2,88 @@ package com.headswap.desk.dex
 
 import java.util.Locale
 
-/** Called on the existing input worker. Only bounded numeric aggregates; no event payloads. */
+/** Worker-confined, bounded numeric aggregates; no touch payloads. */
 internal class DesktopInputDiagnostics(private val backend: String) {
     private var generation = Long.MIN_VALUE
     private var beganNs = 0L
     private var count = 0L
     private var failures = 0L
-    private var queueNs = 0L
-    private var injectNs = 0L
+    private var timed = 0L
+    private var invalid = 0L
+    private var queueNs = 0.0
+    private var injectNs = 0.0
     private var queueMaxNs = 0L
     private var injectMaxNs = 0L
     private var depthMax = 0
+    private val queueSamples = LongArray(MAX_SAMPLES)
+    private val injectSamples = LongArray(MAX_SAMPLES)
 
-    /** The existing task already captures these primitive timestamps; no per-event sample object. */
+    /** Uses the worker's existing timestamps; no per-event sample object. */
     fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
         observedDepth: Int, succeeded: Boolean): String? {
         if (generation != token) {
             reset()
             generation = token
         }
-        if (count == 0L) beganNs = arrivedNs
-        val wait = (startedNs - arrivedNs).coerceAtLeast(0)
-        val work = (finishedNs - startedNs).coerceAtLeast(0)
+        if (count == 0L) beganNs = finishedNs
         count++
         if (!succeeded) failures++
-        queueNs += wait; injectNs += work
-        queueMaxNs = maxOf(queueMaxNs, wait); injectMaxNs = maxOf(injectMaxNs, work)
         depthMax = maxOf(depthMax, observedDepth.coerceAtLeast(0))
-        if (finishedNs - beganNs < WINDOW_NS) return null
-        val report = String.format(Locale.ROOT,
-            "DESKTOP INPUT %s: generation=%d count=%d errors=%d queueMs=%.2f/max%.2f injectMs=%.2f/max%.2f observedDepthMax=%d",
-            backend, generation, count, failures, queueNs / count / 1_000_000.0, queueMaxNs / 1_000_000.0,
-            injectNs / count / 1_000_000.0, injectMaxNs / 1_000_000.0, depthMax)
+        val wait = elapsed(startedNs, arrivedNs)
+        val work = elapsed(finishedNs, startedNs)
+        if (wait == null || work == null) {
+            invalid++
+        } else {
+            if (timed < MAX_SAMPLES) {
+                queueSamples[timed.toInt()] = wait
+                injectSamples[timed.toInt()] = work
+            }
+            timed++
+            queueNs += wait.toDouble(); injectNs += work.toDouble()
+            queueMaxNs = maxOf(queueMaxNs, wait); injectMaxNs = maxOf(injectMaxNs, work)
+        }
+        // Include the first event's latency so a single long operation is observable.
+        if (count == 1L && wait != null && work != null) beganNs = arrivedNs
+        if ((elapsed(finishedNs, beganNs) ?: 0L) < WINDOW_NS && count < MAX_EVENTS) return null
+        return reportAndReset()
+    }
+
+    /** Drain only this generation; never publish old samples into a replacement session. */
+    fun flush(token: Long): String? = if (generation == token && count > 0) reportAndReset() else null
+
+    private fun reportAndReset(): String {
+        fun meanMax(sum: Double, max: Long): String = if (timed == 0L) "unavailable" else
+            String.format(Locale.ROOT, "%.2f/max%.2f", sum / timed / 1_000_000.0, max / 1_000_000.0)
+        fun percentile(values: LongArray): String {
+            if (timed < MIN_P95_SAMPLES || timed > MAX_SAMPLES || invalid != 0L) return "unavailable"
+            val n = timed.toInt()
+            java.util.Arrays.sort(values, 0, n)
+            val index = ((95 * n + 99) / 100) - 1
+            return String.format(Locale.ROOT, "%.2f", values[index] / 1_000_000.0)
+        }
+        val report = "DESKTOP INPUT $backend: generation=$generation count=$count errors=$failures " +
+            "queueMs=${meanMax(queueNs, queueMaxNs)} injectMs=${meanMax(injectNs, injectMaxNs)} " +
+            "observedDepthMax=$depthMax timed=$timed invalidTiming=$invalid " +
+            "queueP95Ms=${percentile(queueSamples)} injectP95Ms=${percentile(injectSamples)}"
         reset()
         return report
     }
 
     private fun reset() {
-        count = 0; failures = 0; queueNs = 0; injectNs = 0
+        count = 0; failures = 0; timed = 0; invalid = 0
+        queueNs = 0.0; injectNs = 0.0
         queueMaxNs = 0; injectMaxNs = 0; depthMax = 0
     }
-    private companion object { const val WINDOW_NS = 5_000_000_000L }
+
+    private companion object {
+        const val WINDOW_NS = 5_000_000_000L
+        const val MAX_SAMPLES = 4096
+        const val MIN_P95_SAMPLES = 20L
+        const val MAX_EVENTS = 8192L
+        fun elapsed(end: Long, start: Long): Long? {
+            if (end < start) return null
+            val difference = end - start
+            return difference.takeIf { it >= 0 }
+        }
+    }
 }
