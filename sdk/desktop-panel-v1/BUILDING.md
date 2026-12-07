@@ -1,43 +1,43 @@
-# Сборка и подключение HeadSwap Profile SDK v1
+# Building and integrating HeadSwap Profile SDK v1
 
-Это отдельная Android-библиотека для профилей **HeadSwap Desktop 0.5.1**, совместимая с предварительной версией хоста 0.5.0. В AAR входят `ProfileContract`, `ProfileSession`, `ProfileNowPlaying` и сгенерированный Binder-интерфейс. Библиотека не добавляет в манифест разработчика разрешения, Activity или сервисы. APK профиля подписывает его автор.
+This separate Android profile library targets **HeadSwap Desktop 0.5.1** and is compatible with host preview 0.5.0. The AAR includes `ProfileContract`, `ProfileSession`, `ProfileNowPlaying` and the generated Binder interface. The library adds no permissions, Activities or services to the developer's manifest. The profile author signs the APK.
 
-## Сборка AAR
+## Building the AAR
 
-Требуются JDK 17 и Android SDK Platform 37. `JAVA_HOME` указывает на JDK, `ANDROID_HOME` — на SDK. Из корня репозитория выполните
+JDK 17 and Android SDK Platform 37 are required. Set `JAVA_HOME` to the JDK and `ANDROID_HOME` to the SDK. From the repository root run:
 
 ```sh
 ./android/gradlew -p sdk/desktop-panel-v1 assembleRelease testDebugUnitTest
 ```
 
-Для Windows используйте `android\gradlew.bat`. Результат — `sdk/desktop-panel-v1/build/outputs/aar/headswap-profile-sdk-release.aar`. Для сборки без сети можно добавить `--offline`, если Gradle, Android Gradle Plugin 9.4.1 и зависимости тестов уже загружены. Самостоятельная сборка SDK не требует APK HeadSwap, ключей подписи, телефона или AVD.
+On Windows use `android\gradlew.bat`. Output: `sdk/desktop-panel-v1/build/outputs/aar/headswap-profile-sdk-release.aar`. For offline builds add `--offline` if Gradle, Android Gradle Plugin 9.4.1 and test dependencies are already downloaded. Building the SDK independently requires no HeadSwap APK, signing keys, phone or AVD.
 
-**Готовый AAR.** Скопируйте файл из ZIP в `app/libs/` проекта профиля. Если собрали AAR самостоятельно, переименуйте его в `headswap-desktop-profile-sdk-v1-dev.aar` для следующего примера. Добавьте в `app/build.gradle.kts`
+**Prebuilt AAR.** Copy the file from the ZIP into the profile project's `app/libs/`. If you built the AAR yourself, rename it to `headswap-desktop-profile-sdk-v1-dev.aar` for the following example. Add to `app/build.gradle.kts`:
 
 ```kotlin
 dependencies { implementation(files("libs/headswap-desktop-profile-sdk-v1-dev.aar")) }
 ```
 
-**Модуль Gradle из исходников.** Укажите `com.android.library` версии `9.4.1` в настройках плагинов своего проекта, включите модуль в `settings.gradle.kts` и добавьте зависимость в приложение. Здесь `../headswap_desk` — ваша локальная копия репозитория.
+**Gradle source module.** Specify `com.android.library` version `9.4.1` in your project's plugin settings, include the module in `settings.gradle.kts` and add the application dependency. Here `../headswap_desk` is your local repository copy.
 
-В `settings.gradle.kts`
+In `settings.gradle.kts`:
 
 ```kotlin
 include(":desktop-panel-sdk")
 project(":desktop-panel-sdk").projectDir = file("../headswap_desk/sdk/desktop-panel-v1")
 ```
 
-В `app/build.gradle.kts`
+In `app/build.gradle.kts`:
 
 ```kotlin
 dependencies { implementation(project(":desktop-panel-sdk")) }
 ```
 
-Используйте один вариант зависимости. AIDL-заглушки уже находятся в `classes.jar`. Если ранее вы копировали `IDesktopPanelSession.aidl` в приложение, удалите эту копию перед подключением библиотеки. Минимальная версия Android — API 33.
+Use one dependency option. AIDL stubs are already in `classes.jar`. If you previously copied `IDesktopPanelSession.aidl` into the application, remove that copy before adding the library. Minimum Android version is API 33.
 
-## Получение сеанса
+## Obtaining the session
 
-Объявите Activity профиля по [руководству SDK](README.md). В `onCreate` получите текущую сессию. В `onNewIntent` замените её целиком, включая случай автономного запуска.
+Declare the profile Activity as described in the [SDK guide](README.md). Obtain the current session in `onCreate`. Replace it completely in `onNewIntent`, including standalone launches.
 
 ```java
 private ProfileSession session;
@@ -54,53 +54,53 @@ private ProfileSession session;
 }
 ```
 
-Импортируйте `com.headswap.desk.component.api.ProfileSession`. Публичные именованные константы находятся в `ProfileContract` из того же пакета. После обычного запуска через системный launcher `from` вернёт `null`. Автономный интерфейс и собственные настройки профиля могут продолжать работу.
+Import `com.headswap.desk.component.api.ProfileSession`. Public named constants are in `ProfileContract` in the same package. After a normal system launcher start, `from` returns `null`. The standalone UI and profile settings may continue working.
 
-При нажатии пользователем на ярлык вызовите `session.requestLaunch(componentName)` с точной публичной `MAIN`/`LAUNCHER` Activity либо `session.openCatalog()` для открытия каталога HeadSwap. Перед показом кнопок проверьте `session != null` и `canLaunchApps()` / `canOpenCatalog()`. Результат `true` означает, что хост принял запрос к обработке. `false` возможен после отзыва сессии, при неподходящей цели и при потере Binder. Хост повторно проверяет подписанта, UID, целевой компонент и текущее окно. Не сохраняйте Binder между запусками и не передавайте его другим процессам. Обычный Intent может прийти от любого приложения и не подтверждает личность отправителя.
+When a user taps a shortcut, call `session.requestLaunch(componentName)` with the exact public `MAIN`/`LAUNCHER` Activity, or `session.openCatalog()` to open the HeadSwap catalog. Before showing buttons, check `session != null` and `canLaunchApps()` / `canOpenCatalog()`. A result of `true` means the host accepted the request for processing. A result of `false` is possible after session revocation, for an unsuitable target or on Binder loss. The host rechecks signer, UID, target component and current window. Do not save the Binder across launches or pass it to other processes. An ordinary Intent can originate from any application and does not establish sender identity.
 
-## Собственная оболочка и нижняя панель
+## Custom shell and bottom dock
 
-Профиль может рисовать свой рабочий стол, док, избранное и меню в обычной Android Activity. Для размещения над ней отдельного окна карт, которым управляет HeadSwap, добавьте **оба** логических признака к этой Activity.
+A profile can draw its own desktop, dock, favorites and menu in an ordinary Android Activity. To place a separate maps window managed by HeadSwap over it, add **both** boolean flags to the Activity.
 
 ```xml
 <meta-data android:name="com.headswap.desk.component.DASHBOARD" android:value="true" />
 <meta-data android:name="com.headswap.desk.component.PROFILE_CHROME" android:value="true" />
 ```
 
-При наличии `session.canUseProfileChrome()` передавайте состояние интерфейса одним вызовом `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)`. Первые два аргумента определяют видимость музыкальной зоны и её сторону. Когда зона показана, она занимает 30 % ширины. Над оставшейся областью HeadSwap располагает приложение, например навигатор. Последний аргумент сообщает измеренную высоту авторского дока в пикселях дисплея Activity. Хост начинает с 39 dp, принимает ноль для автоскрытия и ограничивает занимаемое место меньшим из 96 dp и 20 % высоты. Работайте в фоновом потоке, передавайте только изменившееся состояние. Если вызов вернул `false` во время открытия, повторите **последнее** состояние после появления окна.
+When `session.canUseProfileChrome()` is available, submit interface state in a single `setDashboardLayout(musicVisible, musicOnRight, targetVisible, dockHeightPx)` call. The first two arguments determine music area visibility and side. When visible, it occupies 30% of the width. HeadSwap places an application, such as a navigator, over the remaining area. The last argument supplies the measured custom dock height in Activity display pixels. The host starts at 39 dp, accepts zero for auto-hide and limits the occupied space to the smaller of 96 dp and 20% of height. Use a worker thread and send only changed state. If the call returns `false` during opening, retry the **latest** state after the window appears.
 
-Для собственного домашнего экрана, списка избранного, шторки или собственных полей ввода передайте `targetVisible=false`. Авторская Activity снова получает всю область. Затем передайте `true`, чтобы вернуть уже открытое приложение. Фокус и ввод внутри авторских полей обслуживает Android IME. Команды `sendDashboardAction(ProfileContract.DASH_BACK)`, `DASH_NAVIGATION` и `DASH_PHONE_TOGGLE` предназначены для нажатий на видимом доке. HeadSwap проверяет действующий сеанс и сам выбирает управляемое окно. Произвольные коды клавиш, текст для чужого окна и идентификаторы дисплеев в эти методы передать нельзя. При открытии собственного домашнего экрана сохраните нужное состояние через `setDashboardLayout`. Вызов `openCatalog()` относится к каталогу самого HeadSwap.
+For your home screen, favorites list, notification shade or input fields, submit `targetVisible=false`. The author's Activity receives the full area again. Then submit `true` to restore the already open application. Android IME handles focus and input in the author's fields. Commands `sendDashboardAction(ProfileContract.DASH_BACK)`, `DASH_NAVIGATION` and `DASH_PHONE_TOGGLE` are intended for taps on the visible dock. HeadSwap checks the active session and chooses the controlled window itself. Arbitrary key codes, text for other windows and display identifiers cannot be passed to these methods. When opening your home screen, preserve the desired state through `setDashboardLayout`. The `openCatalog()` call opens HeadSwap's own catalog.
 
-Выбор приложения навигации хранит сам автор профиля. По нажатию в собственном списке вызовите `requestLaunch(componentName)` с точной экспортируемой `MAIN/LAUNCHER` Activity или её публичным псевдонимом. Для своей оболочки допускается запрос приложения с `singleTask`. Если Android может переместить уже открытое окно телефона, решение принимает пользователь в диалоге HeadSwap. Обычные однооконные панели по-прежнему используют приложения с независимой задачей. Без указанной цели `DASH_NAVIGATION` ведёт в общий каталог. Когда авторская панель целиком закрыта приложением, команды управления блокируются. Через `setDashboardLayout` можно вновь раскрыть собственный интерфейс.
+The profile author stores the navigation application choice. When the user taps an item in your list, call `requestLaunch(componentName)` with the exact exported `MAIN/LAUNCHER` Activity or its public alias. A custom shell may request a `singleTask` application. If Android may move an already open phone window, the user decides in a HeadSwap dialog. Ordinary single-window panels still use applications with independent tasks. Without a specified target, `DASH_NAVIGATION` opens the general catalog. When the author's panel is completely covered by an application, control commands are blocked. Use `setDashboardLayout` to reveal your UI again.
 
-## Активный трек и управление воспроизведением
+## Active track and playback control
 
-Музыкальная панель объявляет доступ к медиавозможности следующим элементом внутри **своей Activity**. Если он уже включён для авторской оболочки, дублировать его не нужно.
+A music panel declares media capability access with the following element inside **its own Activity**. If already enabled for the custom shell, do not duplicate it.
 
 ```xml
 <meta-data android:name="com.headswap.desk.component.DASHBOARD" android:value="true" />
 ```
 
-При выборе профиля пользователь отдельно решает, передавать ли ему сведения о текущем треке и разрешать ли кнопки плеера. Новая установка и старое доверие к подписи сами по себе этой возможности не дают. В HeadSwap должен быть включён системный доступ к медиасессиям, например через уже настроенный доступ HeadSwap к уведомлениям. Android-разрешения для APK панели не нужны.
+When selecting a profile, the user separately decides whether to share current track information and enable player buttons. Neither a fresh installation nor existing trust in the signature grants this capability by itself. HeadSwap must have system media session access, for example through its previously configured notification access. The panel APK requires no Android permissions.
 
-В открытой музыкальной зоне опрашивайте SDK в рабочем потоке, например один раз в две секунды. Переносите обновление собственного UI на главный поток. Останавливайте таймер и очищайте трек при скрытии зоны, завершении Activity или получении `null`. Обложка необязательна даже у доступного трека.
+In the visible music area, poll the SDK on a worker thread, for example every two seconds. Dispatch UI updates to the main thread. Stop the timer and clear the track when hiding the area, ending the Activity or receiving `null`. Artwork is optional even when a track is available.
 
 ```java
 if (session != null && session.canUseMedia()) {
     ProfileNowPlaying track = session.getNowPlaying();
-    // При track == null покажите пустое состояние. Иначе доступны
-    // getTitle(), getArtist(), isPlaying() и getArtwork().
+    // Show an empty state if track == null. Otherwise use
+    // getTitle(), getArtist(), isPlaying() and getArtwork().
 }
-// Выполнять по нажатию в панели, тоже в рабочем потоке.
+// Execute when tapped in the panel, also on a worker thread.
 boolean sent = session != null && session.sendMediaCommand(ProfileContract.MEDIA_PLAY_PAUSE);
 ```
 
-`MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE`, `MEDIA_NEXT` применяются только к поддерживаемым действиям текущего локального плеера. Результат `false` означает, что команду не отправили. Хост сверяет UID, подпись, выбранный профиль, согласие и видимость его музыкальной зоны при каждом вызове. Для обложки возвращается уменьшенная копия до 192 × 192 пикселей. Изображение и подписи предназначены для текущего кадра. Если нужен живой навигатор, его окно размещает HeadSwap в отдельной области проекции.
+`MEDIA_PREVIOUS`, `MEDIA_PLAY_PAUSE` and `MEDIA_NEXT` apply only to supported actions of the current local player. A result of `false` means the command was not sent. The host verifies UID, signature, selected profile, consent and music area visibility at each call. Artwork is returned as a reduced copy up to 192 × 192 pixels. The image and labels are intended for the current frame. For a live navigator, HeadSwap positions its window in a separate projection area.
 
-## Резерв для микрофона и голосового канала
+## Reserved microphone and voice channel
 
-`CAP_MICROPHONE_INPUT` и `CAP_VOICE_CHANNEL` обозначают две отдельные возможные функции. В текущем SDK для них нет команд. `canUseMicrophone()` и `canUseVoiceChannel()` возвращают `false`. `supports(bit)` принимает один реализованный бит. Нулевое значение, объединение нескольких битов, неизвестные и зарезервированные биты дают `false`, даже если отправитель включил их в маску.
+`CAP_MICROPHONE_INPUT` and `CAP_VOICE_CHANNEL` identify two separate potential features. The current SDK has no commands for them. `canUseMicrophone()` and `canUseVoiceChannel()` return `false`. `supports(bit)` accepts one implemented bit. Zero, combinations of bits, unknown and reserved bits return `false`, even when the sender included them in its mask.
 
-Для будущей реализации потребуется отдельное согласие пользователя на конкретную сессию и источник звука. До передачи хост согласует направление потока, формат, владельца микрофона, аудиофокус и приоритет текущей голосовой операции. При блокировке, отключении ГУ или отзыве разрешения хост прекращает захват, закрывает канал и инвалидирует выданный доступ. Содержимое аудио не пишется в отчёты. Навигационные подсказки и метаданные медиаплеера остаются отдельными возможностями. Само объявление бита не включает запись или передачу звука.
+Future implementation requires separate user consent for a specific session and audio source. Before transmission, the host negotiates stream direction, format, microphone owner, audio focus and priority of the current voice operation. On locking, head unit disconnection or permission revocation, the host stops capture, closes the channel and invalidates granted access. Audio content is not written to reports. Navigation guidance and media player metadata remain separate capabilities. Declaring a bit does not enable recording or audio transmission.
 
-[Сборка собственного APK из распакованного SDK](DEVELOPER-GUIDE.md). Комплект также содержит исходники самой библиотеки: `./gradlew -p sdk-source assembleRelease testDebugUnitTest`.
+[Build your own APK from the extracted SDK](DEVELOPER-GUIDE.md). The kit also contains library sources: `./gradlew -p sdk-source assembleRelease testDebugUnitTest`.

@@ -1,36 +1,36 @@
-# Контракт интеграции VDM для 0.6.0
+# VDM integration contract for 0.6.0
 
-Работа продолжается после локального checkpoint `a3438e6`. Публикации нет. Положительный эксперимент API37 с настоящим PIN подтверждён; интеграция в рабочий сеанс ещё выполняется.
+Work continues after local checkpoint `a3438e6`. No release has been published. The positive API 37 experiment using a real PIN is confirmed; integration into the operational session is still underway.
 
-## Выбранная архитектура
+## Selected architecture
 
-VirtualDevice и все его VirtualDisplay принадлежат отдельному UID2000 host. Приложение использует узкий Binder-интерфейс, а не передаёт управление shell-owned дисплеями через недокументированное меж-UID использование callback tokens. Экспериментальный заранее выделенный пул не используется: он усложняет очистку задач и подтверждение освобождения Surface и расходится с same-UID контрактом API.
+The VirtualDevice and all its VirtualDisplays belong to a separate UID 2000 host. The application uses a narrow Binder interface rather than transferring control of shell-owned displays through undocumented cross-UID use of callback tokens. The experimental preallocated pool is not used: it complicates task cleanup and confirmation of Surface release and conflicts with the same-UID API contract.
 
-Один host обслуживает не более одного активного producer/session. Новый сеанс получает отдельный Binder capability. Родитель и все его дочерние дисплеи принадлежат одному VirtualDevice и одной проверенной ненулевой группе. Обычные дисплеи нельзя незаметно подмешивать при ошибке VDM.
+One host serves at most one active producer/session. A new session receives a separate Binder capability. The parent and all child displays belong to one VirtualDevice and one verified nonzero group. Ordinary displays must not be silently mixed in when VDM fails.
 
-## Разделение интерфейсов
+## Interface separation
 
-- `IVdmDesktopHost`: версия протокола; открытие сеанса с producer lifetime Binder; проверка принадлежности display ID; остановка host. Host принимает только UID нашего приложения либо shell для подтверждённого внутреннего backend.
-- `IVdmDesktopSession`: create/resize/release дисплея, проверка группы, close. Session binder служит native-producer lifetime: он расположен в host. Повторный close/release идемпотентен; устаревший capability не управляет новым сеансом.
-- `VdmHostProvider` / `VdmHostLink`: передача host только от UID2000 с одноразовым nonce текущего живого активированного приложения; новый host не заменяет живой без явного закрытия. Nonce не попадает в журналы.
-- `OwnedDesktopDisplay`: одинаковый интерфейс локального и VDM display — display/id/resize/release и native-producer lifetime. Бизнес-логика окон и input protocol17 сохраняется.
+- `IVdmDesktopHost`: protocol version; open a session with producer lifetime Binder; verify display ID ownership; stop the host. The host accepts only our application's UID or shell for the verified internal backend.
+- `IVdmDesktopSession`: create/resize/release displays, verify group, close. The session Binder serves as native producer lifetime and resides in the host. Repeated close/release is idempotent; a stale capability cannot control a new session.
+- `VdmHostProvider` / `VdmHostLink`: deliver the host only from UID 2000 with a one-time nonce from the current live activated application; a new host does not replace a live one without explicit closure. The nonce is not logged.
+- `OwnedDesktopDisplay`: common local and VDM display interface — display/id/resize/release and native producer lifetime. Window business logic and input protocol 17 are preserved.
 
-## Владение и завершение
+## Ownership and termination
 
-Успешный release/close подтверждается после native VirtualDisplay.release. При смерти producer host закрывает весь его сеанс и завершается: смерть локального `:delegated` сама по себе не выдаётся за смерть native owner. Коннектор и registry следят за native lifetime, чтобы не освобождать Surface раньше подтверждения производителя.
+Successful release/close is acknowledged after native VirtualDisplay.release. On producer death, the host closes its entire session and exits: death of the local `:delegated` process alone is not treated as native owner death. The connector and registry monitor native lifetime to avoid releasing a Surface before producer acknowledgment.
 
-Проверка ввода/IME разрешает shell-owned display только при подтверждённой принадлежности текущему authenticated host и текущему producer generation. Произвольные дисплеи shell или оригинального HeadSwap не принимаются.
+Input/IME validation permits a shell-owned display only with confirmed ownership by the current authenticated host and producer generation. Arbitrary shell or original HeadSwap displays are not accepted.
 
-## Активация и восстановление
+## Activation and recovery
 
-VDM bootstrap использует штатный CDM `associate` с проверкой фактических package/profile/MAC/ID. Проверяется настоящий синтаксис команды; synthetic restore не используется. У HeadSwap Desktop отдельный идентификатор привязки. Удаляются только собственные записи; чужие association/роли не сбрасываются.
+VDM bootstrap uses standard CDM `associate` with verification of actual package/profile/MAC/ID. The actual command syntax is verified; synthetic restore is not used. HeadSwap Desktop has a separate association identifier. Only its own records are removed; unrelated associations and roles are not reset.
 
-Рабочий путь активации с телефона и RemoteInput сохраняется. Подготовка VDM выполняется после готовности активированного процесса. Восстановление host должно быть ограниченным по времени и привязанным к живому сеансу; прекращение пользователем останавливает повторные попытки. Зависимость от USB-debug/mDNS/ADB TCP проверяется отдельно. Изменение постоянного режима adbd нельзя скрывать как обычное восстановление процесса.
+The working on-phone activation and RemoteInput path is preserved. VDM is prepared after the activated process is ready. Host recovery must be time-bounded and tied to a live session; user cancellation stops retries. Dependencies on USB debugging, mDNS and ADB TCP are checked separately. A persistent adbd mode change must not be disguised as ordinary process recovery.
 
-## Проверки
+## Checks
 
-1. Настоящий main APK: родитель и два дочерних окна в ненулевой VDM группе, новые кадры и касания после PIN-блокировки телефона.
-2. Обычный Back, клавиатура, два окна, Home и DPI после перехода на VDM.
-3. Закрытие child/session, смерть producer и смерть host: нет ложного ACK, утечки задач, Surface или использования старого capability.
-4. Повторное подключение, восстановление host и отмена ожидания. Физический USB Samsung остаётся отдельной ручной проверкой.
-5. Регрессии Android13–16 с прежним локальным backend.
+1. Actual main APK: parent and two child windows in a nonzero VDM group, fresh frames and touch after PIN locking the phone.
+2. Ordinary Back, keyboard, two windows, Home and DPI after moving to VDM.
+3. Child/session closure, producer death and host death: no false acknowledgment, task or Surface leak, or stale capability use.
+4. Reconnection, host recovery and cancellation of waiting. Physical Samsung USB remains a separate manual check.
+5. Android 13–16 regressions using the previous local backend.
