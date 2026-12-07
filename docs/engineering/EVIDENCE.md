@@ -22,3 +22,19 @@ Current gaps: verified joint integration branch; all four edge transitions; widg
 - Regression, privacy check, next action and owner approval for any exception.
 
 Do not overwrite historical results. Append corrections linked to the original entry.
+
+## EV-008 — DB-P01 candidate reconciliation (2026-12-07)
+
+
+## DB-P01 progress — 2026-12-07
+
+**IN_PROGRESS — integrated candidate, not accepted.**
+
+- Host: [8d67f86225e83ec85915382f5f47942f1cb274a6](https://github.com/hp8crn9vmd-code/DriveBridge/commit/8d67f86225e83ec85915382f5f47942f1cb274a6)
+- Launcher: [65197b8f2e6b1ec1c5ec2a6a815de5be1a076cd6](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/commit/65197b8f2e6b1ec1c5ec2a6a815de5be1a076cd6)
+- Both branches: `integration/db-p01-verified-baseline`.
+- Reconciled feature history with main governance, zero overlapping changed paths. SDK main: 7/7 identical blobs on feature parents, unchanged by reconciliation. LICENSE/NOTICE unchanged; full dependency licensing audit pending.
+- [Joint baseline CI](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/47894596669) — in_progress, no conclusion yet. CI pins Launcher commit, checks SDK parity, builds both and runs unit tests, left-edge split/reconnect and catalog resize on clean API 36 emulator instances. No new APK release.
+- Blockers: paired result pending; dependency-license audit and runtime widget gesture verification remain open. No physical-vehicle or Android 12 claims. Next: inspect candidate CI and fix any failure, record exact evidence before merging.
+
+This entry records candidate creation and static parity, not a passed runtime test. Append the eventual CI result separately.
