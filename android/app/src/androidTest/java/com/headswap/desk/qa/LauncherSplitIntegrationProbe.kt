@@ -39,6 +39,13 @@ internal object LauncherSplitIntegrationProbe {
             check(context.packageManager.getLaunchIntentForPackage(fixture.packageName)?.component == fixture) {
                 "Install the independent QA fixture APK"
             }
+            // Require a genuinely independent application UID, not a component running
+            // inside the host, instrumentation package, or selected Launcher.
+            val packages = listOf(context.packageName, test.context.packageName, OfficialLauncher.PACKAGE, fixture.packageName)
+            check(packages.toSet().size == 4) { "QA applications must have distinct package names" }
+            val uids = packages.map { pkg -> context.packageManager.getPackageUid(pkg, 0) }
+            check(uids.all { it >= 10000 } && uids.toSet().size == 4) { "QA applications must have distinct application UIDs" }
+            result.putBoolean("independentFixtureUidVerified", true)
             val initial = readPrefs(automation)
             check(initial.contains(settings.flattenToString()) && initial.contains(fixture.flattenToString())) {
                 "Disposable Launcher seed readback did not match the expected applications"
