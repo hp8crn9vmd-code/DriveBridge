@@ -1,11 +1,11 @@
 name: Adaptive workspace host verification
 on:
   push:
-    branches: [feature/adaptive-workspace-v030]
+    branches: [feature/adaptive-workspace-v030, feature/catalog-workspace]
 permissions:
   contents: read
 concurrency:
-  group: adaptive-workspace-host
+  group: adaptive-workspace-host-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   build:
