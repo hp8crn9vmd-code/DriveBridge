@@ -9,7 +9,7 @@ class ComponentCatalogTest {
     private val dd = DesktopComponent.DRIVEDECK
     private val sha = "a".repeat(64)
     private fun release(tag: String, code: Int, version: String = "0.6.7"): JSONObject {
-        val name = "DriveDeck-HeadSwap-$version-code$code.apk"
+        val name = "DriveDeck-DriveBridge-$version-code$code.apk"
         val url = "https://github.com/${UpdateLogic.REPO}/releases/download/$tag/$name"
         return JSONObject().put("tag_name", tag).put("prerelease", true).put("assets", JSONArray().put(
             JSONObject().put("name", name).put("size", 1550).put("digest", "sha256:$sha")
@@ -31,30 +31,31 @@ class ComponentCatalogTest {
         a.put("browser_download_url", "https://github.com/${UpdateLogic.REPO}/releases/download/$tag/$name")
         assertNull(ComponentCatalog.newest(page(item), spec, null))
     }
-    @Test fun perAppDpiCompanionCanUpdateAnExistingCode304FromAHostRelease() {
-        val old = ComponentCatalog.newest(page(release("v0.4.0", 304, "0.6.8")), dd, null)
-        val asset = ComponentCatalog.newest(page(release("v0.4.1", 305, "0.6.8")), dd, old)!!
-        assertEquals(305L, asset.code)
+    @Test fun perAppDpiCompanionCanUpdateAnExistingCode334FromAHostRelease() {
+        val old = ComponentCatalog.newest(page(release("v0.4.0", 334, "0.6.8")), dd, null)
+        val asset = ComponentCatalog.newest(page(release("v0.4.1", 335, "0.6.8")), dd, old)!!
+        assertEquals(335L, asset.code)
     }
 
     @Test fun independentReleaseWinsByComponentCodeAcrossPages() {
-        val first = ComponentCatalog.newest(page(release("v0.2.16", 263)), dd, null)!!
-        val newer = ComponentCatalog.newest(page(release("component-drivedeck-301", 301, "0.6.8")), dd, first)!!
-        assertEquals(301L, newer.code)
-        assertEquals(newer, ComponentCatalog.newest(page(release("v9.0.0", 263)), dd, newer))
-        assertNull(UpdateLogic.newestInPage(page(release("component-drivedeck-301", 301))))
+        val first = ComponentCatalog.newest(page(release("v0.2.16", 334)), dd, null)!!
+        val newer = ComponentCatalog.newest(page(release("component-drivedeck-335", 335, "0.6.8")), dd, first)!!
+        assertEquals(335L, newer.code)
+        assertEquals(newer, ComponentCatalog.newest(page(release("v9.0.0", 334)), dd, newer))
+        assertNull(UpdateLogic.newestInPage(page(release("component-drivedeck-335", 335))))
     }
     @Test fun rejectUntrustedOrIncompatibleCatalogRows() {
         val bad = listOf(
-            release("v0.2.16", 263).put("draft", true),
-            release("component-drivedeck-300", 301),
-            release("stable-code300", 301),
-            release("v0.2.16", 258),
-            release("v0.2.16", 263).also { asset(it).put("digest", "sha256:") },
-            release("v0.2.16", 263).also { asset(it).put("name", "DriveDeck-0.6.7.apk") },
-            release("v0.2.16", 263).also { asset(it).put("state", "new") },
-            release("v0.2.16", 263).also { asset(it).put("size", ComponentCatalog.MAX_BYTES + 1) },
-            release("v0.2.16", 263).also { asset(it).put("browser_download_url", "https://github.com/RotkivKiv/DriveDeck-Updates/releases/download/stable-code300/DriveDeck-0.6.8.apk") })
+            release("v0.6.13", 334).also { asset(it).put("name", "DriveDeck-HeadSwap-0.6.9-code334.apk") },
+            release("v0.2.16", 334).put("draft", true),
+            release("component-drivedeck-300", 335),
+            release("stable-code300", 335),
+            release("v0.2.16", 333),
+            release("v0.2.16", 334).also { asset(it).put("digest", "sha256:") },
+            release("v0.2.16", 334).also { asset(it).put("name", "DriveDeck-0.6.7.apk") },
+            release("v0.2.16", 334).also { asset(it).put("state", "new") },
+            release("v0.2.16", 334).also { asset(it).put("size", ComponentCatalog.MAX_BYTES + 1) },
+            release("v0.2.16", 334).also { asset(it).put("browser_download_url", "https://github.com/RotkivKiv/DriveDeck-Updates/releases/download/stable-code300/DriveDeck-0.6.8.apk") })
         bad.forEach { assertNull(it.toString(), ComponentCatalog.newest(page(it), dd, null)) }
     }
 }

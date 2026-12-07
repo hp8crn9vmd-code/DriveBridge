@@ -16,10 +16,10 @@ import com.headswap.desk.ui.UiText
 
 class UpdatePrefs(ctx: Context) {
     // Never migrate the old "update" store: its versions, URLs and dismissals belong to upstream AA.
-    private val sp = ctx.getSharedPreferences("desktop_updates", Context.MODE_PRIVATE)
+    private val sp = ctx.getSharedPreferences("drivebridge_updates", Context.MODE_PRIVATE)
 
     var enabled: Boolean
-        get() = sp.getBoolean("enabled", false)
+        get() = sp.getBoolean("enabled", true)
         set(v) = sp.edit().putBoolean("enabled", v).apply()
     var lastCheck: Long
         get() = sp.getLong("lastCheck", 0)
@@ -73,14 +73,14 @@ object Updater {
                 val rel = latest()
                 p.save(rel)
                 p.lastCheck = System.currentTimeMillis()
-                AppLog.i("HeadSwap Desktop updates: ${rel?.tag ?: "no compatible release"}, installed ${BuildConfig.VERSION_NAME}")
+                AppLog.i("DriveBridge updates: ${rel?.tag ?: "no compatible release"}, installed ${BuildConfig.VERSION_NAME}")
                 if (manual) main.post {
                     if (rel == null) toast(app, UiText.res(R.string.upd_err_no_release))
                     else if (!UpdateLogic.isNewer(rel.version, BuildConfig.VERSION_NAME)) toast(app, UiText.res(R.string.upd_status_latest))
                     else if (ctx is Activity && !ctx.isFinishing && !ctx.isDestroyed) start(ctx)
                 }
             } catch (e: Exception) {
-                AppLog.e("HeadSwap Desktop updates: check failed", e)
+                AppLog.e("DriveBridge updates: check failed", e)
                 p.lastCheck = System.currentTimeMillis() - UpdateLogic.CHECK_INTERVAL_MS + UpdateLogic.RETRY_MS
                 val text = UiText.res(R.string.upd_err_check, UiText.raw(e.message ?: e.javaClass.simpleName))
                 error = text
@@ -92,7 +92,7 @@ object Updater {
     }
 
     private fun latest(): UpdateLogic.Release? {
-        // /releases/latest omits prereleases. Follow pagination using only the fixed repository host.
+        // Follow the fixed repository host; UpdateLogic rejects prereleases.
         var best: UpdateLogic.Release? = null
         ReleaseFeed.pages { best = UpdateLogic.newestInPage(it, best) }
         return best

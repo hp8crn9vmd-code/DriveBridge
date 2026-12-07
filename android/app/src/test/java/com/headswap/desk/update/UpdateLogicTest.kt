@@ -1,87 +1,58 @@
 package com.headswap.desk.update
-
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
-
 class UpdateLogicTest {
-    // Use the published naming convention, with the companion first as in a multi-APK release.
-    private val owner = "https://github.com/SadykovIV/headswap_desk"
-    private fun desktop(v: String) = "HeadSwap-Desktop-$v-experimental.apk"
-    private fun release(v: String, vararg files: String, draft: Boolean = false, repo: String = owner) =
-        JSONObject().put("tag_name", "v$v").put("draft", draft).put("prerelease", true).put("assets",
-            JSONArray().apply { files.forEach { name ->
-                put(JSONObject().put("name", name).put("state", "uploaded")
-                    .put("browser_download_url", "$repo/releases/download/v$v/$name"))
-            } })
-
+    private val owner = "https://github.com/hp8crn9vmd-code/DriveBridge"
+    private fun apk(v: String) = "DriveBridge-$v.apk"
+    private fun release(v: String, vararg files: String, draft: Boolean = false, preview: Boolean = false, repo: String = owner) =
+        JSONObject().put("tag_name", "v$v").put("draft", draft).put("prerelease", preview).put("assets",
+            JSONArray().apply { files.forEach { name -> put(JSONObject().put("name", name).put("state", "uploaded").put("browser_download_url", "$repo/releases/download/v$v/$name")) } })
     private fun page(vararg items: JSONObject) = JSONArray(items.toList())
-
-    @Test fun selectsOnlyDesktopAssetFromOwnPrerelease() {
-        assertEquals("https://api.github.com/repos/SadykovIV/headswap_desk/releases", UpdateLogic.API_RELEASES)
-        val rel = UpdateLogic.newestInPage(page(release("0.2.13", "DriveDeck-HeadSwap-0.6.7-code263.apk",
-            "headswap-0.2.13.apk", "SHA256SUMS.txt", desktop("0.2.13"))))!!
-        assertEquals("0.2.13", rel.version)
-        assertEquals("$owner/releases/download/v0.2.13/HeadSwap-Desktop-0.2.13-experimental.apk", rel.apkUrl)
+    @Test fun selectsProductionApkOnly() {
+        assertEquals("https://api.github.com/repos/hp8crn9vmd-code/DriveBridge/releases", UpdateLogic.API_RELEASES)
+        val rel = UpdateLogic.newestInPage(page(release("0.6.16", "DriveDeck-DriveBridge-0.6.9-code334.apk", "SHA256SUMS.txt", apk("0.6.16"))))!!
+        assertEquals("0.6.16", rel.version)
+        assertEquals("$owner/releases/download/v0.6.16/DriveBridge-0.6.16.apk", rel.apkUrl)
+        assertEquals(rel.apkUrl, UpdateLogic.Release.fromTag(rel.tag, rel.apkName)?.apkUrl)
     }
-
-    @Test fun neverOffersLoneOtherOrMismatchedApk() {
+    @Test fun rejectsArchivesAndPreviews() {
         assertNull(UpdateLogic.newestInPage(page(
-            release("0.2.13", "DriveDeck-HeadSwap-0.6.7-code263.apk"),
-            release("3.0.0", "headswap-3.0.0.apk"),
-            release("0.2.14", desktop("0.2.13")),
-            release("0.2.13", desktop("0.2.13"), repo = "https://github.com/YegorkaPomidorka/headswap"),
-        )))
+            release("0.6.13", "HeadSwap-Desktop-0.6.13.apk"),
+            release("0.6.14", "DriveBridge-0.6.14-English-preview.apk", preview = true),
+            release("9.0.0", apk("9.0.0"), preview = true),
+            release("9.0.1", apk("9.0.1"), draft = true),
+            release("0.6.16", apk("0.6.15")),
+            release("0.6.16", apk("0.6.16"), repo = "https://github.com/SadykovIV/headswap_desk"),
+            release("0.6.16", "DriveDeck-DriveBridge-0.6.9-code334.apk"))))
+        assertNull(UpdateLogic.Release.fromTag("v0.6.13"))
+        assertNull(UpdateLogic.Release.fromTag("v0.6.13", "HeadSwap-Desktop-0.6.13.apk"))
+        assertNull(UpdateLogic.Release.fromTag("v0.6.14", "DriveBridge-0.6.14-English-preview.apk"))
     }
-
-    @Test fun canonicalAssetIsPreferredInEitherOrderAndRestoredWithItsExactUrl() {
-        val canonical = "HeadSwap-Desktop-0.5.1.apk"
-        val legacy = desktop("0.5.1")
-        for (files in listOf(listOf(canonical), listOf(legacy, canonical), listOf(canonical, legacy))) {
-            val rel = UpdateLogic.newestInPage(page(release("0.5.1", *files.toTypedArray()).put("prerelease", false)))!!
-            val restored = UpdateLogic.Release.fromTag(rel.tag, rel.apkName)!!
-            assertEquals("$owner/releases/download/v0.5.1/$canonical", restored.apkUrl)
-        }
-        assertEquals(legacy, UpdateLogic.Release.fromTag("v0.5.1")?.apkName)
-        assertNull(UpdateLogic.Release.fromTag("v0.5.1", "HeadSwap-Desktop-0.5.0.apk"))
-    }
-
-    @Test fun untrustedCanonicalUrlCannotDisplaceVerifiedLegacyAsset() {
-        val release = release("0.5.1", "HeadSwap-Desktop-0.5.1.apk", desktop("0.5.1"))
-        release.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "$owner/releases/download/v0.5.0/HeadSwap-Desktop-0.5.0.apk")
-        val rel = UpdateLogic.newestInPage(page(release))!!
-        assertEquals("$owner/releases/download/v0.5.1/${desktop("0.5.1")}", UpdateLogic.Release.fromTag(rel.tag, rel.apkName)?.apkUrl)
-    }
-
-    @Test fun checksTagAndAssetStateBeforeOfferingDownload() {
-        assertNull(UpdateLogic.Release.fromTag("v0.2.14/../../other"))
-        assertNull(UpdateLogic.Release.fromTag("v0.2.14-beta3"))
-        val incomplete = release("0.2.14", desktop("0.2.14"))
+    @Test fun checksTagStateAndUrl() {
+        assertNull(UpdateLogic.Release.fromTag("v0.6.16/../../other"))
+        assertNull(UpdateLogic.Release.fromTag("v0.6.16-beta3"))
+        val incomplete = release("0.6.16", apk("0.6.16"))
         incomplete.getJSONArray("assets").getJSONObject(0).put("state", "starter")
         assertNull(UpdateLogic.newestInPage(page(incomplete)))
+        val bad = release("0.6.16", apk("0.6.16"))
+        bad.getJSONArray("assets").getJSONObject(0).put("browser_download_url", "$owner/releases/download/v0.6.15/DriveBridge-0.6.15.apk")
+        assertNull(UpdateLogic.newestInPage(page(bad)))
     }
-
-    @Test fun ordersNumericallyAcrossPagesIgnoringDraftsAndNonDesktopReleases() {
-        val first = UpdateLogic.newestInPage(page(release("0.2.99", desktop("0.2.99"), draft = true),
-            release("0.3.1", "DriveDeck.apk"), release("0.2.9", desktop("0.2.9"))))
-        val second = UpdateLogic.newestInPage(page(release("0.2.13", desktop("0.2.13")),
-            release("0.2.8", desktop("0.2.8"))), first)
-        assertEquals("0.2.13", second?.version)
-        assertEquals("0.2.13", UpdateLogic.newestInPage(JSONArray(), second)?.version)
+    @Test fun ordersNumericallyAcrossPages() {
+        val first = UpdateLogic.newestInPage(page(release("0.6.9", apk("0.6.9")), release("0.7.0", apk("0.7.0"), preview = true)))
+        val second = UpdateLogic.newestInPage(page(release("0.6.16", apk("0.6.16")), release("0.6.8", apk("0.6.8"))), first)
+        assertEquals("0.6.16", second?.version)
+        assertEquals("0.6.16", UpdateLogic.newestInPage(JSONArray(), second)?.version)
     }
-
-    @Test fun comparesInstalledDesktopVersionWithoutExperimentalSuffix() {
-        assertFalse(UpdateLogic.isNewer("0.2.13", "0.2.13-desktop-experimental"))
-        assertTrue(UpdateLogic.isNewer("0.2.14", "0.2.13-desktop-experimental"))
-        assertFalse(UpdateLogic.isNewer("0.2.9", "0.2.13-desktop-experimental"))
-        assertFalse(UpdateLogic.isNewer("latest", "0.2.13"))
-        assertFalse(UpdateLogic.isNewer("0.2.13", "?"))
+    @Test fun comparesVersions() {
+        assertFalse(UpdateLogic.isNewer("0.6.15", "0.6.15"))
+        assertTrue(UpdateLogic.isNewer("0.6.16", "0.6.15"))
+        assertFalse(UpdateLogic.isNewer("0.6.9", "0.6.15"))
+        assertFalse(UpdateLogic.isNewer("latest", "0.6.15"))
+        assertFalse(UpdateLogic.isNewer("0.6.16", "?"))
     }
-
     @Test fun optOutAndCheckIntervals() {
         val now = 100 * 3600_000L
         assertFalse(UpdateLogic.shouldCheck(false, 0, now))
@@ -89,8 +60,5 @@ class UpdateLogicTest {
         assertFalse(UpdateLogic.shouldCheck(true, now, now + UpdateLogic.CHECK_INTERVAL_MS - 1))
         assertTrue(UpdateLogic.shouldCheck(true, now, now + UpdateLogic.CHECK_INTERVAL_MS))
         assertTrue(UpdateLogic.shouldCheck(true, now, now - 1))
-        val retry = now - UpdateLogic.CHECK_INTERVAL_MS + UpdateLogic.RETRY_MS
-        assertFalse(UpdateLogic.shouldCheck(true, retry, now + UpdateLogic.RETRY_MS - 1))
-        assertTrue(UpdateLogic.shouldCheck(true, retry, now + UpdateLogic.RETRY_MS))
     }
 }

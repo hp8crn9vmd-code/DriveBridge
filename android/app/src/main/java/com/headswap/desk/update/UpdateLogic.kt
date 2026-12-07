@@ -2,9 +2,9 @@ package com.headswap.desk.update
 
 import org.json.JSONArray
 
-/** Only published HeadSwap Desktop releases that actually contain the Desktop APK can be offered. */
+/** Only published DriveBridge production releases can be offered. */
 object UpdateLogic {
-    const val REPO = "SadykovIV/headswap_desk"
+    const val REPO = "hp8crn9vmd-code/DriveBridge"
     const val API_RELEASES = "https://api.github.com/repos/$REPO/releases"
     const val CHECK_INTERVAL_MS = 6 * 3600_000L
     const val RETRY_MS = 3600_000L
@@ -12,17 +12,15 @@ object UpdateLogic {
     private val tagPattern = Regex("""v(\d+\.\d+\.\d+)""")
 
     class Release private constructor(val tag: String, val version: String, val apkName: String) {
-        internal val canonical get() = apkName == "HeadSwap-Desktop-$version.apk"
+        internal val canonical get() = apkName == "DriveBridge-$version.apk"
         val apkUrl get() = "https://github.com/$REPO/releases/download/$tag/$apkName"
 
         companion object {
             fun fromTag(tag: String?, apkName: String? = null): Release? {
                 val v = tagPattern.matchEntire(tag ?: return null)?.groupValues?.get(1) ?: return null
                 if (parseVersion(v) == null) return null
-                val legacy = "HeadSwap-Desktop-$v-experimental.apk"
-                // Old installations stored only the tag after verifying the legacy asset.
-                val name = apkName ?: legacy
-                return if (name == legacy || name == "HeadSwap-Desktop-$v.apk") Release(tag, v, name) else null
+                val name = apkName ?: return null
+                return if (name == "DriveBridge-$v.apk") Release(tag, v, name) else null
             }
         }
     }
@@ -44,12 +42,12 @@ object UpdateLogic {
         return false
     }
 
-    /** Include published prereleases. A lone DriveDeck, upstream, or renamed APK is not an update. */
+    /** Reject previews, upstream archives and other APKs. */
     fun newestInPage(page: JSONArray, previous: Release? = null): Release? {
         var best = previous
         for (i in 0 until page.length()) {
             val item = page.optJSONObject(i) ?: continue
-            if (item.optBoolean("draft")) continue
+            if (item.optBoolean("draft") || item.optBoolean("prerelease")) continue
             val tag = item.optString("tag_name")
             val assets = item.optJSONArray("assets") ?: continue
             for (j in 0 until assets.length()) {
