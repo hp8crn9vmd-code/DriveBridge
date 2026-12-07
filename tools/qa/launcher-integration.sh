@@ -60,6 +60,7 @@ test "$(cat runtime-evidence/api.txt)" = 36
 adb install android/app/build/outputs/apk/debug/app-debug.apk
 adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb install independent-launcher/app/build/outputs/apk/debug/app-debug.apk
+adb install android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb logcat -G 16M || true
@@ -94,7 +95,7 @@ cat > runtime-evidence/initial-seed.xml <<XML
 <map>
     <boolean name="auto_map" value="false" />
     <string name="resume_first">$settings</string>
-    <string name="resume_second">com.headswap.desk.test/com.headswap.desk.qa.LauncherSplitFixture</string>
+    <string name="resume_second">com.drivebridge.qa.fixture/com.drivebridge.qa.fixture.LauncherSplitFixture</string>
     <int name="resume_ratio" value="500" />
     <long name="resume_observed_at" value="$seed_time" />
 </map>

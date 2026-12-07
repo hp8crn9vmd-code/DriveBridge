@@ -35,7 +35,10 @@ internal object LauncherSplitIntegrationProbe {
             check(OfficialLauncher.matches(provider))
             check(DesktopComponents.select(context, provider))
             val settings = checkNotNull(context.packageManager.getLaunchIntentForPackage("com.android.settings")?.component)
-            val fixture = ComponentName(test.context.packageName, LauncherSplitFixture::class.java.name)
+            val fixture = ComponentName("com.drivebridge.qa.fixture", "com.drivebridge.qa.fixture.LauncherSplitFixture")
+            check(context.packageManager.getLaunchIntentForPackage(fixture.packageName)?.component == fixture) {
+                "Install the independent QA fixture APK"
+            }
             val initial = readPrefs(automation)
             check(initial.contains(settings.flattenToString()) && initial.contains(fixture.flattenToString())) {
                 "Disposable Launcher seed readback did not match the expected applications"
@@ -57,9 +60,11 @@ internal object LauncherSplitIntegrationProbe {
                 result.putBoolean("ownershipNegativeControlsPassed", true)
             }
             shell(automation, "am force-stop com.android.settings")
+            shell(automation, "am force-stop ${fixture.packageName}")
             val firstSaved = runScene(test, automation, settings, fixture, seedTime, "initial", result)
             // No re-seeding: restart the actual projection and use the persisted observed record.
             shell(automation, "am force-stop ${OfficialLauncher.PACKAGE}")
+            shell(automation, "am force-stop ${fixture.packageName}")
             shell(automation, "am force-stop com.android.settings")
             runScene(test, automation, settings, fixture, firstSaved, "reconnect", result)
             result.putBoolean("reconnectUsesObservedRecord", true)

@@ -24,3 +24,8 @@ dependencyResolutionManagement {
 rootProject.name = "headswap"
 include(":app", ":desktop-panel-sdk")
 project(":desktop-panel-sdk").projectDir = file("../sdk/desktop-panel-v1")
+
+// Disposable integration fixture: never included in normal product builds.
+if (providers.gradleProperty("drivebridge.launcherQaFixture").orNull == "true") {
+    include(":launcher-qa-fixture")
+}

@@ -1,4 +1,4 @@
-package com.headswap.desk.qa;
+package com.drivebridge.qa.fixture;
 
 import android.app.Activity;
 import android.graphics.Color;

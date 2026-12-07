@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: hp8crn9vmd-code/DriveBridge-Launcher
-          ref: 171ac98d32f2aa8fcfe6e215de33548fffde5e39
+          ref: 35075c36ad600a3e3bd62266a840f98c7a12ff67
           path: independent-launcher
           persist-credentials: false
       - name: Verify exact SDK match
@@ -41,7 +41,7 @@ jobs:
           "$SDKM" --install "$PLAT"
       - name: Build host and instrumentation APK
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
+        run: ./gradlew --no-daemon -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
       - name: Build independent Launcher
         working-directory: independent-launcher
         run: ./gradlew --no-daemon :app:assembleDebug
