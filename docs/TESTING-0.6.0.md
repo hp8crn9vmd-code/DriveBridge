@@ -74,75 +74,75 @@ Publication is deferred. Wireless radio transport, output to a physical Honda, a
 
 Use a short video with a simultaneous flash and audio signal. Check playback start, pause, seeking, swapping DriveDeck apps, and reconnection. Record the audio output method separately: CarLife or Bluetooth. If latency appears only after a particular action, export the log immediately afterward.
 
-В локальном комплекте есть `HeadSwap-AV-Sync-24s.mp4`: белая вспышка и короткий тон каждые две секунды. Откройте его в используемом видеоплеере на ГУ. Сравните полноэкранный режим и окно DriveDeck, затем поменяйте окна местами и повторите. При необходимости снимите экран ГУ вместе со звуком его динамиков другим устройством, не меняя способ записи между попытками. В самом декодированном файле начала сигналов совпадают с точностью 0,1 мс; задержка плеера, ГУ и записи в это число не входит. На первом импульсе возможен запуск аудиотракта — сравнивайте также следующие.
+The local kit includes `HeadSwap-AV-Sync-24s.mp4`: a white flash and short tone every two seconds. Open it in the video player used on the HU. Compare fullscreen and DriveDeck window modes, then swap windows and repeat. If necessary, record the HU display and speaker audio using another device, keeping the recording method unchanged between attempts. In the decoded file itself, signal onsets coincide within 0.1 ms; this excludes player, HU, and recording latency. The first pulse may start the audio path, so compare subsequent pulses too.
 
-В журнале 0.6.0 строки `DESKTOP AV` показывают задержку записи видео, ожидающие видеобайты и просроченные аудиопакеты. Они помогают отделить очередь HeadSwap от задержки проигрывателя или магнитолы.
+In the 0.6.0 log, `DESKTOP AV` lines show video write latency, pending video bytes, and overdue audio packets. They help distinguish the HeadSwap queue from player or head-unit latency.
 
-## Автоматическая проверка
+## Automated verification
 
-Проверены отдельные одноразовые эмуляторы Android 13–17. Android 10–12 не входят в поддерживаемый диапазон: минимальный SDK проекта — 33. Основной APK функциональной сборки 21: `fa2d7b4bd37aabd172a676a9331b77847dcd5494b5e97cefc49219c7fd780272` (SHA-256). Пересборка инструментального APK 22 уточнила проверку изображения полноэкранного окна, основной APK не менялся.
+Separate disposable Android 13–17 emulators were tested. Android 10–12 are outside the supported range: the project's minimum SDK is 33. Main APK for functional build21: `fa2d7b4bd37aabd172a676a9331b77847dcd5494b5e97cefc49219c7fd780272` (SHA-256). Rebuilding instrumentation APK22 refined fullscreen image verification; the main APK was unchanged.
 
-После функциональных проверок в сборке 23 заменено оформление. Итоговый APK 0.6.0 code43: `23238ab77ebe100de321701bf63f03f50120421b87e977862dd06f0b0d187a3b` (SHA-256). Сборка успешна; 1188 модульных тестов: 1161 успешный, 27 пропущены из-за отсутствия сертификатов Android Auto, 0 ошибок. Lint: 0 ошибок, 141 предупреждение. Полная функциональная матрица ниже относится к указанным функциональным сборкам; замена изображений отдельно проверена на итоговом APK.
+After functional verification, build23 replaced the visual design. Final APK 0.6.0 code43: `23238ab77ebe100de321701bf63f03f50120421b87e977862dd06f0b0d187a3b` (SHA-256). Build succeeded; 1188 unit tests: 1161 passed, 27 skipped because Android Auto certificates were unavailable, 0 errors. Lint: 0 errors, 141 warnings. The complete functional matrix below applies to the specified functional builds; image replacement was checked separately on the final APK.
 
-| Проверка | Android 13 / API 33 | Android 14 / API 34 | Android 15 / API 35 | Android 16 / API 36 | Android 17 / API 37 |
+| Verification | Android 13 / API 33 | Android 14 / API 34 | Android 15 / API 35 | Android 16 / API 36 | Android 17 / API 37 |
 |---|---|---|---|---|---|
-| Родительский и дочерние экраны, DPI телефона не меняется | Да | Да | Да | Да | Да |
-| Одинарный/двойной Back, DPAD и OK на дочернем экране | Да | Да | Да | Да | Да |
-| Политика локальной IME, восстановление после разрыва служебного канала | Да | Да | Да | Да | Да |
-| Захват звуковых категорий музыки, навигации и помощника; отрицательный контроль ALARM | Да | Да | Да | Да | Да |
-| Пауза при потере транспорта, продолжение и выключенный автозапуск | Да | Да | Да | Да | Да |
-| Обложка медиасессии и её удаление | Да | Да | Да | Да | Да |
-| Настройки при двух размерах экрана и увеличенном шрифте | Да | Да | Да | Да | Да |
-| Шторка: настоящее уведомление, один тап, удаление окна после сеанса | Да | Да | Да | Да | Да |
-| DriveDeck 0.6.9 code332: два приложения, Домой сохраняет пару, телефонный HOME неизменён | Да | Да | Да | Да | Да |
-| Проверка пакета, подписи и целостности DriveDeck / CarBridge | Да | Да | Да | Да | Да |
-| Выключение панели, возврат по таймауту и потере связи | Да | Да | Да | Да | Да |
-| Изолированная группа экрана при настоящей PIN-блокировке телефона | Да, группа 1 | Да, группа 1 | Да, группа 1 | Да, группа 1 | Нет, группа 0 |
+| Parent and child displays; phone DPI unchanged | Yes | Yes | Yes | Yes | Yes |
+| Single/double Back, DPAD and OK on child display | Yes | Yes | Yes | Yes | Yes |
+| Local IME policy, recovery after service-channel interruption | Yes | Yes | Yes | Yes | Yes |
+| Capture music, navigation and assistant audio categories; ALARM negative control | Yes | Yes | Yes | Yes | Yes |
+| Pause on transport loss, resume and disabled autoplay | Yes | Yes | Yes | Yes | Yes |
+| Media session artwork and removal | Yes | Yes | Yes | Yes | Yes |
+| Settings at two screen sizes and enlarged font | Yes | Yes | Yes | Yes | Yes |
+| Notification shade: real notification, one tap, window removed after session | Yes | Yes | Yes | Yes | Yes |
+| DriveDeck 0.6.9 code332: two apps, Home retains pair, phone HOME unchanged | Yes | Yes | Yes | Yes | Yes |
+| DriveDeck / CarBridge package, signature and integrity verification | Yes | Yes | Yes | Yes | Yes |
+| Panel off, restoration on timeout and connection loss | Yes | Yes | Yes | Yes | Yes |
+| Isolated display group under actual phone PIN lock | Yes, group 1 | Yes, group 1 | Yes, group 1 | Yes, group 1 | No, group 0 |
 
-Проверка PIN-блокировки измеряет реальные состояния дисплеев: телефон выключен и защищён блокировкой, отдельный экран остаётся включённым. Содержимое произвольных сторонних приложений этим тестом не просматривается. На Android 17 прошивка оставляет обычный виртуальный экран в группе 0; приложение показывает отсутствие независимой блокировки и предлагает гашение панели HeadSwap. Обход PIN или отключение системной блокировки не применяются.
+PIN-lock verification measures actual display states: the phone is off and protected by the lock, while the separate display remains on. This test does not inspect the content of arbitrary third-party apps. On Android 17 the firmware leaves an ordinary virtual display in group 0; the app reports that independent locking is unavailable and offers HeadSwap panel dimming. PIN bypass and disabling system locking are not used.
 
-DriveDeck отдельно проверен на Android 14 в полноэкранном режиме: окно заполнилось изображением, одно касание настоящей кнопки «Домой» вернуло два ранее открытых приложения. CarBridge проверен как устанавливаемый и проверяемый компонент; это не утверждение о проверке всех его функций.
+DriveDeck was separately tested on Android 14 in fullscreen: the window filled with an image, and one tap of the actual Home button restored the two previously open apps. CarBridge was verified as an installable and verifiable component; this is not a claim that all its features were tested.
 
-Настоящее сопряжение с системной беспроводной отладкой через ответ в уведомлении завершилось статусом READY на Android 17. Дополнительно проверены действия уведомления, повтор после неверного кода, отмена и отклонение старого ответа. Полный сетевой цикл сопряжения на Android 13 не подтверждён: эмулятор потерял ADB во время подготовки. Уже завершённые проверки рабочего стола Android 13 от этого не изменились.
+Actual pairing with system wireless debugging via the notification reply reached READY on Android 17. Notification actions, retry after an incorrect code, cancellation, and rejection of an old reply were additionally checked. The complete network pairing cycle on Android 13 is not confirmed: the emulator lost ADB during preparation. Previously completed Android 13 desktop checks were unaffected.
 
-Матрица собиралась последовательно: общие проверки Android 13/14 выполнены на промежуточных сборках с повторением затронутых сценариев после изменений; Android 15 полностью проверен на сборке 19, Android 16 — на итоговой 21. Android 17 прошёл общие проверки и повторные проверки медиа, компонентов и шторки после изменений. Новая политика безопасного запуска помощника покрыта модульными тестами; нативный Samsung DeX, резервный запуск SecondaryLauncher через ADB и голосовой вход конкретной версии Яндекса требуют Samsung и установленных приложений.
+The matrix was assembled sequentially: common Android 13/14 checks ran on intermediate builds, with affected scenarios repeated after changes; Android 15 was fully checked on build19 and Android 16 on final build21. Android 17 passed common checks and repeated media, component, and notification shade checks after changes. The new safe assistant launch policy is covered by unit tests; native Samsung DeX, fallback SecondaryLauncher launch via ADB, and voice input for a particular Yandex version require Samsung hardware and installed apps.
 
-Локальные первичные результаты находятся в `artifacts/runtime-qa/0.6.0-input-matrix` рядом с репозиторием: по одному журналу на версию и проверку, `matrix-status.json` и SHA-256 использованных APK. Дополнительные результаты компонентов Android 13 — в `artifacts/components-20261109/final-qa-api33`.
+Local primary results are in `artifacts/runtime-qa/0.6.0-input-matrix` alongside the repository: one log per version and check, `matrix-status.json`, and SHA-256 hashes of the APKs used. Additional Android 13 component results are in `artifacts/components-20261109/final-qa-api33`.
 
-Эмуляторы не заменяют реальную проверку Bluetooth/Wi-Fi Direct, микрофона автомобиля, задержки его декодера, аппаратных кнопок конкретной магнитолы и обложек на приборной панели. Защищённые системные окна телефона вправе скрывать несистемные оверлеи, включая шторку на другом дисплее; при проверке шторки на телефоне должен быть обычный экран, например домашний.
+Emulators do not replace real verification of Bluetooth/Wi-Fi Direct, the vehicle microphone, decoder latency, hardware buttons of a particular head unit, and instrument-cluster artwork. Protected phone system windows may hide non-system overlays, including a shade on another display; when testing the shade, the phone must show an ordinary screen such as Home.
 
-## Новое оформление
+## New visual design
 
-По последнему выбору пользователя ресурс и изображение в документации заменены исходным `Headswap-desk.png` без изменения пикселей и прозрачности; SHA-256: `455c1cc851ae90c80f01e3e2e0d36124b22a057b7605c8ecb8f8c50fcd871302`. Иконка использует адаптивную рамку, а статусная и тематическая иконки — одноцветное изображение магнитолы и телефона. Цветные изображения отображаются без тонирования. Новый PNG проверен на main42; описанные ниже снимки build23 относятся к предыдущему изображению.
+Following the user's latest selection, the resource and documentation image were replaced with the original `Headswap-desk.png` without altering pixels or transparency; SHA-256: `455c1cc851ae90c80f01e3e2e0d36124b22a057b7605c8ecb8f8c50fcd871302`. The icon uses an adaptive frame; status and themed icons use a monochrome image of the head unit and phone. Color images are displayed without tinting. The new PNG was checked on main42; build23 screenshots described below refer to the previous image.
 
-На Android 14 итоговой сборки 23 проверены главный экран при ширине 360 dp, первый шаг настройки и раскрытое уведомление ввода кода. Проверены настоящая адаптивная иконка и общий для USB/Wi-Fi путь рендеринга заглушки в 1280×720, 1024×768 и 640×480. Изображение, название и статус не обрезаются. Кэш изображения ограничен 512×512 и повторно используется. Снимки и результат инструментальной проверки — в `artifacts/runtime-qa/0.6.0-branding` рядом с репозиторием. Полная функциональная матрица не повторялась ради изменения изображений.
+On Android 14 with final build23, the main screen at 360 dp width, first setup step, and expanded code-entry notification were checked. The actual adaptive icon and shared USB/Wi-Fi placeholder rendering path were verified at 1280×720, 1024×768, and 640×480. Image, title, and status are not clipped. The image cache is limited to 512×512 and reused. Screenshots and instrumentation results are in `artifacts/runtime-qa/0.6.0-branding` alongside the repository. The complete functional matrix was not repeated solely for image changes.
 
-## Повторный аудит после запроса перепроверить все требования
+## Repeat audit after the request to recheck all requirements
 
-Сборка 26 включает исправления, найденные повторным аудитом. Основной APK: `011d4f4782b98e4f214b341653d75f1398f4d7155e4abbcbbdfcc281f9e4b4be`. Сборка обоих APK успешна; 1217 модульных тестов, 1190 успешных, 27 пропущенных по прежней причине сертификатов AA, ошибок нет. Lint — 0 ошибок и 138 предупреждений. [Отчёт по каждому требованию](AUDIT-0.6.0.md) отдельно перечисляет неполные функции и аппаратные ограничения.
+Build26 includes fixes identified by the repeat audit. Main APK: `011d4f4782b98e4f214b341653d75f1398f4d7155e4abbcbbdfcc281f9e4b4be`. Both APKs built successfully; 1217 unit tests, 1190 passed, 27 skipped for the existing AA certificate reason, no errors. Lint: 0 errors and 138 warnings. [Requirement-by-requirement report](AUDIT-0.6.0.md) lists incomplete features and hardware limitations separately.
 
-Новые проверки используют реальные PendingIntent уведомления, собственные виртуальные дисплеи, отдельный APK компонента, MediaCodec и сокеты TCP. Для callback компонента признак готового беспроводного транспорта задаётся тестовым стендом: это проверяет запуск окна и диалог управления панелью, но не Bluetooth, Wi-Fi Direct или физическое питание телефона. Проверка обложек проходит через настоящий сериализатор `CarLifeSession` в записывающий тестовый приёмник USB/TCP6; это не проверка изображения на приборке.
+The new checks use actual notification PendingIntents, owned virtual displays, a separate component APK, MediaCodec, and TCP sockets. For the component callback, wireless transport readiness is supplied by the test harness: this checks window launch and the panel control dialog, not Bluetooth, Wi-Fi Direct, or actual phone power. Artwork verification goes through the real `CarLifeSession` serializer into a recording USB/TCP6 test receiver; it does not verify the image on the instrument cluster.
 
-В `surface-timing` EGL-производитель передаёт кадр со временем на 200 мс раньше подачи. Проверяются реальный выход MediaCodec, сохранение времени следующего кадра через ограничитель FPS, монотонный статический повтор и шкала времени приватного VirtualDisplay/ImageReader. Это проверка времени захвата и кодирования, а не измерение звука из динамика ГУ.
+In `surface-timing`, the EGL producer delivers a frame timestamped 200 ms before submission. The actual MediaCodec output, preservation of the next frame timestamp through the FPS limiter, monotonic static repeats, and the private VirtualDisplay/ImageReader timeline are checked. This verifies capture and encoding timing, not audio measured at the HU speaker.
 
-Первичные результаты повторных запусков находятся в `artifacts/runtime-qa/0.6.0-audit` рядом с репозиторием. Неудачные исходные запуски сохранены с номером сборки, а не удалены из истории. Полная предыдущая матрица не повторяется без причины: повторно выполняются затронутые новым кодом сценарии.
+Primary rerun results are in `artifacts/runtime-qa/0.6.0-audit` alongside the repository. Failed original runs are retained with their build numbers rather than removed from history. The entire previous matrix is not repeated without reason: scenarios affected by new code are rerun.
 
-### Завершённая контрольная точка перед адаптацией VDM
+### Completed checkpoint before VDM adaptation
 
-Основной APK build33: `e6e5b32dff72354005486f74e995a472502c4d559e14da44e6a627fdb704e021`. Private protocol17. Полная сборка прошла: 1217 модульных тестов, 1190 успешных, 27 прежних пропусков AA, 0 ошибок; lint — 0 ошибок, 138 предупреждений. Последующий QA build34 (`1277e22c45664a42058d33466c8e85915f7cf8362971bf4230fe5467d8cc939f`) исправляет только тестовый обработчик Predictive Back; основной APK не менялся.
+Main APK build33: `e6e5b32dff72354005486f74e995a472502c4d559e14da44e6a627fdb704e021`. Private protocol17. Full build passed: 1217 unit tests, 1190 passed, 27 existing AA skips, 0 errors; lint: 0 errors, 138 warnings. Subsequent QA build34 (`1277e22c45664a42058d33466c8e85915f7cf8362971bf4230fe5467d8cc939f`) fixes only the Predictive Back test handler; the main APK is unchanged.
 
-| Группа инструментальных проверок | Android 13 | 14 | 15 | 16 | 17 |
+| Instrumentation test group | Android 13 | 14 | 15 | 16 | 17 |
 |---|---|---|---|---|---|
-| Сопряжение: действия уведомления, устаревшие попытки, отключённые каналы | PASS | PASS | PASS | PASS | PASS |
-| Surface → GL → MediaCodec: исходный PTS, задержанный кадр, FPS gate | PASS | PASS | PASS | PASS | PASS |
-| Аппаратный ввод: два дочерних окна, rotary/OK, общая последовательность Back/Home | PASS | PASS | PASS | PASS | PASS |
-| Настоящий каталог: прокрутка, рамка, запуск, одиночный Back в дочернем окне, отказ старому callback | PASS | PASS | PASS | PASS | PASS |
-| Внешняя панель: Binder callback, Настройки, диалог панели, Back/rotary и устаревший диалог | PASS | PASS | PASS | PASS | PASS |
-| MediaSession → JPEG → MEDIA_INFO для USB/TCP6 | PASS | PASS | PASS | PASS | PASS |
-| Отключение беспроводного режима: закрытие listener/каналов без повторного запуска | PASS | PASS | PASS | PASS | PASS |
+| Pairing: notification actions, stale attempts, disabled channels | PASS | PASS | PASS | PASS | PASS |
+| Surface → GL → MediaCodec: original PTS, delayed frame, FPS gate | PASS | PASS | PASS | PASS | PASS |
+| Hardware input: two child windows, rotary/OK, shared Back/Home sequence | PASS | PASS | PASS | PASS | PASS |
+| Actual catalog: scrolling, frame, launch, single Back in child window, rejection of stale callback | PASS | PASS | PASS | PASS | PASS |
+| External panel: Binder callback, Settings, panel dialog, Back/rotary and stale dialog | PASS | PASS | PASS | PASS | PASS |
+| MediaSession → JPEG → MEDIA_INFO for USB/TCP6 | PASS | PASS | PASS | PASS | PASS |
+| Disable wireless mode: close listener/channels without restart | PASS | PASS | PASS | PASS | PASS |
 
-Четыре не затронутые последующими изменениями группы проверены на main26. Три группы ввода/каталога/панели повторены на main33, QA33–34; каталог на всех пяти версиях дополнительно проверен QA34 с публичным Predictive Back callback. Это 35 успешных сочетаний версии/группы, а не подтверждение всех аппаратных возможностей автомобиля. Точные исходные файлы и контрольные суммы независимо проверены в `artifacts/runtime-qa/0.6.0-audit/matrix-main33-qa34.json`.
+Four groups unaffected by subsequent changes were checked on main26. Three input/catalog/panel groups were repeated on main33, QA33–34; the catalog was additionally checked on all five versions with QA34 using the public Predictive Back callback. This represents 35 successful version/group combinations, not confirmation of every vehicle hardware capability. Exact source files and checksums were independently checked in `artifacts/runtime-qa/0.6.0-audit/matrix-main33-qa34.json`.
 
-Отдельная сравнительная проверка API33 показала: после старой raw-инъекции в нефокусируемого родителя за 2500 мс не зарегистрирован Back в дочерней Activity, её задача остаётся живой. Новый путь через зафиксированный callback собственного host достигает дочерней Activity с тем же тестовым обработчиком. Исходный timeout старого `onKeyUp`-маркера сам по себе не считается доказательством потери события: Android17 использует Predictive Back, это исправлено в QA.
+A separate comparative API33 check showed that after the old raw injection into a non-focusable parent, no Back was recorded in the child Activity within 2500 ms and its task remained alive. The new path through the pinned callback of the owned host reaches the child Activity with the same test handler. The original timeout of the old `onKeyUp` marker alone is not considered proof of a lost event: Android17 uses Predictive Back, which was corrected in QA.
 
-Эта контрольная точка сохранена до новой обязательной работы над VDM. Независимая блокировка Android17 здесь ещё не реализована; её отдельная проверка должна подтвердить PIN/keyguard телефона, новые кадры и касания на изолированном дисплее. Комплект не считается окончательно готовым к публикации.
+This checkpoint was retained before the new mandatory VDM work. Android17 independent locking is not yet implemented here; its separate verification must confirm phone PIN/keyguard, new frames, and touches on an isolated display. The kit is not considered finally ready for publication.
