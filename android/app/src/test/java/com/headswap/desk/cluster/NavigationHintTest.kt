@@ -25,6 +25,27 @@ class NavigationHintTest {
         assertNull(NavigationHintParser.parse("Поверните направо, затем через 400 м поверните налево", "", null, false))
     }
 
+    @Test fun handlesEnglishAndRussianSequencingWithoutBorrowingPreviewDistance() {
+        val expected = ClusterNavigationHint(AaMeta.T_RIGHT, "", 120)
+        for (instruction in listOf(
+            "In 120 m turn right, then in 400 m turn left",
+            "In 120 m turn right and then in 400 m turn left",
+            "Через 120 м поверните направо, ЗАТЕМ через 400 м поверните налево",
+        )) assertEquals(expected, NavigationHintParser.parse(instruction, "", null, false))
+        for (instruction in listOf(
+            "Turn right, then in 400 m turn left",
+            "Turn right and then in 400 m turn left",
+            "Поверните направо, ЗАТЕМ через 400 м поверните налево",
+        )) assertNull(NavigationHintParser.parse(instruction, "", null, false))
+    }
+
+    @Test fun sequencingTermsMustNotSplitInsideOtherWords() {
+        assertEquals(ClusterNavigationHint(AaMeta.T_RIGHT, "", 120),
+            NavigationHintParser.parse("Turn right at Northen in 120 m", "", null, false))
+        assertEquals(ClusterNavigationHint(AaMeta.T_RIGHT, "", 120),
+            NavigationHintParser.parse("Поверните направо у затемнения через 120 м", "", null, false))
+    }
+
     @Test fun onlyKnownGuidanceStreetFieldCanSupplyTheRoad() {
         assertEquals("улица 1905 года", NavigationHintParser.parse("120 м", "улица 1905 года", AaMeta.T_LEFT, true)?.road)
         assertEquals("", NavigationHintParser.parse("120 м", "улица 1905 года", AaMeta.T_LEFT, false)?.road)

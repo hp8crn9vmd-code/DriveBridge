@@ -10,7 +10,9 @@ internal data class ClusterNavigationHint(val nextTurn: Int, val road: String, v
 internal object NavigationHintParser {
     private val distance = Regex("""(?<![\p{L}\d.,])(\d+(?:[.,]\d+)?)\s*(километр(?:а|ов)?|метр(?:а|ов)?|км|м|kilomet(?:er|re)s?|met(?:er|re)s?|km|m|mi|miles?|ft|feet|yd|yards?)(?![\p{L}/])""", RegexOption.IGNORE_CASE)
     private val durationOrTotal = Regex("""(?:осталось|до (?:конца|финиша|прибытия|места назначения)|remaining|to destination)""", RegexOption.IGNORE_CASE)
-    private val nextInstruction = Regex("""(?:,?\s*затем\b|,?\s*(?:and\s+)?then\b)""", RegexOption.IGNORE_CASE)
+    // Explicit Unicode boundaries keep Cyrillic and English behavior consistent across JDKs.
+    // Do not split inside street names or other words containing a sequencing term.
+    private val nextInstruction = Regex("""(?:,?\s*(?<![\p{L}\p{M}\p{N}_])(?:затем|(?:and\s+)?then)(?![\p{L}\p{M}\p{N}_]))""", RegexOption.IGNORE_CASE)
     private val commands = listOf(
         """(?:развернитесь|разворот|(?:make a |take a )?u[- ]turn)""" to AaMeta.T_BACK,
         """(?:въезжайте на (?:круг|кольцо)|enter (?:the )?roundabout)""" to AaMeta.T_RING,
