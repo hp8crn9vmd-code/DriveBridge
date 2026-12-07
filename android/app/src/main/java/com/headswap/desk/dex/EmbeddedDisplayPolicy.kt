@@ -3,6 +3,13 @@ package com.headswap.desk.dex
 /** Limits for the two navigator tiles. Independent of phone display settings and parent geometry. */
 internal object EmbeddedDisplayPolicy {
     const val MAX_CHILDREN = 2
+    const val MAX_ANDROID_DESKTOP_CHILDREN = 3
+
+    fun childCapacity(mode: Int): Int = when (mode) {
+        DesktopModePolicy.ANDROID_DESKTOP -> MAX_ANDROID_DESKTOP_CHILDREN
+        DesktopModePolicy.DRIVEDECK -> MAX_CHILDREN
+        else -> 0
+    }
     @JvmOverloads fun displayFlags(sdkInt: Int, independentLock: Boolean = false): Int =
         DesktopModePolicy.displayFlags(DesktopModePolicy.DRIVEDECK, sdkInt, independentLock)
     const val MAX_WIDTH = 3840
@@ -46,9 +53,9 @@ internal object EmbeddedDisplayPolicy {
         }
     }
 
-    fun requireCapacity(existing: Int, fullscreen: Boolean = false) {
-        if (fullscreen) check(existing == 0) { "Full-screen window is already open" }
-        else check(existing in 0 until MAX_CHILDREN) { "At most two widgets can be active simultaneously" }
+    fun requireCapacity(existing: Int, fullscreen: Boolean = false, mode: Int = DesktopModePolicy.DRIVEDECK) {
+        if (fullscreen) check(existing == 0 && supportsChildren(mode)) { "Full-screen window is unavailable or already open" }
+        else check(existing in 0 until childCapacity(mode)) { "No embedded display slot is available" }
     }
 
     fun requireChildId(id: Int, parentId: Int) {

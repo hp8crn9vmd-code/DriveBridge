@@ -206,7 +206,7 @@ internal object EmbeddedSessionRegistry {
             if (fullscreen) {
                 EmbeddedGatewayPolicy.requireFullscreenCaller(active.mode, uid, android.os.Process.myUid())
                 if (leases.values.any { it.fullscreen }) throw FullscreenSlotBusyException()
-            } else EmbeddedGatewayPolicy.requireCanAllocate(leases.values.count { !it.fullscreen })
+            } else EmbeddedGatewayPolicy.requireCanAllocate(leases.values.count { !it.fullscreen }, active.mode)
             Lease(nextHandle.incrementAndGet(), uid, active, token, fullscreen, guidanceVisibility).also { leases[it.handle] = it }
         }
         lease.death = IBinder.DeathRecipient {

@@ -415,7 +415,7 @@ class DexUserService private constructor(private val context: Context, private v
                 if (fullscreen) check(EmbeddedDisplayPolicy.supportsChildren(parent.desktopMode)) { "Full-screen window requires Android Desktop or DriveDeck" }
                 check(!parent.children.containsKey(childToken)) { "Widget surface already registered" }
                 val siblings = parent.children.values.filter { it.fullscreen == fullscreen }
-                EmbeddedDisplayPolicy.requireCapacity(siblings.size, fullscreen)
+                EmbeddedDisplayPolicy.requireCapacity(siblings.size, fullscreen, parent.desktopMode)
                 EmbeddedDisplayPolicy.requirePixelBudget(siblings.sumOf { it.width.toLong() * it.height }, width, height, fullscreen)
                 lateinit var child: ChildSession
                 val death = IBinder.DeathRecipient {
@@ -424,7 +424,7 @@ class DexUserService private constructor(private val context: Context, private v
                         if (session === parent && parent.children[childToken] === child) releaseChild(parent, child)
                     }
                 }
-                val name = DesktopImePolicy.childName(fullscreen, parent.children.values.map { it.displayName })
+                val name = DesktopImePolicy.childName(fullscreen, parent.children.values.map { it.displayName }, parent.desktopMode)
                 child = ChildSession(parent.epoch, surface, childToken, death, width, height, density, fullscreen, name)
                 parent.children[childToken] = child
                 try {

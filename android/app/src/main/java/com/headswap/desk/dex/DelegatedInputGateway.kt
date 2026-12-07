@@ -47,9 +47,9 @@ internal class DelegatedInputGateway(context: Context,
         }
     }
 
-    @Synchronized fun beginGeneration(generation: Long, token: IBinder, allowFullscreen: Boolean) {
+    @JvmOverloads @Synchronized fun beginGeneration(generation: Long, token: IBinder, allowFullscreen: Boolean, mode: Int = DesktopModePolicy.DRIVEDECK) {
         displayWakeLocks.close()
-        registry.begin(generation, token, allowFullscreen)
+        registry.begin(generation, token, allowFullscreen, mode)
         vdmSession = null
         nativeProducerLifetime = null
         imeRoutes.clear()

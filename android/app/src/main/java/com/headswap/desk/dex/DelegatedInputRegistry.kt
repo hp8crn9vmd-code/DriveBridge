@@ -7,18 +7,20 @@ internal class DelegatedInputRegistry {
     private var expectedParentToken: Any? = null
     private var generation = 0L
     private var fullscreenAllowed = false
+    private var desktopMode = DesktopModePolicy.DRIVEDECK
     private val displays = mutableMapOf<Int, Entry>()
 
-    fun begin(generation: Long, parentToken: Any, allowFullscreen: Boolean = false) {
+    fun begin(generation: Long, parentToken: Any, allowFullscreen: Boolean = false, mode: Int = DesktopModePolicy.DRIVEDECK) {
         require(generation > 0)
         check(this.generation == 0L) { "Previous display is still active" }
         this.generation = generation
         fullscreenAllowed = allowFullscreen
+        desktopMode = mode
         expectedParentToken = parentToken
         displays.clear()
     }
 
-    fun deactivate() { generation = 0; expectedParentToken = null; displays.clear() }
+    fun deactivate() { generation = 0; expectedParentToken = null; fullscreenAllowed = false; desktopMode = DesktopModePolicy.DRIVEDECK; displays.clear() }
 
     fun registeredDisplayIds(): Set<Int> = displays.keys.toSet()
 
@@ -47,7 +49,7 @@ internal class DelegatedInputRegistry {
         if (fullscreen) check(fullscreenAllowed) { "Full-screen window requires DriveDeck" }
         check(id != parent && !displays.containsKey(id) && token != expectedParentToken &&
             displays.values.none { it.token == token }) { "Invalid widget display" }
-        EmbeddedDisplayPolicy.requireCapacity(displays.values.count { it.parent != null && it.fullscreen == fullscreen }, fullscreen)
+        EmbeddedDisplayPolicy.requireCapacity(displays.values.count { it.parent != null && it.fullscreen == fullscreen }, fullscreen, desktopMode)
         requireChildBudget(id, width, height, fullscreen)
         displays[id] = Entry(id, token, parent, width, height, fullscreen)
     }

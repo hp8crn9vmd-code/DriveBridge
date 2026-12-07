@@ -11,14 +11,14 @@ import android.view.WindowManager
 /** Display names also form part of Android 13/14's persisted per-display settings key.
  * Use one name per simultaneous viewport, not an increasing session or Android display ID. */
 internal object DesktopImePolicy {
-    private val tileNames = listOf("HeadSwap navigator widget A", "HeadSwap navigator widget B")
+    private val tileNames = listOf("HeadSwap navigator widget A", "HeadSwap navigator widget B", "HeadSwap navigator widget C")
     private const val fullscreenName = "HeadSwap fullscreen app"
     private val names = tileNames + fullscreenName + listOf(
         DesktopModePolicy.SAMSUNG_DEX, DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK
     ).map { "HeadSwap ${DesktopModePolicy.label(it)}" }
 
-    fun childName(fullscreen: Boolean, used: Collection<String>): String =
-        if (fullscreen) fullscreenName else tileNames.first { it !in used }
+    fun childName(fullscreen: Boolean, used: Collection<String>, mode: Int = DesktopModePolicy.DRIVEDECK): String =
+        if (fullscreen) fullscreenName else tileNames.take(EmbeddedDisplayPolicy.childCapacity(mode)).first { it !in used }
 
     fun isSupportedName(name: String): Boolean = name in names
 
