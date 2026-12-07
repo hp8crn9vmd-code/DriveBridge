@@ -46,7 +46,7 @@ public final class ProfileSession {
     /** Only one implemented SDK capability may be requested. An advertised unknown, reserved or composite bit is insufficient. */
     public boolean supports(int capability) {
         boolean implemented = capability == ProfileContract.CAP_LAUNCH_APP || capability == ProfileContract.CAP_OPEN_CATALOG ||
-                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS;
+                capability == ProfileContract.CAP_MEDIA || capability == ProfileContract.CAP_PROFILE_CHROME || capability == ProfileContract.CAP_NOTIFICATIONS || capability == ProfileContract.CAP_SPLIT;
         return implemented && (capabilities & capability) != 0;
     }
 
@@ -67,6 +67,23 @@ public final class ProfileSession {
     }
     public boolean canUseMedia() { return supports(ProfileContract.CAP_MEDIA); }
     public boolean canUseProfileChrome() { return supports(ProfileContract.CAP_PROFILE_CHROME); }
+
+    public boolean canUseSplit() { return canUseProfileChrome() && canLaunchApps() && supports(ProfileContract.CAP_SPLIT); }
+
+    /** Acceptance is not proof that a window was allocated. Call on a worker. */
+    public boolean setSplitLayout(boolean enabled, int dividerPermille, int dockHeightPx) {
+        if (!canUseSplit() || !ProfileContract.validSplitLayout(dividerPermille, dockHeightPx)) return false;
+        try { return remote.setSplitLayout(enabled, dividerPermille, dockHeightPx); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
+
+    /** Only explicit public launcher activities may be requested; the host revalidates the target. */
+    public boolean requestLaunchInPane(int pane, String packageName, String activityName) {
+        if (!canUseSplit() || !ProfileContract.validPane(pane) || packageName == null || packageName.trim().isEmpty() ||
+                activityName == null || activityName.trim().isEmpty() || packageName.length() > 255 || activityName.length() > 512) return false;
+        try { return remote.requestLaunchInPane(pane, packageName, activityName); }
+        catch (RemoteException | RuntimeException unavailable) { return false; }
+    }
 
     /** Reports this profile's full layout. Hiding the target reveals the profile without ending the target task.
      * Dock height is measured in this Activity's display pixels; 0 is allowed for auto-hide. Call on a worker. */

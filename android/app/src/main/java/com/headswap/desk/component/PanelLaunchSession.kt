@@ -24,6 +24,8 @@ internal class PanelLaunchSession(
     private val chromeVisible: () -> Boolean = { false },
     private val onDashboardAction: (Int) -> Unit = {},
     private val onDashboardLayout: (Boolean, Boolean, Boolean, Int) -> Unit = { _, _, _, _ -> },
+    private val onSplitLayout: ((Boolean, Int, Int) -> Unit)? = null,
+    private val onPaneLaunch: ((Int, ComponentName) -> Unit)? = null,
     private val onCatalog: () -> Unit,
     private val onLaunch: (ComponentName) -> Unit,
 ) : IDesktopPanelSession.Stub() {
@@ -42,10 +44,11 @@ internal class PanelLaunchSession(
         attachedMedia = DesktopComponents.mediaAllowed(app, entry)
         val mediaCap = if (attachedMedia) ProfileContract.CAP_MEDIA else 0
         val chromeCap = if (entry.profileChrome) ProfileContract.CAP_PROFILE_CHROME else 0
+        val splitCap = if (splitAvailable()) ProfileContract.CAP_SPLIT else 0
         intent.putExtra(ProfileContract.EXTRA_SESSION, Bundle().apply {
             putInt(ProfileContract.API_KEY, ProfileContract.API_MAJOR)
             putInt(ProfileContract.CAPABILITIES_KEY, com.headswap.desk.notify.HuNotificationFeature.capabilities(
-                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or ProfileContract.CAP_NOTIFICATIONS))
+                ProfileContract.CAP_LAUNCH_APP or ProfileContract.CAP_OPEN_CATALOG or mediaCap or chromeCap or splitCap or ProfileContract.CAP_NOTIFICATIONS))
             putBinder(ProfileContract.BINDER_KEY, this@PanelLaunchSession)
         })
     }
@@ -67,6 +70,21 @@ internal class PanelLaunchSession(
         if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
         val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
         return submit({ (!entry.profileChrome || chromeVisible()) && publicLauncher(target) }) { onLaunch(target) }
+    }
+
+    private fun splitAvailable(): Boolean =
+        OfficialLauncher.matches(entry) && onSplitLayout != null && onPaneLaunch != null
+
+    override fun setSplitLayout(enabled: Boolean, dividerPermille: Int, dockHeightPx: Int): Boolean {
+        if (!splitAvailable() || !ProfileContract.validSplitLayout(dividerPermille, dockHeightPx)) return false
+        return chromeRequest(layout = true) { onSplitLayout?.invoke(enabled, dividerPermille, dockHeightPx) }
+    }
+
+    override fun requestLaunchInPane(pane: Int, packageName: String?, activityName: String?): Boolean {
+        if (!splitAvailable() || !ProfileContract.validPane(pane)) return false
+        if (!gate.reserve(Binder.getCallingUid(), packageName, activityName, SystemClock.elapsedRealtime())) return false
+        val target = ComponentName(requireNotNull(packageName), requireNotNull(activityName))
+        return submit({ chromeVisible() && publicLauncher(target) }) { onPaneLaunch?.invoke(pane, target) }
     }
 
     override fun requestCatalog(): Boolean {
