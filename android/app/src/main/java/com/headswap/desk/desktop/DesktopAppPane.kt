@@ -299,7 +299,7 @@ internal class DesktopAppPane(
                     }
                     output.appPackage = entry.packageName
                     output.dashboardTarget = target
-                    main.post { if (!output.retired && request == serial) onOpened() }
+                    awaitDashboardPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 12000L)
                     return@execute
                 }
                 if (publicLaunch) {
@@ -338,6 +338,25 @@ internal class DesktopAppPane(
                         if (fullscreenDriveDeck) { wanted = null; request++ } else home()
                         onError("Could not open “${entry.label}” on the desktop.")
                     }
+                }
+            }
+        }
+    }
+
+    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long) {
+        if (output.retired || current !== output || request != serial || output.handle <= 0) return
+        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
+        when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
+            DashboardPlacement.Decision.CONFIRMED -> main.post {
+                if (!output.retired && current === output && request == serial) onOpened()
+            }
+            DashboardPlacement.Decision.WAIT -> work.schedule({
+                awaitDashboardPlacement(output, entry, serial, deadline)
+            }, 250, TimeUnit.MILLISECONDS)
+            DashboardPlacement.Decision.EXPIRED -> main.post {
+                if (!output.retired && current === output && request == serial) {
+                    closeApp()
+                    onError("Application did not appear in its desktop window.")
                 }
             }
         }

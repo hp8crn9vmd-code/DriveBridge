@@ -69,6 +69,7 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var splitRatio = 500
     private var focusedPane = ProfileContract.PANE_FIRST
     private val splitLaunchSerial = LongArray(2)
+    private val splitObservationRevision = java.util.concurrent.atomic.AtomicLong()
     private val secondGuidance = GuidancePaneVisibility()
     @Volatile private var dashboard = false
     @Volatile private var musicVisible = true
@@ -722,6 +723,7 @@ class AndroidDesktopActivity : Activity() {
         val current = { visible && dashboard && !isDestroyed && !isFinishing && panelPlaced &&
             panelSession === session && CarLifeState.running && ownsDisplay() }
         val targetPane = if (paneIndex == ProfileContract.PANE_SECOND) secondPane else pane
+        splitObservationRevision.incrementAndGet()
         val serial = ++splitLaunchSerial[paneIndex]
         val stillCurrent = { current() && (paneIndex == ProfileContract.PANE_FIRST || splitEnabled) }
         val launch = DesktopAppPane.DashboardLaunch(owner, allowTaskMove, stillCurrent) {
@@ -745,12 +747,13 @@ class AndroidDesktopActivity : Activity() {
     }
 
     private fun observedSplitStatus(): Bundle? {
+        val revision = splitObservationRevision.get()
         val enabled = splitEnabled
         val ratio = splitRatio
         val shown = targetVisible
         val first = if (enabled) pane.observedDashboardTarget() else null
         val second = if (enabled) secondPane.observedDashboardTarget() else null
-        if (enabled != splitEnabled || ratio != splitRatio || shown != targetVisible) return null
+        if (revision != splitObservationRevision.get() || enabled != splitEnabled || ratio != splitRatio || shown != targetVisible) return null
         return Bundle().apply {
             putBoolean(ProfileContract.SPLIT_ENABLED, enabled)
             putBoolean(ProfileContract.SPLIT_VISIBLE, shown)
@@ -764,6 +767,7 @@ class AndroidDesktopActivity : Activity() {
         if (splitEnabled && focusedPane == ProfileContract.PANE_SECOND) secondPane else pane
 
     private fun clearSplit() {
+        splitObservationRevision.incrementAndGet()
         splitEnabled = false
         focusedPane = ProfileContract.PANE_FIRST
         splitLaunchSerial[0]++
@@ -788,6 +792,7 @@ class AndroidDesktopActivity : Activity() {
             showError("Not enough display space for two application windows and the dock.")
             return
         }
+        splitObservationRevision.incrementAndGet()
         splitRatio = ratio
         dockHeightPx = dockPx
         splitEnabled = true
@@ -837,7 +842,10 @@ class AndroidDesktopActivity : Activity() {
         if (splitEnabled && (split == null || split.dock.height == 0)) clearSplit()
         if (splitEnabled && split != null) {
             profileExposed = !targetVisible || split.dock.height > 0
-            appsWindow.layoutParams = FrameLayout.LayoutParams(width, height - split.dock.height, Gravity.TOP or Gravity.LEFT)
+            val outer = appsWindow.layoutParams as FrameLayout.LayoutParams
+            val gravity = Gravity.TOP or Gravity.LEFT
+            if (outer.width != width || outer.height != height - split.dock.height || outer.gravity != gravity)
+                appsWindow.layoutParams = FrameLayout.LayoutParams(width, height - split.dock.height, gravity)
             fun place(view: View, bounds: SplitViewport.Bounds) {
                 val old = view.layoutParams as FrameLayout.LayoutParams
                 if (old.width != bounds.width || old.height != bounds.height || old.leftMargin != bounds.left || old.topMargin != bounds.top) {

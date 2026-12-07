@@ -1,7 +1,7 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy, fix/ci-runtime-recovery, fix/official-launcher-integration, fix/launcher-split-foundation, fix/launcher-three-pane-capacity, fix/launcher-split-api, fix/launcher-live-split, fix/launcher-session-verification]
+    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy, fix/ci-runtime-recovery, fix/official-launcher-integration, fix/launcher-split-foundation, fix/launcher-three-pane-capacity, fix/launcher-split-api, fix/launcher-live-split, fix/launcher-session-verification, fix/launcher-verified-sequencing]
   workflow_dispatch:
 permissions:
   contents: read
@@ -88,7 +88,7 @@ jobs:
           cp tools/.companion-ci/verified.apk android/app/build/ci-fixtures/verified-production.apk
           rm -rf tools/.companion-ci
       - name: Additional quality checks
-        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy' || github.ref == 'refs/heads/fix/ci-runtime-recovery' || github.ref == 'refs/heads/fix/official-launcher-integration' || github.ref == 'refs/heads/fix/launcher-split-foundation' || github.ref == 'refs/heads/fix/launcher-three-pane-capacity' || github.ref == 'refs/heads/fix/launcher-split-api' || github.ref == 'refs/heads/fix/launcher-live-split' || github.ref == 'refs/heads/fix/launcher-session-verification'
+        if: github.ref == 'refs/heads/fix/drivedeck-local-preparation' || github.ref == 'refs/heads/fix/runtime-evidence-and-wireless' || github.ref == 'refs/heads/fix/component-upgrade-policy' || github.ref == 'refs/heads/fix/ci-runtime-recovery' || github.ref == 'refs/heads/fix/official-launcher-integration' || github.ref == 'refs/heads/fix/launcher-split-foundation' || github.ref == 'refs/heads/fix/launcher-three-pane-capacity' || github.ref == 'refs/heads/fix/launcher-split-api' || github.ref == 'refs/heads/fix/launcher-live-split' || github.ref == 'refs/heads/fix/launcher-session-verification' || github.ref == 'refs/heads/fix/launcher-verified-sequencing'
         working-directory: android
         run: ./gradlew --no-daemon :desktop-panel-sdk:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
       - name: Prepare consistently signed runtime fixtures
