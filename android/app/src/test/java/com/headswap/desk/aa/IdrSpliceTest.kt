@@ -217,7 +217,7 @@ class IdrSpliceTest {
         val sps = IdrSplice.parseSps(hex("6742c00adb11ec0440000003004000000f03c489b8"))
         assertEquals(2, sps.maxRef)
         assertNotNull(IdrSplice.unsupported(sps, IdrSplice.parsePps(hex("68ca83cb20"))))
-        assertEquals("кадров AA ещё не было", sp.blocker())
+        assertEquals("no AA frames yet", sp.blocker())
     }
 }
 
