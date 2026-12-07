@@ -2,23 +2,23 @@ package com.headswap.desk.aa
 
 import java.util.ArrayDeque
 
-/** Откуда брать звук для микрофона AA. */
+/** Audio source for AA microphone. */
 enum class MicMode(val key: String, val label: String) {
-    /** Только микрофон ГУ (запрос записи по CarLife); нет данных - ждём дальше. */
-    CAR("car", "машина"),
+    /** Head unit microphone only (record request through CarLife); keep waiting if no data. */
+    CAR("car", "car"),
 
-    /** Только микрофон телефона. */
-    PHONE("phone", "телефон"),
+    /** Phone microphone only. */
+    PHONE("phone", "phone"),
 
-    /** Сначала ГУ; если за HU_TIMEOUT_MS нет данных - микрофон телефона. */
-    AUTO("auto", "авто");
+    /** Head unit first; use phone microphone if no data within HU_TIMEOUT_MS. */
+    AUTO("auto", "auto");
 
     companion object {
         fun parse(key: String?): MicMode = values().firstOrNull { it.key == key } ?: AUTO
     }
 }
 
-/** Формат микрофона AA (MicCaptureFormat в headunit-revived): PCM 16 кГц 16 бит моно, кадры по 2048 сэмплов. */
+/** AA microphone format (MicCaptureFormat in headunit-revived): PCM 16 kHz, 16-bit mono, 2048 samples per frame. */
 object AaMicFormat {
     const val SAMPLE_RATE = 16000
     const val BITS = 16
@@ -27,10 +27,10 @@ object AaMicFormat {
     const val CHUNK_FRAMES = 2048
     const val CHUNK_BYTES = CHUNK_FRAMES * 2
 
-    /** Длительность n байт PCM в микросекундах. */
+    /** Duration of n PCM bytes in microseconds. */
     fun usForBytes(n: Int): Long = n * 1_000_000L / BYTES_PER_SEC
 
-    /** Тело MEDIA_DATA на канале MIC: [timestamp u64 BE, мкс][PCM]. */
+    /** MEDIA_DATA body on MIC channel: [timestamp u64 BE, us][PCM]. */
     fun dataPayload(tsUs: Long, pcm: ByteArray): ByteArray {
         val out = ByteArray(8 + pcm.size)
         for (i in 0 until 8) out[i] = (tsUs ushr (56 - 8 * i)).toByte()
@@ -39,30 +39,30 @@ object AaMicFormat {
     }
 }
 
-/** Телефон просит у ГУ микрофон (MicrophoneRequest). Реализует ядро моста. */
+/** Phone requests head unit microphone (MicrophoneRequest). Implemented by bridge core. */
 interface AaMicSink {
-    /** true = принято, PCM пойдёт через AaPeer.sendMicPcm. false = отказ (телефону уйдёт ошибка). */
+    /** True means accepted, PCM will use AaPeer.sendMicPcm. False means rejected (error sent to phone). */
     fun onMicOpen(): Boolean
 
     fun onMicClose(why: String)
 }
 
-/** Источник звука на телефоне (AudioRecord). */
+/** Phone audio source (AudioRecord). */
 interface PhoneMic {
-    /** Начать запись; sink получает PCM16 mono 16 кГц. false = не запустилось (нет разрешения и т.п.). */
+    /** Start recording; sink receives PCM16 mono 16 kHz. False means startup failed (missing permission, etc.). */
     fun start(sink: (ByteArray) -> Unit): Boolean
 
     fun stop()
 }
 
 /**
- * Поток микрофона к телефону: нарезка PCM на кадры по 4096 Б (2048 сэмплов, ровно 128 мс, как требует гайд
- * Google и делает headunit-revived), окно maxUnacked из MicrophoneRequest, подтверждения Ack.
+ * Microphone stream to phone: split PCM into 4096-byte frames (2048 samples, exactly 128 ms, as required by the
+ * Google guide and implemented by headunit-revived), maxUnacked window from MicrophoneRequest, Ack confirmations.
  *
- * Отправка кадров не блокирует: emit только ставит сообщение в очередь AAP. До activate() кадры копятся
- * (ответ MicrophoneResponse должен уйти раньше первых DATA). Хвост < 4096 Б при закрытии отбрасывается
- * (не дополняется нулями). Лишние кадры сверх окна ждут в очереди до maxPending, дальше OVERFLOW:
- * зависшего телефона не копим, сессию закрывает вызывающий.
+ * Frame transmission is nonblocking: emit only enqueues the AAP message. Frames accumulate until activate()
+ * (MicrophoneResponse must precede first DATA). A tail shorter than 4096 bytes is discarded on close
+ * (no zero padding). Frames beyond the window wait up to maxPending in the queue, then OVERFLOW:
+ * do not accumulate data for a stalled phone; caller closes the session.
  */
 class AaMicUplink(
     private val emit: (sessionId: Int, tsUs: Long, pcm: ByteArray) -> Unit,
@@ -72,7 +72,7 @@ class AaMicUplink(
 
     class Summary(val sessionId: Int, val bytesIn: Long, val chunksSent: Long, val chunksAcked: Long, val discardedBytes: Long) {
         override fun toString() =
-            "сессия $sessionId: принято ${bytesIn} Б, кадров отправлено $chunksSent, подтверждено $chunksAcked, отброшено ${discardedBytes} Б"
+            "session $sessionId: received ${bytesIn} bytes, frames sent $chunksSent, acknowledged $chunksAcked, discarded ${discardedBytes} bytes"
     }
 
     private class Chunk(val tsUs: Long, val pcm: ByteArray)
@@ -96,9 +96,9 @@ class AaMicUplink(
     val sessionId: Int get() = synchronized(lock) { sid }
 
     fun open(sessionId: Int, window: Int) {
-        require(window in 1..4096) { "maxUnacked $window вне 1..4096" }
+        require(window in 1..4096) { "maxUnacked $window outside 1..4096" }
         synchronized(lock) {
-            check(!open) { "микрофонная сессия уже открыта" }
+            check(!open) { "microphone session already open" }
             open = true
             ready = false
             sid = sessionId
@@ -113,7 +113,7 @@ class AaMicUplink(
         }
     }
 
-    /** MicrophoneResponse(успех) поставлен в очередь: можно слать данные. */
+    /** MicrophoneResponse(success) enqueued: data may be sent. */
     fun activate() {
         synchronized(lock) {
             if (!open) return
@@ -122,7 +122,7 @@ class AaMicUplink(
         }
     }
 
-    /** pcm = PCM16 LE mono; capturedAtUs = момент захвата первого байта (мкс, часовой механизм телефона). */
+    /** pcm = PCM16 LE mono; capturedAtUs = first-byte capture time (us, phone clock). */
     fun feed(pcm: ByteArray, capturedAtUs: Long): Feed {
         synchronized(lock) {
             if (!open) return Feed.CLOSED
@@ -148,7 +148,7 @@ class AaMicUplink(
         }
     }
 
-    /** Ack телефона: count принятых сообщений сессии sessionId. false = не наш/лишний ack. */
+    /** Phone Ack: count of accepted messages in sessionId. False means wrong or excess ack. */
     fun ack(sessionId: Int, count: Int): Boolean {
         synchronized(lock) {
             if (!open || sessionId != sid || count <= 0 || count > inFlight) return false
@@ -159,7 +159,7 @@ class AaMicUplink(
         }
     }
 
-    /** Закрыть сессию; null, если она не была открыта. Невышедшее отбрасывается. */
+    /** Close session; null if not open. Discard unsent data. */
     fun close(): Summary? {
         synchronized(lock) {
             if (!open) return null
@@ -182,38 +182,38 @@ class AaMicUplink(
     }
 
     companion object {
-        /** Четыре кадра по 128 мс: застрявший телефон прерывает сессию, а не растит задержку. */
+        /** Four 128 ms frames: stalled phone terminates session instead of increasing latency. */
         const val MAX_PENDING_CHUNKS = 4
     }
 }
 
-/** Отменяемая отложенная задача (для таймера fallback). */
+/** Cancelable delayed task (fallback timer). */
 fun interface MicTimerHandle {
     fun cancel()
 }
 
 /**
- * Маршрутизация микрофона AA: кто и откуда даёт звук.
- *  - open от AA: режим CAR/AUTO просят запись у ГУ (CarLife MIC_RECORD_RECOG_START), PHONE сразу пишет с телефона;
- *  - данные ГУ (VR 0x58001) идут в AA; в AUTO без данных за huTimeoutMs - fallback на микрофон телефона;
- *  - close от AA или потеря CarLife: остановить запись на ГУ (MIC_RECORD_END) / на телефоне.
- * Без Android: всё внешнее приходит лямбдами. Лог: префикс MIC.
+ * AA microphone routing: audio provider and source.
+ *  - AA open: CAR/AUTO request head unit recording (CarLife MIC_RECORD_RECOG_START), PHONE records on phone immediately;
+ *  - head unit data (VR 0x58001) goes to AA; AUTO falls back to phone microphone after huTimeoutMs without data;
+ *  - AA close or CarLife loss: stop recording on head unit (MIC_RECORD_END) or phone.
+ * No Android dependencies: external operations supplied as lambdas. Log prefix: MIC.
  */
 class AaMicRouter(
     private val log: (String, Boolean) -> Unit,
     private val mode: () -> MicMode,
-    /** Есть живая CarLife-сессия (после START), у ГУ можно просить запись. */
+    /** Live CarLife session exists (after START), head unit recording can be requested. */
     private val huLinkUp: () -> Boolean,
-    /** Запрос записи у ГУ: true = старт, false = стоп. false в ответе = отправить не удалось. */
+    /** Head unit recording request: true starts, false stops. False result means send failed. */
     private val huRecord: (start: Boolean) -> Boolean,
     private val phone: () -> PhoneMic?,
-    /** PCM -> телефону (AapSession.sendMicPcm). */
+    /** PCM -> phone (AapSession.sendMicPcm). */
     private val toAa: (pcm: ByteArray, capturedAtUs: Long) -> Unit,
     private val schedule: (delayMs: Long, task: Runnable) -> MicTimerHandle,
     private val nowMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val nowUs: () -> Long = { System.nanoTime() / 1_000 },
     private val huTimeoutMs: Long = HU_TIMEOUT_MS,
-    /** Baidu MD (ReceiveDataThread.FILTER_PAKCAGE_NUM) выбрасывает первые 20 пакетов VR после старта записи. */
+    /** Baidu MD (ReceiveDataThread.FILTER_PAKCAGE_NUM) discards first 20 VR packets after recording starts. */
     private val huSkipPackets: Int = HU_SKIP_PACKETS,
 ) {
     enum class State { IDLE, HU_WAIT, HU, PHONE }
@@ -240,12 +240,12 @@ class AaMicRouter(
     val bytesFromHu: Long get() = synchronized(lock) { huBytes }
     val bytesFromPhone: Long get() = synchronized(lock) { phoneBytes }
 
-    /** Телефон открыл микрофон. false = отказ (в режиме CAR нет CarLife, в PHONE не запустился AudioRecord). */
+    /** Phone opened microphone. False means rejection (no CarLife in CAR mode or AudioRecord startup failed in PHONE). */
     fun open(): Boolean {
         synchronized(lock) {
             if (state != State.IDLE) {
-                log("MIC open при уже открытом (${state}): закрываю прошлый", true)
-                stopLocked("повторный open")
+                log("MIC open while already open (${state}): closing previous session", true)
+                stopLocked("repeated open")
             }
             val m = mode()
             openMode = m
@@ -262,23 +262,23 @@ class AaMicRouter(
             fellBack = false
             huSilentLogged = false
             val link = huLinkUp()
-            log("MIC open от AA: режим=${m.label}, CarLife ${if (link) "жив" else "не готов"}", true)
+            log("MIC open from AA: mode=${m.label}, CarLife ${if (link) "alive" else "not ready"}", true)
             when (m) {
-                MicMode.PHONE -> return startPhoneLocked("режим «телефон»")
+                MicMode.PHONE -> return startPhoneLocked("phone mode")
                 MicMode.CAR -> {
                     if (!link) {
-                        log("MIC отказ: режим «машина», а CarLife-сессии нет", true)
+                        log("MIC rejected: car mode without CarLife session", true)
                         return false
                     }
                     if (!requestHuLocked()) {
-                        log("MIC отказ: запрос записи к ГУ не ушёл", true)
+                        log("MIC rejected: head unit recording request not sent", true)
                         return false
                     }
                     return true
                 }
                 MicMode.AUTO -> {
                     if (link && requestHuLocked()) return true
-                    return startPhoneLocked("авто: ГУ недоступен")
+                    return startPhoneLocked("auto: head unit unavailable")
                 }
             }
         }
@@ -291,22 +291,22 @@ class AaMicRouter(
         }
     }
 
-    /** CarLife-сессия закрыта (USB оборван): запись на ГУ пропала, в AUTO переходим на телефон. */
+    /** CarLife session closed (USB disconnected): head unit recording lost; AUTO switches to phone. */
     fun onCarlifeLost() {
         synchronized(lock) {
             if (state != State.HU_WAIT && state != State.HU) return
-            log("MIC: CarLife закрыт во время записи с ГУ (получено $huBytes Б)", true)
+            log("MIC: CarLife closed during head unit recording (received $huBytes bytes)", true)
             timer?.cancel()
             timer = null
             if (openMode == MicMode.AUTO) {
                 fellBack = true
                 state = State.IDLE
-                startPhoneLocked("ГУ отключился")
+                startPhoneLocked("head unit disconnected")
             }
         }
     }
 
-    /** PCM от ГУ (VR 0x58001, тело сообщения). */
+    /** PCM from head unit (VR 0x58001, message body). */
     fun onHuData(pcm: ByteArray) {
         val captured: Long
         synchronized(lock) {
@@ -316,13 +316,13 @@ class AaMicRouter(
                     timer?.cancel()
                     timer = null
                     huLastLogAt = nowMs()
-                    log("MIC: ГУ прислал первые данные: ${pcm.size} Б спустя ${nowMs() - huReqAt} мс после запроса", true)
+                    log("MIC: head unit sent first data: ${pcm.size} bytes ${nowMs() - huReqAt} ms after request", true)
                 }
                 State.HU -> {}
                 else -> {
                     if (!huIgnoredLogged) {
                         huIgnoredLogged = true
-                        log("MIC: данные ГУ (${pcm.size} Б) при состоянии $state игнорирую", false)
+                        log("MIC: ignoring head unit data (${pcm.size} bytes) in state $state", false)
                     }
                     return
                 }
@@ -336,7 +336,7 @@ class AaMicRouter(
             val t = nowMs()
             if (t - huLastLogAt >= 1000) {
                 val dt = (t - huLastLogAt) / 1000.0
-                log("MIC: с ГУ ${huBytes} Б (+%.0f Б/с, ждём ${AaMicFormat.BYTES_PER_SEC}), пакетов $huPackets, последний ${pcm.size} Б".format((huBytes - huLastLogBytes) / dt), true)
+                log("MIC: from head unit ${huBytes} bytes (+%.0f bytes/s, expected ${AaMicFormat.BYTES_PER_SEC}), packets $huPackets, last ${pcm.size} bytes".format((huBytes - huLastLogBytes) / dt), true)
                 huLastLogAt = t
                 huLastLogBytes = huBytes
             }
@@ -360,7 +360,7 @@ class AaMicRouter(
         state = State.HU_WAIT
         huReqAt = nowMs()
         val g = gen
-        log("MIC: запросила запись у ГУ (MIC_RECORD_RECOG_START), жду данные ${huTimeoutMs} мс", true)
+        log("MIC: requested head unit recording (MIC_RECORD_RECOG_START), waiting ${huTimeoutMs} ms for data", true)
         timer = schedule(huTimeoutMs, Runnable { onHuTimeout(g) })
         return true
     }
@@ -369,14 +369,14 @@ class AaMicRouter(
         synchronized(lock) {
             if (g != gen || state != State.HU_WAIT) return
             if (openMode == MicMode.AUTO) {
-                log("MIC: ГУ молчит ${huTimeoutMs} мс (данных 0 Б, пакетов $huPackets): fallback на микрофон телефона", true)
+                log("MIC: no head unit data for ${huTimeoutMs} ms (0 bytes, $huPackets packets): fallback to phone microphone", true)
                 huRecord(false)
                 fellBack = true
                 state = State.IDLE
-                startPhoneLocked("fallback: ГУ не прислал данных")
+                startPhoneLocked("fallback: no head unit data")
             } else if (!huSilentLogged) {
                 huSilentLogged = true
-                log("MIC: ГУ молчит ${huTimeoutMs} мс, режим «машина»: fallback выключен, жду дальше", true)
+                log("MIC: no head unit data for ${huTimeoutMs} ms, car mode: fallback disabled, keep waiting", true)
             }
         }
     }
@@ -384,7 +384,7 @@ class AaMicRouter(
     private fun startPhoneLocked(reason: String): Boolean {
         val p = phone()
         if (p == null) {
-            log("MIC: микрофон телефона недоступен ($reason)", true)
+            log("MIC: phone microphone unavailable ($reason)", true)
             return false
         }
         state = State.PHONE
@@ -392,16 +392,16 @@ class AaMicRouter(
         val ok = try {
             p.start { onPhoneData(it) }
         } catch (e: Exception) {
-            log("MIC: микрофон телефона не запустился: ${e.javaClass.simpleName}: ${e.message}", true)
+            log("MIC: phone microphone failed to start: ${e.javaClass.simpleName}: ${e.message}", true)
             false
         }
         if (!ok) {
             state = State.IDLE
             phoneStarted = false
-            log("MIC: микрофон телефона не запустился ($reason)", true)
+            log("MIC: phone microphone failed to start ($reason)", true)
             return false
         }
-        log("MIC: источник = микрофон телефона ($reason)", true)
+        log("MIC: source = phone microphone ($reason)", true)
         return true
     }
 
@@ -411,7 +411,7 @@ class AaMicRouter(
         timer = null
         gen++
         if (was == State.HU_WAIT || was == State.HU) {
-            log("MIC: останавливаю запись на ГУ (MIC_RECORD_END)", true)
+            log("MIC: stopping head unit recording (MIC_RECORD_END)", true)
             huRecord(false)
         }
         if (phoneStarted) {
@@ -423,15 +423,15 @@ class AaMicRouter(
         }
         state = State.IDLE
         log(
-            "MIC close ($why): был $was, с ГУ ${huBytes} Б ($huPackets пакетов), с телефона ${phoneBytes} Б, " +
-                "длительность ${nowMs() - openedAt} мс${if (fellBack) ", был fallback" else ""}", true
+            "MIC close ($why): was $was, from head unit ${huBytes} bytes ($huPackets packets), from phone ${phoneBytes} bytes, " +
+                "duration ${nowMs() - openedAt} ms${if (fellBack) ", fallback occurred" else ""}", true
         )
     }
 
     companion object {
         const val HU_TIMEOUT_MS = 2000L
 
-        /** 0: пакеты ГУ не режем. У Baidu 20, но размер пакета ГУ Honda неизвестен (при 4096 Б это 2,5 с речи). */
+        /** 0: do not discard head unit packets. Baidu uses 20, but Honda head unit packet size is unknown (at 4096 bytes this is 2.5 s of speech). */
         const val HU_SKIP_PACKETS = 0
     }
 }
