@@ -61,5 +61,42 @@ fun main() {
     val workers = (1..4).map { Thread { repeat(100) { concurrent.completed(20,0,1,2,1,true) } } }
     workers.forEach { it.start() }; workers.forEach { it.join() }
     verify(concurrent.retire(20)!!.contains("count=400 errors=0"))
+    val terminal = DesktopInputDiagnostics("test")
+    terminal.begin(30)
+    terminal.completed(30,0,1,2,0,true)
+    verify(terminal.close()!!.endsWith("windowEnd=closed"))
+    verify(terminal.close()==null)
+    verify(terminal.begin(31)==null)
+    verify(terminal.completed(31,0,1,2,0,true)==null)
+    verify(terminal.flush(31)==null)
+    verify(terminal.retire(31)==null)
+    val retired = DesktopInputDiagnostics("test")
+    retired.begin(40)
+    retired.retire(40)
+    verify(retired.begin(40)==null)
+    verify(retired.completed(40,0,1,2,0,true)==null)
+    retired.begin(41)
+    retired.completed(41,0,1,2,0,true)
+    val replacement = retired.begin(42)!!
+    verify(replacement.contains("generation=41 count=1 errors=0"))
+    verify(replacement.endsWith("windowEnd=replaced"))
+    verify(replacement.contains("timingScope=connector_rpc"))
+    verify(retired.completed(41,0,1,2,0,false)==null)
+    retired.completed(42,0,1,2,0,true)
+    verify(retired.close()!!.contains("generation=42 count=1 errors=0"))
+    val beforeBegin = DesktopInputDiagnostics("test")
+    verify(beforeBegin.close()==null)
+    beforeBegin.begin(1)
+    verify(beforeBegin.completed(1,0,1,2,0,true)==null)
+    // Both orderings of the begin/close race must end in terminal state.
+    repeat(100) {
+        val race = DesktopInputDiagnostics("test")
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val a = Thread { gate.await(); race.begin(1); race.completed(1,0,1,2,0,true) }
+        val b = Thread { gate.await(); race.close() }
+        a.start(); b.start(); gate.countDown(); a.join(); b.join()
+        check(race.close()==null && race.begin(2)==null && race.completed(2,0,1,2,0,true)==null && race.flush(2)==null)
+    }
+    verify(true)
     println("PASS: $checks assertions")
 }

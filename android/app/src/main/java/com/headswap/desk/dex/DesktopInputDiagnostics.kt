@@ -7,6 +7,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     private var generation = Long.MIN_VALUE
     private var beganNs = 0L
     private var managed = false
+    private var closed = false
     private var active = false
     private var count = 0L
     private var failures = 0L
@@ -21,12 +22,22 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     private val injectSamples = LongArray(MAX_SAMPLES)
 
     /** Called by the owning connector before accepting input for a new surface. */
-    @Synchronized fun begin(token: Long) {
-        if (managed && active && generation == token) return
+    @Synchronized fun begin(token: Long): String? {
+        if (closed || (managed && generation == token)) return null
+        val previous = if (managed && active && count > 0) reportAndReset() + " windowEnd=replaced" else null
         managed = true
         active = true
         reset()
         generation = token
+        return previous
+    }
+
+    /** A stopped connector is one-shot; no late surface callback may reopen it. */
+    @Synchronized fun close(): String? {
+        if (closed) return null
+        closed = true
+        active = false
+        return if (count > 0) reportAndReset() + " windowEnd=closed" else null
     }
 
     /** Retire only the matching surface; late RPC completions are intentionally excluded. */
@@ -39,7 +50,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     /** Uses the worker's existing timestamps; no per-event sample object. */
     @Synchronized fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
         observedDepth: Int, succeeded: Boolean): String? {
-        if (managed && (!active || generation != token)) return null
+        if (closed || (managed && (!active || generation != token))) return null
         if (generation != token) {
             reset()
             generation = token
@@ -68,7 +79,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     }
 
     /** Drain only this generation; never publish old samples into a replacement session. */
-    @Synchronized fun flush(token: Long): String? = if (generation == token && count > 0) reportAndReset() else null
+    @Synchronized fun flush(token: Long): String? = if (!closed && generation == token && count > 0) reportAndReset() else null
 
     private fun reportAndReset(): String {
         fun meanMax(sum: Double, max: Long): String = if (timed == 0L) "unavailable" else
@@ -83,7 +94,8 @@ internal class DesktopInputDiagnostics(private val backend: String) {
         val report = "DESKTOP INPUT $backend: generation=$generation count=$count errors=$failures " +
             "queueMs=${meanMax(queueNs, queueMaxNs)} injectMs=${meanMax(injectNs, injectMaxNs)} " +
             "observedDepthMax=$depthMax timed=$timed invalidTiming=$invalid " +
-            "queueP95Ms=${percentile(queueSamples)} injectP95Ms=${percentile(injectSamples)}"
+            "queueP95Ms=${percentile(queueSamples)} injectP95Ms=${percentile(injectSamples)} " +
+            "timingScope=connector_rpc"
         reset()
         return report
     }
