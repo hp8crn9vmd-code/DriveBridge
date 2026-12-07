@@ -129,8 +129,10 @@ internal object ComponentPackages {
             activity.permission.isNullOrEmpty() || ctx.checkSelfPermission(activity.permission) == PackageManager.PERMISSION_GRANTED, mode)
             && DesktopComponentPolicy.supportsIsolatedTask(activity.launchMode, activity.documentLaunchMode,
                 activity.flags and android.content.pm.ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
+        val dashboard = activity?.metaData?.get(com.headswap.desk.component.api.ProfileContract.META_DASHBOARD) == true
+        val chrome = dashboard && activity?.metaData?.get(com.headswap.desk.component.api.ProfileContract.META_PROFILE_CHROME) == true
         ProfileUpdatePolicy.checkArchive(entry.packageName, entry.signerSha256, installed.versionCode,
-            apk.packageName, pins, apk.longVersionCode, compatible)
+            apk.packageName, pins, apk.longVersionCode, compatible && dashboard == entry.dashboard && chrome == entry.profileChrome)
         check((apk.applicationInfo?.minSdkVersion ?: Int.MAX_VALUE) <= Build.VERSION.SDK_INT) { "This version requires a newer Android version." }
         return PreparedComponent(apk.versionName.orEmpty(), apk.longVersionCode, file)
     }

@@ -17,6 +17,24 @@ class ProfileUpdatePolicyTest {
         assertThrows(IllegalStateException::class.java) { check(compatible = false) }
     }
 
+    @Test fun installationRequiresExactObservedCodePublisherAndProfile() {
+        val pins = setOf("a", "b")
+        fun confirmed(code: Long? = 11L, signers: Set<String> = pins, mode: String? = "drivebridge-launcher",
+            dashboard: Boolean = true, chrome: Boolean = true) =
+            ProfileUpdatePolicy.confirmsInstallation(11L, pins, "drivebridge-launcher", true, true,
+                code, signers, mode, dashboard, chrome)
+        assertTrue(confirmed())
+        assertFalse(confirmed(code = null))
+        assertFalse(confirmed(code = 10L))
+        assertFalse(confirmed(code = 12L))
+        assertFalse(confirmed(signers = setOf("a")))
+        assertFalse(confirmed(mode = null))
+        assertFalse(confirmed(dashboard = false))
+        assertFalse(confirmed(chrome = false))
+        assertFalse(ProfileUpdatePolicy.confirmsInstallation(-1L, pins, null, false, false,
+            -1L, pins, null, false, false))
+    }
+
     @Test fun optionalReleasePageOpensOnlyAsHttpsWithoutEmbeddedCredentials() {
         val page = "https://publisher.example/app/releases"
         assertEquals(page, ProfileUpdatePolicy.publisherPage(page))
