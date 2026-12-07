@@ -1,7 +1,7 @@
-name: Build and publish signed English release
+name: Verify signed English release candidate
 on:
   push:
-    branches: [release/0.6.19]
+    branches: [release-candidate/0.6.20]
   workflow_dispatch:
 permissions:
   contents: read
@@ -75,33 +75,34 @@ jobs:
           (p/'headswap-release.properties').write_text(''.join(k+'='+esc(v)+'\n' for k,v in props.items()),encoding='ascii')
           PY
           keytool -list -keystore "$KEY_DIR/drivebridge-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
-          (cd android && ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease -Pdrivebridge.activationCompatibility=true)
+          (cd android && ./gradlew --no-daemon :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease -Pdrivebridge.activationCompatibility=true)
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.19.apk
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.20.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.19.apk > release-assets/APK-SIGNATURE.txt
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.20.apk > release-assets/APK-SIGNATURE.txt
           if grep -qi 'CN=Android Debug' release-assets/APK-SIGNATURE.txt; then
             echo "::error::Debug certificate rejected"
             exit 1
           fi
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$AAPT" dump badging release-assets/DriveBridge-0.6.19.apk > release-assets/APK-METADATA.txt
+          "$AAPT" dump badging release-assets/DriveBridge-0.6.20.apk > release-assets/APK-METADATA.txt
+          grep -F "package: name='com.headswap.desk' versionCode='63' versionName='0.6.20'" release-assets/APK-METADATA.txt
           if ! grep -q '^application-debuggable' release-assets/APK-METADATA.txt; then
             echo "::error::Activation-compatible release must support Android run-as"
             exit 1
           fi
           printf '%s\n' 'Production certificate; android:debuggable=true for authorized local activation. Trusted ADB hosts only.' > release-assets/ACTIVATION-BUILD-POLICY.txt
           cp language-inventory.json INSTALL.md release-assets/
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.18/DriveBridge-0.6.18.apk
-          echo "14735693261049a54b9fe7e11b6b38e270b2a022c419ae8f1c245da9f7e3e58f  $RUNNER_TEMP/previous.apk" | sha256sum -c
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.19/DriveBridge-0.6.19.apk
+          echo "453ed6381736f5cf6efe2ce25cf477564809b2ab29bc3d6cc265787117d04aa7  $RUNNER_TEMP/previous.apk" | sha256sum -c
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-signature.txt"
           diff <(grep "certificate SHA-256 digest:" "$RUNNER_TEMP/previous-signature.txt") <(grep "certificate SHA-256 digest:" release-assets/APK-SIGNATURE.txt)
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
           mkdir -p "$RUNNER_TEMP/verified-companion"
-          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.19.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
+          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.20.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
           cat release-assets/COMPANION-VERIFICATION.json
           cp tools/drivedeck-companion/resign_verified.py release-assets/
-          cp docs/CHANGES-0.6.19.md release-assets/RELEASE_NOTES.md
+          cp docs/CHANGES-0.6.20.md release-assets/RELEASE_NOTES.md
           cp docs/FUNCTIONAL-LOCALIZATION-REVIEW.md release-assets/
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET, json, os
@@ -117,13 +118,13 @@ jobs:
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: DriveBridge-0.6.19-release
+          name: DriveBridge-0.6.20-release
           path: release-assets/
           if-no-files-found: error
   activation-runtime:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     permissions:
       contents: read
     steps:
@@ -132,62 +133,31 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DriveBridge-0.6.19-release
+          name: DriveBridge-0.6.20-release
           path: release-assets
       - name: Verify release artifacts and previous APK
         run: |
           (cd release-assets && sha256sum -c SHA256SUMS.txt)
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.18/DriveBridge-0.6.18.apk
-          echo "14735693261049a54b9fe7e11b6b38e270b2a022c419ae8f1c245da9f7e3e58f  $RUNNER_TEMP/previous.apk" | sha256sum -c
-      - name: Enable emulator hardware acceleration
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.19/DriveBridge-0.6.19.apk
+          echo "453ed6381736f5cf6efe2ce25cf477564809b2ab29bc3d6cc265787117d04aa7  $RUNNER_TEMP/previous.apk" | sha256sum -c
+      - name: Detect emulator hardware acceleration
+        id: acceleration
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Verify real Android run-as behavior and signed upgrade
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis
           arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           disable-animations: true
-          script: bash tools/verify-activation-compatible-apk.sh "$RUNNER_TEMP/previous.apk" release-assets/DriveBridge-0.6.19.apk
-  publish:
-    needs: [build, activation-runtime]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: DriveBridge-0.6.19-release
-          path: release-assets
-      - name: Publish production-signed release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          (cd release-assets && sha256sum -c SHA256SUMS.txt)
-          gh release create v0.6.19 release-assets/* --target "$GITHUB_SHA" --title "DriveBridge 0.6.19 - Activation-compatible signed release" --notes-file release-assets/RELEASE_NOTES.md --latest
-
-  integrate-main:
-    needs: publish
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Fast-forward main only to the verified published commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          tag_commit=$(gh api "repos/$GH_REPO/git/ref/tags/v0.6.19" --jq '.object.sha')
-          test "$tag_commit" = "$GITHUB_SHA"
-          status=$(gh api "repos/$GH_REPO/compare/main...$GITHUB_SHA" --jq '.status')
-          case "$status" in
-            identical) echo 'Main already matches verified release.' ;;
-            ahead) gh api --method PATCH "repos/$GH_REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --jq '.object.sha' ;;
-            *) echo 'Main has diverged; automatic integration refused.'; exit 1 ;;
-          esac
-          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')" = "$GITHUB_SHA"
+          script: bash tools/verify-signed-upgrade.sh "$RUNNER_TEMP/previous.apk" release-assets/DriveBridge-0.6.20.apk
