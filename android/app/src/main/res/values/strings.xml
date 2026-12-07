@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English is the only supported interface language. Area-specific strings: strings_<area>.xml. -->
 <resources>
-    <string name="app_name" translatable="false">Headswap</string>
-    <string name="notif_channel_bridge" translatable="false">Headswap</string>
+    <string name="app_name" translatable="false">DriveBridge</string>
+    <string name="notif_channel_bridge" translatable="false">DriveBridge</string>
     <string name="action_stop">Stop</string>
     <string name="action_open_aa">Open Android Auto</string>
 
