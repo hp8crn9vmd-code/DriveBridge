@@ -12,6 +12,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
+import com.headswap.desk.component.OfficialLauncher
+import com.headswap.desk.component.DesktopComponents
 import com.headswap.desk.dex.DesktopSetupViews
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.DexPrefs
@@ -24,6 +26,7 @@ class ComponentUpdatesActivity : Activity() {
     private val cards = mutableListOf<ComponentCard>()
     private lateinit var profiles: InstalledProfileCards
     private lateinit var scroll: ScrollView
+    private lateinit var launcherStatus: TextView
     private var legacyTarget = DesktopComponent.entries.first()
     private var busy = false
 
@@ -55,6 +58,12 @@ class ComponentUpdatesActivity : Activity() {
         val mainApp = ui.section(root, "DriveBridge")
         ui.text(mainApp, "Main application · ${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})", 15f)
         ui.button(mainApp, "Check DriveBridge updates") { Updater.check(this, manual = true) }
+        val launcher = ui.section(root, OfficialLauncher.TITLE)
+        launcherStatus = ui.text(launcher, "", 15f)
+        ui.text(launcher, "Recommended independent car desktop. Uses its own publisher key and the public Profile API; no DriveDeck preparation is needed.")
+        ui.button(launcher, "Official Launcher releases") { OfficialLauncher.openReleases(this) }
+        ui.text(launcher, "After installation, choose DriveBridge Launcher under Desktop profile and confirm its certificate. Installed profile updates appear below.")
+        ui.text(root, "Legacy and optional components", 18f, true)
         val savedCards = state?.getBundle("components")
         DesktopComponent.entries.forEachIndexed { index, spec ->
             // Retain a pending installer/picker from the former single-card screen on recreation.
@@ -78,7 +87,14 @@ class ComponentUpdatesActivity : Activity() {
         profiles.save(state)
     }
 
-    private fun refresh() { cards.forEach { it.refresh() } }
+    private fun refresh() {
+        if (::launcherStatus.isInitialized) {
+            val installed = DesktopComponents.list(this).singleOrNull { OfficialLauncher.matches(it) }
+            launcherStatus.text = if (installed == null) "Not installed" else
+                "Installed: ${installed.versionName} (code ${installed.versionCode})"
+        }
+        cards.forEach { it.refresh() }
+    }
 
     private inner class ComponentCard(val spec: DesktopComponent, private val requestBase: Int,
         ui: DesktopSetupViews, root: LinearLayout, state: Bundle?) {
