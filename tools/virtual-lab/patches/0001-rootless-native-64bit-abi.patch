@@ -1,7 +1,7 @@
 diff --git a/app/src/main/cpp/rootless/rootless_prep.cpp b/app/src/main/cpp/rootless/rootless_prep.cpp
 --- a/app/src/main/cpp/rootless/rootless_prep.cpp
 +++ b/app/src/main/cpp/rootless/rootless_prep.cpp
-@@ -360,7 +360,15 @@ std::string props_64bit_only(const std::string& build_prop) {
+@@ -360,7 +360,14 @@ std::string props_64bit_only(const std::string& build_prop) {
          size_t p = 3;
          while (key.rfind("ro.", 0) == 0 && p < key.size() && key[p] >= 'a' && key[p] <= 'z') ++p;
          const std::string rest = key.rfind("ro.", 0) == 0 ? key.substr(p) : "";
