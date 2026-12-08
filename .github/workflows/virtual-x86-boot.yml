@@ -4,7 +4,6 @@ on:
     branches: [research/virtual-wayondroid]
     paths:
       - '.github/workflows/virtual-x86-boot.yml'
-      - 'tools/virtual-lab/boot-x86-lab.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,16 +19,16 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: Wayondroid-isolated-source-build-LAB
+          name: Wayondroid-ABI-corrected-build-LAB
           path: kit
-          run-id: 48115701372
+          run-id: 48126761984
           github-token: ${{ github.token }}
       - name: Validate APK and prepare x86 guest
         run: |
           set -euo pipefail
           (cd kit && sha256sum -c SHA256SUMS.txt)
-          unzip -Z1 kit/Wayondroid-upstream-lab.apk | grep -F 'lib/x86_64/libtawcroot.so'
-          unzip -Z1 kit/Wayondroid-upstream-lab.apk | grep -F 'lib/x86_64/libbinderd.so'
+          unzip -Z1 kit/Wayondroid-abi-corrected-lab.apk | grep -F 'lib/x86_64/libtawcroot.so'
+          unzip -Z1 kit/Wayondroid-abi-corrected-lab.apk | grep -F 'lib/x86_64/libbinderd.so'
           python3 tools/virtual-lab/prepare-rom.py --architecture x86_64 "$RUNNER_TEMP/Wayondroid-x86-LAB.vrom"
       - name: Enable KVM on ephemeral runner
         run: |
@@ -46,7 +45,7 @@ jobs:
           disk-size: 14G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 tools/virtual-lab/boot-x86-lab.py kit/Wayondroid-upstream-lab.apk "$RUNNER_TEMP/Wayondroid-x86-LAB.vrom"
+          script: python3 tools/virtual-lab/boot-x86-lab.py kit/Wayondroid-abi-corrected-lab.apk "$RUNNER_TEMP/Wayondroid-x86-LAB.vrom"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
