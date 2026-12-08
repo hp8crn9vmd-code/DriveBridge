@@ -920,6 +920,16 @@ class AaBridgeCore(
             log("BRIDGE old CarLife session closing, another session is current: ignored", false)
             return false
         }
+        // Capture the retiring generation before stopTranscoderAsync resets its state.
+        // A queued source IDR is not a completed USB write or a receiver-visible frame.
+        if (desktopInputEnabled) {
+            log("DB RECOVERY v1 scope=retiring_desktop_source " +
+                "videoStarted=$carlifeStarted paused=$carlifePaused " +
+                "surfaceBackend=$desktopSurfaceEnabled generation=$desktopSurfaceGeneration " +
+                "surfaceReady=$desktopSurfaceReady codecConfigVerified=$desktopSurfaceCsdVerified " +
+                "sourceIdrQueued=${if (desktopSurfaceEnabled) desktopSurfaceFirstFrame else active == Source.AA} " +
+                "encoderRetirementPending=${transcoder != null || desktopSurfaceCreating}", false)
+        }
         carlifeStarted = false
         exitPending = false
         gotIdr = false
