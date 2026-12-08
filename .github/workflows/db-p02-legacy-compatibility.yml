@@ -1,7 +1,7 @@
-name: DB-P02 legacy functional keyboard and regression matrix
+name: DB-P02 authenticated legacy helper reconnect
 on:
   push:
-    branches: [audit/db-p02-legacy-activated-probes]
+    branches: [audit/db-p02-legacy-helper-reconnect]
     paths: ['.github/workflows/db-p02-legacy-compatibility.yml']
 permissions:
   contents: read
@@ -17,9 +17,9 @@ jobs:
       - name: Verify exact candidate source
         run: |
           set -euo pipefail
-          base=b49c8c9e62ad914a0a9f5475f8ea857af91875d5
+          base=e9c6b1bb0f9172d4713f93dca04ebb62f408f537
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/FirstRunProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmProbeHost.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/OfflineImeProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/OfflineImeProbe.kt'
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
@@ -42,7 +42,7 @@ jobs:
           cat matrix-apks/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: db-p02-legacy-matrix-apks
+          name: db-p02-helper-reconnect-apks
           path: matrix-apks/
           if-no-files-found: error
   runtime:
@@ -60,7 +60,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: db-p02-legacy-matrix-apks
+          name: db-p02-helper-reconnect-apks
           path: matrix-apks
       - name: Verify shared APK bytes and acceleration
         run: |
@@ -71,7 +71,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
           mkdir -p matrix-evidence
           cp matrix-apks/SHA256SUMS.txt matrix-evidence/
-      - name: Execute independent legacy regression probes
+      - name: Verify authenticated helper reconnect and same display
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -85,6 +85,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-legacy-api${{ matrix.api }}-evidence
+          name: db-p02-helper-reconnect-api${{ matrix.api }}-evidence
           path: matrix-evidence/
           if-no-files-found: warn
