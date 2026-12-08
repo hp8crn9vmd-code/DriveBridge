@@ -86,6 +86,9 @@ interface CarTransport {
 
     /** Video drain rate, bytes/s (0 = not yet measured). */
     val drainBytesPerSec: Double
+
+    /** Last completed rate update and monotonic timestamp; null when not observed. */
+    val videoDrainSample: com.headswap.desk.aa.DrainMeter.Sample? get() = null
 }
 
 /** Only PCM DATA packets are allowed to expire, independent of a caller's chosen channel. */

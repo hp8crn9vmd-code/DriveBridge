@@ -20,6 +20,11 @@ class DrainMeter(private val windowMs: Long = WINDOW_MS) {
     @Volatile var bytesPerSec = 0.0
         private set
 
+    /** Rate and monotonic update time published together for diagnostics only. */
+    data class Sample(val bytesPerSec: Double, val sampledAtMs: Long)
+    @Volatile var diagnosticSample: Sample? = null
+        private set
+
     private var winStartMs = NEVER
     private var winVideoBytes = 0L
     private var winBusyNs = 0L
@@ -33,6 +38,7 @@ class DrainMeter(private val windowMs: Long = WINDOW_MS) {
             val sample = winVideoBytes * 1e9 / winBusyNs
             val old = bytesPerSec
             bytesPerSec = if (old <= 0) sample else ALPHA * sample + (1 - ALPHA) * old
+            diagnosticSample = Sample(bytesPerSec, nowMs)
         }
         winStartMs = nowMs
         winVideoBytes = 0

@@ -1615,6 +1615,19 @@ class CarLifeSession(
         }
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
+            val queueBytes = transport.queuedVideoBytes
+            val queuePackets = transport.queuedVideoFrames
+            val drainSample = transport.videoDrainSample
+            val queueObservation = com.headswap.desk.aa.VideoQueueObservation.snapshot(
+                SystemClock.elapsedRealtime(), queueBytes, queuePackets, drainSample)
+            val drainScope = if (transport.caps.separateSockets) "video_channel_busy_time" else "shared_stream_busy_time"
+            AppLog.i("DB VIDEO v1 scope=queue_drain_estimate drainScope=$drainScope " +
+                "pendingInnerBytes=${queueObservation.pendingInnerBytes ?: "unavailable"} " +
+                "pendingVideoPackets=${queueObservation.pendingVideoPackets ?: "unavailable"} " +
+                "lastDrainBytesPerSec=${queueObservation.drainBytesPerSec ?: "unavailable"} " +
+                "drainSampleAgeMs=${queueObservation.drainSampleAgeMs ?: "unavailable"} " +
+                "rateStatus=${queueObservation.rateStatus} " +
+                "estimatedBacklogMs=${queueObservation.estimatedBacklogMs ?: "unavailable"}", false)
             videoWriteObservation.snapshot(now)?.let { stats ->
                 AppLog.i("DB VIDEO v1 scope=completed_video_data_packets " +
                     "phaseElapsedMs=${stats.elapsedMs} packets=${stats.packets} payloadBytes=${stats.payloadBytes} " +

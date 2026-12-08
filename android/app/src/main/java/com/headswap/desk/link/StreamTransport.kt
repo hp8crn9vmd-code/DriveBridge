@@ -67,6 +67,7 @@ class StreamTransport(
     override val queuedVideoFrames: Int get() = videoFrames.get()
     override val videoWriteAgeMs: Long get() = videoWriteStartedMs.let { if (it < 0) 0L else (clock() - it).coerceAtLeast(0) }
     override val drainBytesPerSec: Double get() = drain.bytesPerSec
+    override val videoDrainSample: DrainMeter.Sample? get() = drain.diagnosticSample
     override fun queueSize(chan: Int): Int = queue.size
 
     override fun dropQueued(chan: Int, pred: (ByteArray) -> Boolean): Int {
