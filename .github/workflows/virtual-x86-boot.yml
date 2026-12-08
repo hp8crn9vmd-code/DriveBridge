@@ -1,0 +1,55 @@
+name: Virtual x86 guest boot lab
+on:
+  push:
+    branches: [research/virtual-wayondroid]
+    paths:
+      - '.github/workflows/virtual-x86-boot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boot:
+    if: github.ref == 'refs/heads/research/virtual-wayondroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Wayondroid-isolated-source-build-LAB
+          path: kit
+          run-id: 48115701372
+          github-token: ${{ github.token }}
+      - name: Validate APK and prepare x86 guest
+        run: |
+          set -euo pipefail
+          (cd kit && sha256sum -c SHA256SUMS.txt)
+          unzip -Z1 kit/Wayondroid-upstream-lab.apk | grep -F 'lib/x86_64/libtawcroot.so'
+          unzip -Z1 kit/Wayondroid-upstream-lab.apk | grep -F 'lib/x86_64/libbinderd.so'
+          python3 tools/virtual-lab/prepare-rom.py --architecture x86_64 "$RUNNER_TEMP/Wayondroid-x86-LAB.vrom"
+      - name: Enable KVM on ephemeral runner
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 14G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/virtual-lab/boot-x86-lab.py kit/Wayondroid-upstream-lab.apk "$RUNNER_TEMP/Wayondroid-x86-LAB.vrom"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: virtual-x86-boot-report
+          path: boot-report.json
+          if-no-files-found: warn
+          retention-days: 7
