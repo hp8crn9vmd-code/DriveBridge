@@ -302,8 +302,11 @@ internal class DelegatedInputGateway(context: Context,
             "Display does not belong to the current HeadSwap service"
         }
         val group = family.displayGroup(id)
-        check(group > 0 && DesktopDisplayIsolation.groupId(checkNotNull(displays.getDisplay(id))) == group) {
-            "Independent display group changed"
+        check(group > 0) { "Independent display group invalid: host=$group" }
+        val display = checkNotNull(displays.getDisplay(id))
+        val local = DesktopDisplayIsolation.readGroup(display)
+        check(local.id == group) {
+            "Independent display group changed: id=$id host=$group local=${local.id} source=${local.source}"
         }
         return 2000 // Accepted only with the authenticated current family, never by UID alone.
     }
