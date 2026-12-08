@@ -12,11 +12,11 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B04 two concurrent apps | EV-034/037/039/042/049 real split and touch; 489 total stability observations | Matched live-app workload and independent repeated trials | PARTIAL |
 | B05 100 resize operations | EV-058 child density resize; EV-061 actual catalog divider drag, same task/display and state retained | Full 100-operation workload, identity/state/resource tracking | PARTIAL |
 | B06 continuous motion/frame pacing | EV-050 local EGL/GL/MediaCodec source timestamp and idle repeat | Continuous scroll workload, delivered FPS, drops and frame pacing | PARTIAL |
-| B07 1,000 input events | Local fixture touch reaches correct app; earlier API37 startup rejection superseded by EV-083/085: three successful API37 replays, 72 observations per replay (216 total, separate runs); EV-066 historical API34 field touch aggregates | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
+| B07 1,000 input events | Local fixture touch reaches correct app; earlier API37 startup rejection superseded by EV-083/085: three debug API37 replays and one exact signed 0.6.22 replay (EV-089), 72 observations per replay (288 total, separate runs); EV-066 historical API34 field touch aggregates | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
 | B08 non-silent media + navigation | EV-050 synthetic category capture and AV fixture | Concurrent real workload, delivered PCM/video, matching receiver | PARTIAL |
 | B09 call and notification interruptions | EV-058 disabled notification feature gate/privacy and actual listener receipt | Calls, enabled interaction and interruption/resume | PARTIAL |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
-| B11 phone lock/unlock | EV-083/085 exact API37 debug runs passed three times: secure lock, primary display OFF, child ON and local input/frame observations through 180s; signed API37 replay EV-087 in progress | Unlock continuity, signed runtime result, physical projection and recovery | PARTIAL |
+| B11 phone lock/unlock | EV-083/085 exact API37 debug runs passed three times: secure lock, primary display OFF, child ON and local input/frame observations through 180s; exact signed 0.6.22 API37 replay EV-089 passed | Unlock continuity, physical projection and recovery | PARTIAL |
 | B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse; EV-058 synthetic player pause/resume on local fd loss | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
@@ -43,7 +43,7 @@ Do not assign missing metrics zero, pool different scopes, compare different qua
 
 ## Next gates
 
-1. Reconcile the exact signed 0.6.22 API37 replay (EV-087); debug display-group blocker resolved in EV-083/085. Prior TCP-series results recorded.
+1. Signed 0.6.22 API37 replay passed (EV-089); next verify unlock continuity and remaining local and transport workloads. Prior TCP-series results recorded.
 2. Verify per-app lifecycle/resource and end-to-end timing provenance; select reproducible comparable workload.
 3. Execute remaining targeted fixtures and required matched trials, retaining exact build/test evidence.
 4. Review all phase acceptance criteria and both trackers before claiming completion. Do not waive scope or release gates.
@@ -57,3 +57,8 @@ Owner-supplied v0.6.20 physical USB AOA/API34 log adds scoped baseline observati
 ## Updated candidate evidence (EV-083 through EV-087)
 
 Combined debug source e2e414c20ed636eed58351b642404c981ed00b26 passed 1481 tests, 28 skipped, zero failures/errors and all 18 named regression gates. API37 local replay [48058500257](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48058500257) passed; at locked180s, raw local frame median 36.065 ms, RPC median 4.878 ms, framework dispatch median 3 ms. Awake raw frame maximum 695.361 ms; no phase p95 (12 observations per phase). Do not pool three replays or count raw local samples as physical CarLife input or B07 acceptance. Signed 0.6.22 draft source 9c1e52bb74f528867cba013e885ee170ec171159 passed production signing and API36 upgrade (EV-086); its exact API37 replay [48061975289](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48061975289) was in progress, pinned host artifact and dependency gates passed at inspection. No signed API37 runtime, matched HSD benchmark, or full scenario acceptance claimed yet. No change to requirements.
+
+
+## Exact signed APK runtime (EV-089)
+
+[Run 48062727417](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48062727417) passed all 18 steps with the exact pinned production-signed 0.6.22 APK, SHA-256 matched before and after installation. The 72 local observations through 180s secure lock include a locked180s raw-frame median of 36.969ms, RPC median 6.231ms and framework dispatch median 3ms. B11 remains PARTIAL: unlock continuity and real projection not tested. B07 remains PARTIAL: local raw input is not the 1000-event transport workload. No full benchmark scenario accepted, no matched HSD comparison. Release remains draft. See EV-089 for scope and artifact provenance.
