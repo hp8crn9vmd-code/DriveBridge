@@ -142,6 +142,7 @@ class CarLifeSession(
     private val desktopAudioOutputLease = DesktopAudioOutputLease(t0)
     private val desktopVideoDelivery = DesktopVideoDelivery()
     private val videoWriteObservation = com.headswap.desk.diag.VideoWriteObservation()
+    private val audioWriteObservation = com.headswap.desk.diag.AudioWriteObservation(t0)
     private var lastVideoObservationAt = t0
 
     /** No enqueue/capture counter can substitute for successful transport writes. */
@@ -393,6 +394,7 @@ class CarLifeSession(
         desktopAv.close()
         desktopVideoDelivery.close()
         videoWriteObservation.close()
+        logAudioWrites(audioWriteObservation.close(SystemClock.elapsedRealtime()), terminal = true)
         DesktopConnectionState.detach(desktopVideoDelivery)
         desktopAudioOutputLease.close()
         AppLog.i("session: closing, reason: $reason")
@@ -1452,6 +1454,7 @@ class CarLifeSession(
             if (chan == Ch.VIDEO && m.type == Msg.VIDEO_DATA)
                 videoWriteObservation.completed(m.data.size, completedMs)
             if (chan != Ch.VIDEO) { // Bridge audio: always INIT/STOP, first DATA packets and every 200th.
+                audioWriteObservation.completed(chan, m.type, m.declaredLen, inner.size - 12, completedMs)
                 audioTx++
                 if (m.type == CarlifeAudio.TTS_INIT) ttsTxSinceInit = 0
                 val ttsHead = m.type == CarlifeAudio.TTS_DATA && ++ttsTxSinceInit <= TTS_TX_LOGGED
@@ -1474,6 +1477,19 @@ class CarLifeSession(
             if (vFrames <= 5 || key) {
                 AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, "nal=$nals", inner, ui = vFrames <= 5)
             }
+        }
+    }
+
+    private fun logAudioWrites(snapshot: com.headswap.desk.diag.AudioWriteObservation.Snapshot?, terminal: Boolean) {
+        if (snapshot == null) return
+        for (lane in snapshot.channels) {
+            AppLog.i("DB AUDIO v1 scope=completed_audio_data_writes channel=${lane.channel} " +
+                "sessionElapsedMs=${snapshot.elapsedMs} terminal=$terminal packets=${lane.packets} " +
+                "payloadBytes=${lane.payloadBytes} emptyDataMessages=${lane.emptyDataMessages} " +
+                "invalidLengths=${lane.invalidLengths} invalidTimestamps=${lane.invalidTimestamps} " +
+                "firstWriteMs=${lane.firstWriteMs ?: "unavailable"} " +
+                "packetsPerSecond=${lane.packetsPerSecond ?: "unavailable"} " +
+                "payloadBitsPerSecond=${lane.payloadBitsPerSecond ?: "unavailable"}", false)
         }
     }
 
@@ -1615,6 +1631,7 @@ class CarLifeSession(
         }
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
+            logAudioWrites(audioWriteObservation.snapshot(SystemClock.elapsedRealtime()), terminal = false)
             if (cfg.desktopVideo != null) {
                 val pcm = desktopAv.audioSnapshot()
                 AppLog.i("DB AUDIO v1 scope=desktop_pcm_timeline " +
