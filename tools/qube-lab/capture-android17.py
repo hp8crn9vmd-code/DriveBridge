@@ -57,19 +57,44 @@ with (out/"qemu.log").open("wb") as log:
                     if "error" in r:raise RuntimeError(str(r["error"]))
                     if "return" in r:return r["return"]
             receive();qmp("qmp_capabilities")
-            for i in range(13):
+            from PIL import Image, ImageGrab
+            report["capture_errors"]=[]
+            report["observations"]=[]
+            # A virgl/GL guest may temporarily have no QMP display surface.
+            # Continue VM execution and capture the actual SDL window instead.
+            for i in range(21):
                 if i:time.sleep(30)
                 if proc.poll() is not None:raise RuntimeError(f"QEMU exited {proc.returncode}")
                 ppm=out/f"guest-{i:02d}.ppm"
-                qmp("screendump",{"filename":str(ppm)})
-                if ppm.is_file() and ppm.stat().st_size>32:
-                    from PIL import Image
+                png=ppm.with_suffix(".png")
+                status=qmp("query-status")
+                report["observations"].append({"elapsed_seconds":i*30,"vm_status":status})
+                try:
+                    qmp("screendump",{"filename":str(ppm)})
+                    if not ppm.is_file() or ppm.stat().st_size<=32:
+                        raise RuntimeError("QMP returned no frame")
                     with Image.open(ppm) as img:
-                        png=ppm.with_suffix(".png")
                         img.save(png)
-                        report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30})
-                    ppm.unlink()
-                    print("ACTUAL_GUEST_FRAME",i,flush=True);save()
+                    method="qmp_framebuffer"
+                except (RuntimeError, OSError) as exc:
+                    report["capture_errors"].append({"elapsed_seconds":i*30,"qmp":str(exc)[:500]})
+                    # Xvfb contains only the QEMU SDL display, no host desktop.
+                    # Clearly distinguish window screenshots from guest framebuffer dumps.
+                    try:
+                        img=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+                        img.save(png)
+                        method="xvfb_qemu_window"
+                    except (RuntimeError,OSError,KeyError) as fallback:
+                        report["capture_errors"].append({"elapsed_seconds":i*30,"xvfb":str(fallback)[:500]})
+                        print("CAPTURE_UNAVAILABLE_VM_CONTINUES",i,flush=True)
+                        save()
+                        continue
+                finally:
+                    ppm.unlink(missing_ok=True)
+                with Image.open(png) as img:
+                    report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method})
+                print("ACTUAL_GUEST_FRAME",i,method,flush=True)
+                save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
     except Exception as exc:
         report["error"]=str(exc)[:500]
