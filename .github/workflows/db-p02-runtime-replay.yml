@@ -1,4 +1,4 @@
-name: DB-P02 pinned VDM raw input latency
+name: DB-P02 pinned VDM raw input latency exact API37.0
 on:
   push:
     branches: [audit/db-p02-vdm-latency]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,6 +41,7 @@ jobs:
           printf '%s\n' 'a24971bb9db05abe20e05a6b07fd18fe09777b103fe2aa5c8c2e9c343779c300  android/app/build/outputs/apk/debug/app-debug.apk' '733ccbd110276f4bf4829b1c3488a5e1383ae59956c1bbb38ec56afddce47b2e  android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk' 'fc6de5403a573193f99d4e7e40ed698cdc9b5ae0260c80eda378c6da8aa51df0  android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk' 'cf257591539efa65f1a56fa8c3263fd7e1b081eb3f0632a79cd90b7e6af4b146  independent-launcher/app/build/outputs/apk/debug/app-debug.apk' | sha256sum -c - | tee replay-evidence/apk-hash-checks.txt
           bash -n tools/qa/launcher-integration.sh
           bash -n tools/qa/db-p02-vdm-latency.sh
+          bash -n tools/qa/boot-api37-latency.sh
           python3 tools/qa/db-p02-latency-summary.py
           printf '%s\n' 'API37 existing raw input fixture; awake and secure locked phases; no H264/CarLife or photon latency; no APK build.' > replay-evidence/scope.txt
       - name: Require hardware emulator acceleration
@@ -49,18 +50,9 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Run API37 raw input latency and secure lock probe
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 37
-          target: google_apis
-          arch: x86_64
-          channel: canary
-          disable-linux-hw-accel: false
-          emulator-boot-timeout: 600
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: bash tools/qa/db-p02-vdm-latency.sh
+      - name: Boot exact API37.0 image and run raw input latency probe
+        shell: bash
+        run: bash tools/qa/boot-api37-latency.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
