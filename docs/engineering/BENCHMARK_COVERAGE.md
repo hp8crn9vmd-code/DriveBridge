@@ -12,11 +12,11 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B04 two concurrent apps | EV-034/037/039/042/049 real split and touch; 489 total stability observations | Matched live-app workload and independent repeated trials | PARTIAL |
 | B05 100 resize operations | EV-058 child density resize; EV-061 actual catalog divider drag, same task/display and state retained | Full 100-operation workload, identity/state/resource tracking | PARTIAL |
 | B06 continuous motion/frame pacing | EV-050 local EGL/GL/MediaCodec source timestamp and idle repeat | Continuous scroll workload, delivered FPS, drops and frame pacing | PARTIAL |
-| B07 1,000 input events | Local fixture touch reaches correct app; EV-051/052/053 API37 raw input retry | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
+| B07 1,000 input events | Local fixture touch reaches correct app; EV-051/052/053/063 API37 raw input startup rejected; zero samples | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
 | B08 non-silent media + navigation | EV-050 synthetic category capture and AV fixture | Concurrent real workload, delivered PCM/video, matching receiver | PARTIAL |
 | B09 call and notification interruptions | EV-058 disabled notification feature gate/privacy and actual listener receipt | Calls, enabled interaction and interruption/resume | PARTIAL |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
-| B11 phone lock/unlock | API37 raw input secure-lock replay in progress (47982422760) | Successful lock/unlock continuity, live projection and recovery | PENDING |
+| B11 phone lock/unlock | EV-063 API37 display-group startup rejection; diagnostic replay 47990426815 | Successful lock/unlock continuity, live projection and recovery | BLOCKED |
 | B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse; EV-058 synthetic player pause/resume on local fd loss | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
@@ -33,7 +33,7 @@ Reference: HSD 0.8.5 (238), DriveDeck 0.7.5 (392), physical Android 16 API36 Xia
 | First video | 963 ms from link start | No usable first-video timestamp in actual local TCP session | Unavailable |
 | FPS | 29 reported samples; mean 14.64 | No matching continuous motion delivered FPS | Unavailable |
 | Frame age | Mean 35.7 ms | Source PTS preservation; different metric | Incomparable |
-| Touch-to-wire | Max 165 ms | Raw local fixture input, not wire metric; API37 run pending | Incomparable |
+| Touch-to-wire | Max 165 ms | Raw local fixture input, not wire metric; API37 startup rejected; zero samples | Incomparable |
 | Memory | Exit-only PSS 114 MB/RSS 226 MB | Mixed lifecycle and idle local TCP process samples | Incomparable |
 | CPU/GPU/energy | Unknown | CPU observed, GPU/energy not established | Unavailable |
 | Audio | Silent historical packets | Synthetic non-silent capture and AVC/PCM fixture | Incomparable |
@@ -43,7 +43,7 @@ Do not assign missing metrics zero, pool different scopes, compare different qua
 
 ## Next gates
 
-1. Reconcile API37 and TCP-series results including failures and partial observations.
+1. Reconcile the API37 display-group diagnostic replay; prior TCP-series results recorded.
 2. Verify per-app lifecycle/resource and end-to-end timing provenance; select reproducible comparable workload.
 3. Execute remaining targeted fixtures and required matched trials, retaining exact build/test evidence.
 4. Review all phase acceptance criteria and both trackers before claiming completion. Do not waive scope or release gates.
