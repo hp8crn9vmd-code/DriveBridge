@@ -460,8 +460,8 @@ class TransportTest {
             override fun read(b: ByteArray, off: Int, len: Int): Int = failEndpoint(reader)
         }
         val output = object : OutputStream() {
-            override fun write(b: Int) = failEndpoint(writer)
-            override fun write(b: ByteArray, off: Int, len: Int) = failEndpoint(writer)
+            override fun write(b: Int): Unit { failEndpoint(writer) }
+            override fun write(b: ByteArray, off: Int, len: Int): Unit { failEndpoint(writer) }
         }
         val transport = StreamTransport(input, output, TransportCaps.USB_AOA, "concurrent loss", clock = clock)
         try {
