@@ -1,0 +1,44 @@
+name: Android 17 ARM64 full-system software emulation
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-android17-arm64.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ARM64 software emulation host tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil
+          mkdir -p android17-arm64-evidence
+          qemu-system-aarch64 --version > android17-arm64-evidence/qemu-version.txt
+          python3 -m py_compile tools/qube-lab/prepare-arm64-guest.py tools/qube-lab/capture-android17-arm64.py
+      - name: Verify full pinned Android 17 ARM64 system and prepare VM disks
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/arm64-lineage.zip" https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip
+          python3 tools/qube-lab/prepare-arm64-guest.py "$RUNNER_TEMP/arm64-lineage.zip" "$RUNNER_TEMP/arm64-lineage" android17-arm64-evidence
+          rm "$RUNNER_TEMP/arm64-lineage.zip"
+      - name: Boot full ARM64 guest using TCG only and record real display
+        run: |
+          set -euo pipefail
+          code=/usr/share/AAVMF/AAVMF_CODE.fd
+          test -r "$code"
+          xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android17-ARM64-TCG-guest-evidence
+          path: android17-arm64-evidence/
+          if-no-files-found: warn
+          retention-days: 7
