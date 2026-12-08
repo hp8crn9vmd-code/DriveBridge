@@ -83,13 +83,13 @@ internal class DelegatedInputGateway(context: Context,
     }
 
     @Synchronized override fun registerParent(displayId: Int, token: IBinder, width: Int, height: Int) {
-        requireActive(); requireTrustedDisplay(displayId)
+        requireActive(); val group = requireTrustedDisplay(displayId)
         registry.registerParent(displayId, token, width, height)
         val entry = registry.requireDisplay(displayId, token)
         panelParent = entry
-        DexState.independentPhoneLock = displays.getDisplay(displayId)?.let(DesktopDisplayIsolation::confirmedIndependence)
+        DexState.independentPhoneLock = if (group != null) true else displays.getDisplay(displayId)?.let(DesktopDisplayIsolation::confirmedIndependence)
         registerIme(entry)
-        displayWakeLocks.hold(displayId)
+        displayWakeLocks.hold(displayId, group)
         liveDisplayIds = registry.registeredDisplayIds()
     }
 
@@ -100,10 +100,10 @@ internal class DelegatedInputGateway(context: Context,
         registerChild(parentId, displayId, token, width, height, fullscreen = true)
 
     @Synchronized private fun registerChild(parentId: Int, displayId: Int, token: IBinder, width: Int, height: Int, fullscreen: Boolean) {
-        requireActive(); requireTrustedDisplay(parentId); requireTrustedDisplay(displayId)
+        requireActive(); requireTrustedDisplay(parentId); val group = requireTrustedDisplay(displayId)
         registry.registerChild(parentId, displayId, token, width, height, fullscreen)
         registerIme(registry.requireDisplay(displayId, token))
-        displayWakeLocks.hold(displayId)
+        displayWakeLocks.hold(displayId, group)
         liveDisplayIds = registry.registeredDisplayIds()
     }
 
@@ -275,40 +275,54 @@ internal class DelegatedInputGateway(context: Context,
         check(Binder.getCallingUid() == Process.myUid()) { "Input gateway is accessible only to HeadSwap" }
     }
     private fun requireActive() { requireCaller(); check(DelegatedDesktopAccess.isReady(context)) { "Access ended" } }
-    private fun requireTrustedDisplay(id: Int) {
+    /** Returns a group only when the current VDM family and independent framework evidence agree. */
+    private fun requireTrustedDisplay(id: Int): Int? {
         require(id > 0) { "Input on the primary phone display is prohibited" }
         val display = checkNotNull(displays.getDisplay(id)) { "Display is already closed" }
         check(display.isValid && display.flags and 128 != 0) { "Expected a trusted separate display" }
-        val expected = displayOwnerUid(id)
+        val family = vdmSession
+        if (family != null) {
+            val producer = nativeProducerLifetime
+            fun current(): Boolean = vdmSession === family && producer != null && producer.isBinderAlive &&
+                nativeProducerLifetime === producer && VdmHostLink.ownsDisplay(id, family.asBinder()) && family.ownsDisplay(id)
+            check(current()) { "Display does not belong to the current HeadSwap service" }
+            val group = family.displayGroup(id)
+            check(group > 0) { "Independent display group invalid: host=$group" }
+            val local = DesktopDisplayIsolation.readGroup(display)
+            val owner = DesktopDisplayIsolation.readOwner(display)
+            check(VdmDisplayProof.accepts(id, group, display.flags, local.id, owner.uid) {
+                ShellPanelClient.verifiesVdmDisplay(id, group)
+            }) {
+                "Independent display proof failed: id=$id host=$group local=${local.id} owner=${owner.uid} source=${local.source}; ownerSource=${owner.source}"
+            }
+            check(display.isValid && display.flags and 128 != 0 && current() && family.displayGroup(id) == group) {
+                "Independent display changed during verification"
+            }
+            return group
+        }
+        val expected = Process.myUid()
         val observed = DesktopDisplayIsolation.readOwner(display)
         if (observed.uid == null) {
-            // On stock Android, DisplayInfo may be hidden or redact ownership. Ask the
-            // existing authenticated activation helper to verify the real framework owner.
-            // Never use this local-owner route for an independently authenticated VDM family.
-            check(vdmSession == null && ShellPanelClient.verifiesDisplayOwner(id)) {
+            // The local-owner route remains separate from independent VDM proof.
+            check(ShellPanelClient.verifiesDisplayOwner(id)) {
                 "Cannot verify display owner: id=$id expected=$expected ${observed.source}; helper unavailable or rejected"
             }
-            return
+        } else {
+            check(observed.uid == expected) {
+                "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
+            }
         }
-        check(observed.uid == expected) {
-            "Display owner mismatch: id=$id expected=$expected observed=${observed.uid} via ${observed.source}"
-        }
+        return null
     }
 
-    private fun displayOwnerUid(id: Int): Int {
-        val family = vdmSession ?: return Process.myUid()
-        check(nativeProducerLifetime?.isBinderAlive == true &&
-            VdmHostLink.ownsDisplay(id, family.asBinder()) && family.ownsDisplay(id)) {
-            "Display does not belong to the current HeadSwap service"
-        }
-        val group = family.displayGroup(id)
-        check(group > 0) { "Independent display group invalid: host=$group" }
-        val display = checkNotNull(displays.getDisplay(id))
-        val local = DesktopDisplayIsolation.readGroup(display)
-        check(local.id == group) {
-            "Independent display group changed: id=$id host=$group local=${local.id} source=${local.source}"
-        }
-        return 2000 // Accepted only with the authenticated current family, never by UID alone.
+    private fun displayOwnerUid(id: Int): Int =
+        if (requireTrustedDisplay(id) != null) VdmDisplayProof.SHELL_UID else Process.myUid()
+
+    /** Readback for an already registered display, using the same gate as input. */
+    @Synchronized internal fun verifiedVdmGroup(id: Int): Int {
+        requireActive()
+        check(id in liveDisplayIds && vdmSession != null) { "No registered VDM display" }
+        return checkNotNull(requireTrustedDisplay(id))
     }
 
     companion object {
