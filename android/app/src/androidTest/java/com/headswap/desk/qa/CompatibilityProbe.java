@@ -85,7 +85,7 @@ public final class CompatibilityProbe extends Instrumentation {
                         String key = "cycle_" + cycle + "_usage_" + usage;
                         long start = SystemClock.elapsedRealtime();
                         try {
-                            measure(ui, usage, usage != AudioAttributes.USAGE_ALARM, trial);
+                            measureIsolated(ui, usage, trial);
                             result.putString(key, "PASS " + trial.getString("usage_" + usage));
                             passed++;
                         } catch (Exception | LinkageError failure) {
@@ -112,6 +112,71 @@ public final class CompatibilityProbe extends Instrumentation {
         } finally {
             ui.dropShellPermissionIdentity();
             finish(code, result);
+        }
+    }
+
+    /** In repeated trials, replace the previous fixture BEFORE opening the next route.
+     * The original one-pass test opens the route first, which can capture the preceding
+     * assistant tone before its Activity receives onPause. Never discard captured samples. */
+    private void measureIsolated(UiAutomation ui, int usage, Bundle result) throws Exception {
+        int frequency = usage == AudioAttributes.USAGE_ALARM ? 2000 :
+            usage == AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE ? 1500 :
+            usage == AudioAttributes.USAGE_ASSISTANT ? 1250 : 1000;
+        launchTone(ui, usage, frequency);
+        // am start -W confirms the new Activity; let its predecessor finish onPause/release.
+        // This is a declared test-fixture separation, not a production retry or PCM filter.
+        SystemClock.sleep(300);
+        try (RegisteredPlaybackMix mix = RegisteredPlaybackMix.Companion.open(getTargetContext())) {
+            AudioRecord recorder = mix.getRecord();
+            recorder.startRecording();
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) throw new IllegalStateException("Recorder did not start");
+            short[] pcm = new short[1920]; int peak = 0, samples = 0, matchingWindows = 0;
+            int[] frequencies = {1000, 1250, 1500, 2000};
+            int[] observed = new int[frequencies.length];
+            long end = SystemClock.elapsedRealtime() + 3200;
+            while (SystemClock.elapsedRealtime() < end) {
+                int n = recorder.read(pcm, 0, pcm.length, AudioRecord.READ_NON_BLOCKING);
+                if (n < 0) throw new IllegalStateException("read returned " + n);
+                int frames = n / 2;
+                double energy = 0;
+                for (int f = 0; f < frames; f++) {
+                    int value = pcm[2*f]; peak = Math.max(peak, Math.abs(value));
+                    energy += (double)value * value;
+                }
+                if (frames >= 192 && energy > frames * 64) {
+                    for (int k = 0; k < frequencies.length; k++) {
+                        double real = 0, imag = 0;
+                        for (int f = 0; f < frames; f++) {
+                            double angle = 2 * Math.PI * f * frequencies[k] / 48000;
+                            real += pcm[2*f] * Math.cos(angle); imag += pcm[2*f] * Math.sin(angle);
+                        }
+                        if (2*(real*real + imag*imag) > .7 * frames * energy) {
+                            observed[k]++;
+                            if (frequencies[k] == frequency) matchingWindows++;
+                        }
+                    }
+                }
+                samples += frames;
+                SystemClock.sleep(8);
+            }
+            String value = "frames=" + samples + ", peak=" + peak + ", frequencyHz=" + frequency +
+                ", matchingWindows=" + matchingWindows + ", windowsBy1000_1250_1500_2000=" + java.util.Arrays.toString(observed);
+            result.putString("usage_" + usage, value);
+            boolean expectedSignal = usage != AudioAttributes.USAGE_ALARM;
+            if (samples < 24000 || (expectedSignal ? matchingWindows < 3 : peak != 0))
+                throw new IllegalStateException("Unexpected isolated PCM for usage " + usage + ": " + value);
+            for (int k = 0; k < frequencies.length; k++)
+                if (frequencies[k] != frequency && observed[k] != 0)
+                    throw new IllegalStateException("Previous or unexpected tone captured: " + value);
+            recorder.stop();
+        }
+    }
+
+    private void launchTone(UiAutomation ui, int usage, int frequency) throws Exception {
+        String cmd = "am start -W -f 0x10008000 -n com.headswap.desk.test/com.headswap.desk.qa.MixToneActivity --ei usage " + usage + " --ei tone_hz " + frequency;
+        try (InputStream stream = new ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(cmd))) {
+            String launch = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            if (!launch.contains("Status: ok")) throw new IllegalStateException("Fixture did not start: " + launch);
         }
     }
 
