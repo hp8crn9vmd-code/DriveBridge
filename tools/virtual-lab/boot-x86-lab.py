@@ -92,7 +92,7 @@ def main():
     record("DISPOSABLE_X86_EMULATOR_VERIFIED")
     adb("install",sys.argv[1],timeout=180)
     record("UPSTREAM_APK_INSTALLED")
-    adb("push",sys.argv[2],"/sdcard/Download/"+ROM,timeout=600)
+    subprocess.run([sys.executable, str(Path(__file__).with_name("stage-guest-rom.py")), sys.argv[2], "--confirm-disposable-emulator"], check=True, timeout=1800)
     record("GUEST_ROM_STAGED")
     adb("shell","am","start","-n",PKG+"/com.hexadecinull.vineos.MainActivity")
     record("APP_LAUNCH_REQUESTED")
@@ -114,6 +114,7 @@ def main():
     # Debug app's own files only; use the exact boot marker documented by upstream.
     deadline = time.monotonic()+420
     next_ui = 0
+    next_evidence = time.monotonic() + 60
     while time.monotonic()<deadline:
         marker = adb("shell","run-as",PKG,"find","files","-maxdepth","10","-type","f","-name","boot_completed")
         paths = [p for p in marker.splitlines() if p.endswith("/rootless/run/boot_completed")]
@@ -132,6 +133,9 @@ def main():
                 capture_evidence("engine-error")
                 report["engine_ui_error"] = True
                 raise RuntimeError("Upstream engine reports launch failure; inspect captured error screenshot and guest logs")
+        if time.monotonic() >= next_evidence:
+            next_evidence = time.monotonic() + 60
+            capture_evidence("progress")
         time.sleep(5)
     raise RuntimeError("No unique guest boot marker within 420 seconds")
 
@@ -146,5 +150,12 @@ except Exception as exc:
         report["visible_known_labels"] = sorted({label for node in nodes() for label in (node.get("text"), node.get("content-desc")) if label in {"Instances", "ROMs", "New Instance", "Create Instance", "Start Waydroid x86 LAB", "Stop Waydroid x86 LAB", "Launch", "Stopped", "Running", "Booting…", "Error", "Back to instances", "Stop instance"}})
     except Exception:
         report["visible_known_labels"] = []
+    if isinstance(exc, subprocess.CalledProcessError):
+        report["command_exit_code"] = exc.returncode
+        # Only account-free emulator command output; do not print environment or credentials.
+        stderr = exc.stderr or ""
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode("utf-8", errors="replace")
+        report["command_stderr_tail"] = stderr[-1200:]
     record("STOPPED_WITHOUT_BOOT_EVIDENCE")
     sys.exit(1)
