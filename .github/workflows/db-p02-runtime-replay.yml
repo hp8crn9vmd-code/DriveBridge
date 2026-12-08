@@ -1,4 +1,4 @@
-name: DB-P02 API37 secondary framework reader validation
+name: DB-P02 API37 precise framework reader diagnosis
 on:
   push:
     branches: [audit/db-p02-vdm-latency]
@@ -67,7 +67,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Validate fail-closed framework reader on exact API37.0
+      - name: Diagnose exact group-read failure on API37.0
         shell: bash
         run: bash tools/qa/boot-api37-latency.sh
       - uses: actions/upload-artifact@v4
