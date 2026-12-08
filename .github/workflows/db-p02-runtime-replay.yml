@@ -1,7 +1,7 @@
-name: DB-P02 observer overhead control pair
+name: DB-P02 observer overhead reverse-order pair
 on:
   push:
-    branches: [audit/db-p02-observer-overhead]
+    branches: [audit/db-p02-observer-reverse]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
@@ -48,19 +48,6 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Fresh API36 control replay
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 36
-          target: google_apis
-          arch: x86_64
-          channel: canary
-          force-avd-creation: true
-          disable-linux-hw-accel: false
-          emulator-boot-timeout: 600
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
-          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/compare-observer-overhead.py control
       - name: Fresh API36 observed replay
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -74,12 +61,25 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
           script: WORKSPACE_QA_EDGE=2 python3 tools/qa/compare-observer-overhead.py observed
+      - name: Fresh API36 control replay
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          force-avd-creation: true
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/compare-observer-overhead.py control
       - name: Report preliminary same-runner pair
         run: python3 tools/qa/compare-observer-overhead.py compare
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-observer-overhead
+          name: db-p02-observer-reverse
           path: |
             replay-evidence/
             overhead-evidence/
