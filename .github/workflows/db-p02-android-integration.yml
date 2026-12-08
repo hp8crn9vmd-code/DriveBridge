@@ -1,4 +1,4 @@
-name: DB-P02 Honda audio and USB startup race regression
+name: DB-P02 stream terminal notification regression
 on:
   push:
     branches: [audit/db-p02-field-log]
@@ -7,6 +7,8 @@ on:
       - 'android/app/src/test/java/com/headswap/desk/aa/HondaDesktopMusicSourceTest.kt'
       - 'android/app/src/main/java/com/headswap/desk/CarLifeSession.kt'
       - 'android/app/src/test/java/com/headswap/desk/SessionStartupTasksTest.kt'
+      - 'android/app/src/main/java/com/headswap/desk/link/StreamTransport.kt'
+      - 'android/app/src/test/java/com/headswap/desk/link/StreamTerminalNotificationTest.kt'
 concurrency:
   group: db-p02-field-log-verification
   cancel-in-progress: false
@@ -119,12 +121,28 @@ jobs:
           assert all(usb_cases[name] for name in usb_expected), 'USB lifecycle test skipped or failed'
           usb_required={name:usb_cases[name] for name in sorted(usb_expected)}
           print(json.dumps({'usb_startup_required':usb_required}))
+          terminal_report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.link.StreamTerminalNotificationTest.xml')
+          assert terminal_report.is_file(), 'Stream terminal notification test report missing'
+          terminal_expected={
+              'concurrentReadAndWriteFailureNotifyOnlyOnce',
+              'explicitCloseSuppressesNewTerminalNotification',
+              'callbackFailureDoesNotAllowDuplicateNotification',
+          }
+          terminal_cases={}
+          for case in ET.parse(terminal_report).getroot().findall('testcase'):
+              name=case.get('name')
+              assert name not in terminal_cases, 'Duplicate stream terminal test: '+str(name)
+              terminal_cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert terminal_expected.issubset(terminal_cases), 'Missing stream terminal tests: '+str(terminal_expected-terminal_cases.keys())
+          assert all(terminal_cases[name] for name in terminal_expected), 'Stream terminal test skipped or failed'
+          terminal_required={name:terminal_cases[name] for name in sorted(terminal_expected)}
+          print(json.dumps({'stream_terminal_required':terminal_required}))
           apks=[]
           for rel in ('android/app/build/outputs/apk/debug/app-debug.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk'):
               p=Path(rel)
               with zipfile.ZipFile(p) as z: assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
               apks.append({'path':rel,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
-          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'usb_startup_required':usb_required,'apks':apks}
+          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'usb_startup_required':usb_required,'stream_terminal_required':terminal_required,'apks':apks}
           (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
           print(json.dumps(result))
           PY
