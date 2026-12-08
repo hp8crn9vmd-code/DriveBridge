@@ -124,6 +124,7 @@ class CarLifeSession(
     private var spsFixLogged = false
     private var splitLogged = false
     private val closed = AtomicBoolean(false)
+    private val startupTasksLock = Any()
     private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "cl-sched") }
     private val metaExec = Executors.newSingleThreadExecutor { r -> Thread(r, "cl-meta").also { it.isDaemon = true } }
     private var lastArtSrc: ByteArray? = null          // cl-meta thread only
@@ -249,20 +250,26 @@ class CarLifeSession(
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         sessionMilestones.record(SessionEvent.TRANSPORT_START_INVOKED)
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
-        sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
-        sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ mobisKeepalive() }, MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({
-            if (navigationEnabled) bridge.refreshDesktopNavigation(this)
-        }, 1, 1, TimeUnit.SECONDS)
-        val callsOn = calls.start { state ->
-            try {
-                sched.execute { onCallState(state) }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
+        synchronized(startupTasksLock) {
+            // The reader may report EOF before transport.start returns.
+            // Serialize task installation with teardown; never register a call
+            // listener or submit to an executor after it has been retired.
+            if (closed.get()) return
+            sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
+            sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({ mobisKeepalive() }, MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({
+                if (navigationEnabled) bridge.refreshDesktopNavigation(this)
+            }, 1, 1, TimeUnit.SECONDS)
+            val callsOn = calls.start { state ->
+                try {
+                    sched.execute { onCallState(state) }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
+                }
             }
+            AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
         }
-        AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -413,12 +420,14 @@ class CarLifeSession(
         }
         WLog.ev(WLog.LINK, "session-end", "transport" to transport.caps.kind, "aliveS" to (SystemClock.elapsedRealtime() - t0) / 1000, "why" to reason)
         logSummary(reason)
-        calls.stop()
-        CarLifeState.status = "closed: $reason"
-        try {
-            sched.shutdownNow()
-            metaExec.shutdownNow()
-        } catch (_: Exception) {
+        synchronized(startupTasksLock) {
+            calls.stop()
+            CarLifeState.status = "closed: $reason"
+            try {
+                sched.shutdownNow()
+                metaExec.shutdownNow()
+            } catch (_: Exception) {
+            }
         }
         try {
             source?.stop()
