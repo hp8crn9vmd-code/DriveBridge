@@ -13,11 +13,15 @@ public final class VdmLatencyFixture extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(new View(this) {
-            final Paint paint = new Paint(); int sequence; int dispatchMs;
+            final Paint paint = new Paint(); int sequence; int dispatchMs; int ups; int cancels;
             @Override public boolean onTouchEvent(MotionEvent event) {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
                     sequence++; dispatchMs = (int)Math.min(0xffffff, Math.max(0, SystemClock.uptimeMillis()-event.getEventTime()));
                     invalidate();
+                } else if (event.getActionMasked() == MotionEvent.ACTION_UP) {
+                    ups++; invalidate();
+                } else if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    cancels++; invalidate();
                 }
                 return true;
             }
@@ -25,6 +29,8 @@ public final class VdmLatencyFixture extends Activity {
                 canvas.drawColor(0xff164934);
                 paint.setColor(0xff000000 | sequence); canvas.drawRect(0,0,64,64,paint);
                 paint.setColor(0xff000000 | dispatchMs); canvas.drawRect(64,0,128,64,paint);
+                paint.setColor(0xff000000 | ups); canvas.drawRect(128,0,192,64,paint);
+                paint.setColor(0xff000000 | cancels); canvas.drawRect(192,0,256,64,paint);
                 paint.setColor(0xffffffff); paint.setTextSize(30);
                 canvas.drawText("Synthetic input " + sequence + " / dispatch " + dispatchMs + "ms",16,128,paint);
             }
