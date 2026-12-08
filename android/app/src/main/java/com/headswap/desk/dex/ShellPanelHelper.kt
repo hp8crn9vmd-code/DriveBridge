@@ -164,6 +164,14 @@ object ShellPanelHelper {
                         }
                         continue
                     }
+                    if (op == RemotePanelWire.VERIFY_VDM_DISPLAY) {
+                        val target = input.readLong()
+                        val id = (target ushr 32).toInt()
+                        val group = target.toInt()
+                        val verified = runCatching { verifyIndependentDisplay(id, group) }.getOrDefault(false)
+                        acknowledge(if (verified) RemotePanelWire.OK else RemotePanelWire.UNAVAILABLE)
+                        continue
+                    }
                     if (op == RemotePanelWire.VERIFY_DISPLAY_OWNER) {
                         val target = input.readLong()
                         val verified = runCatching {
@@ -232,6 +240,23 @@ object ShellPanelHelper {
                 catch (e: Exception) { Log.w(TAG, "Panel restore failed", e); SystemClock.sleep(100) }
             }
         }
+    }
+
+    /** A separate authenticated shell process reads the system service, not VDM host claims.
+     * No arbitrary command, UID, or field name is accepted from the wire. */
+    @SuppressLint("PrivateApi", "BlockedPrivateApi")
+    private fun verifyIndependentDisplay(id: Int, group: Int): Boolean {
+        if (id <= 0 || group <= 0 || Process.myUid() != 2000) return false
+        val manager = systemDisplayManager()
+        val read = Class.forName("android.hardware.display.IDisplayManager")
+            .getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+        val info = read.invoke(manager, id) ?: return false
+        val type = info.javaClass
+        return VdmDisplayProof.frameworkMatches(id, group,
+            type.getField("displayId").getInt(info),
+            type.getField("displayGroupId").getInt(info),
+            type.getField("ownerUid").getInt(info),
+            type.getField("flags").getInt(info))
     }
 
     @SuppressLint("PrivateApi", "BlockedPrivateApi")
