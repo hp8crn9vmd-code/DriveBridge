@@ -1,138 +1,114 @@
-name: DB-P02 combined release API37 and 18 named regression gates
+name: DB-P02 exact signed 0.6.22 API37 runtime
 on:
   push:
-    branches: [audit/db-p02-release-integration]
-    paths:
-      - '.github/workflows/db-p02-runtime-replay.yml'
-      - 'android/app/src/main/java/com/headswap/desk/dex/VdmDisplayProof.kt'
-      - 'android/app/src/test/java/com/headswap/desk/dex/VdmDisplayProofTest.kt'
-  workflow_dispatch:
+    branches: [audit/db-p02-signed-api37]
+    paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: db-p02-signed-api37
+  cancel-in-progress: false
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Verify immutable signed source and reviewed dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-api37
+          mkdir -p replay-evidence
+          base=9c1e52bb74f528867cba013e885ee170ec171159
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh'
+          git rev-parse HEAD > replay-evidence/audit-sha.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+          bash -n tools/qa/db-p02-vdm-latency.sh
+          bash -n tools/qa/boot-api37-latency.sh
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 48060012602
+          name: DriveBridge-0.6.22-release
+          path: pinned-release
+      - name: Require exact signed release artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd pinned-release && sha256sum -c SHA256SUMS.txt)
+          echo '83719a8cfbf40c98528e595669ca2ea560d4bbf1ad1e5e44340782c8a2152d5b  pinned-release/DriveBridge-0.6.22.apk' | sha256sum -c | tee replay-evidence/pinned-apk.txt
+          python3 - <<'PY'
+          import json
+          d=json.load(open('pinned-release/verification.json'))
+          assert d['commit']=='9c1e52bb74f528867cba013e885ee170ec171159'
+          assert d['combinedRuntimeRun']==48058500257 and d['signing']=='production release'
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-          cache-cleanup: on-success
-      - name: Verify reviewed dependency metadata and wrapper
+      - name: Install exact compile platform
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p replay-evidence
-          git rev-parse HEAD > replay-evidence/audit-sha.txt
-          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
-          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
-          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" --install --channel=3 'platforms;android-37.0'
-          bash -n tools/qa/db-p02-vdm-latency.sh
-          bash -n tools/qa/boot-api37-latency.sh
-      - name: Strict debug and instrumentation build with unit tests
+      - name: Compile unchanged instrumentation fixture under strict verification
         working-directory: android
         shell: bash
         run: |
-          set -o pipefail
-          ./gradlew --no-daemon --no-build-cache --rerun-tasks --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../replay-evidence/gradle.log
-      - name: Record exact diagnostic APK hashes and test totals
+          set -euo pipefail
+          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebugAndroidTest 2>&1 | tee ../replay-evidence/gradle.log
+      - name: Match fixture signature to pinned production APK for disposable emulator only
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
         shell: bash
         run: |
-          python3 - <<'PY'
-          import json, hashlib, xml.etree.ElementTree as ET
-          from pathlib import Path
-          modules={}
-          for module,root in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
-              files=list(Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-              assert files, module
-              totals=dict(tests=0,failures=0,errors=0,skipped=0)
-              for p in files:
-                  t=ET.parse(p).getroot()
-                  for k in totals: totals[k]+=int(t.get(k,'0'))
-              assert totals['tests'] and totals['failures']==totals['errors']==0
-              modules[module]=totals
-          required={
-              'verifiedFrameworkSnapshotMustMatchEveryIdentityField',
-              'positiveLocalEvidenceDoesNotNeedHelper',
-              'missingLocalEvidenceRequiresFreshIndependentConfirmation',
-              'explicitMismatchNeverCallsHelper',
-          }
-          report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.dex.VdmDisplayProofTest.xml')
-          assert report.is_file(), 'Missing independent VDM proof tests'
-          cases={}
-          for case in ET.parse(report).getroot().findall('testcase'):
-              name=case.get('name')
-              assert name not in cases
-              cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
-          assert required.issubset(cases) and all(cases[name] for name in required)
-          proof={name:cases[name] for name in sorted(required)}
-          print(json.dumps({'vdm_display_proof_required':proof,'modules':modules}))
-          field_gates={
-              'com.headswap.desk.aa.HondaDesktopMusicSourceTest': {
-                  'absentOrUnknownMusicStatusCannotReleaseHondaSourcePause',
-                  'explicitHondaReturnReopensOnlySinkAndMediaInitReportsActualState',
-                  'freshSessionDoesNotReuseReceiverIdentityOrIssuePlay',
-                  'repeatedHondaSourceSwitchesDoNotLeakMediaOrForcePlayback',
-                  'unrelatedReceiverAndNonDesktopPathRemainUnchanged',
-                  'videoPauseAndDisabledUsbAudioDoNotReopenGate',
-              },
-              'com.headswap.desk.SessionStartupTasksTest': {
-                  'closeDuringInstallationRetiresAfterInstallationCompletes',
-                  'closedBeforeInstallationDoesNotRegisterTasks',
-                  'normalStartAndStopInstallAndRetireExactlyOncePerInvocation',
-              },
-              'com.headswap.desk.link.StreamTerminalNotificationTest': {
-                  'callbackFailureDoesNotAllowDuplicateNotification',
-                  'concurrentReadAndWriteFailureNotifyOnlyOnce',
-                  'explicitCloseSuppressesNewTerminalNotification',
-              },
-              'com.headswap.desk.link.TransportTest': {
-                  'streamConcurrentEndpointFailuresNotifyOnceThroughActualWorkers',
-                  'synchronousTransportEofClosesSessionBeforeInstallingCallListener',
-              },
-          }
-          field_results={}
-          for klass, names in field_gates.items():
-              p=Path('android/app/build/test-results/testDebugUnitTest',f'TEST-{klass}.xml')
-              assert p.is_file(), klass
-              cases={}
-              for case in ET.parse(p).getroot().findall('testcase'):
-                  name=case.get('name')
-                  assert name not in cases
-                  cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
-              assert names.issubset(cases) and all(cases[name] for name in names), klass
-              field_results[klass]={name:cases[name] for name in sorted(names)}
-          print(json.dumps({'field_regression_required':field_results}))
-          apks={}
-          for name in ('debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk'):
-              p=Path('android/app/build/outputs/apk',name)
-              apks[str(p)]=hashlib.sha256(p.read_bytes()).hexdigest()
-          Path('replay-evidence/build-results.json').write_text(json.dumps(dict(modules=modules,vdm_display_proof_required=proof,field_regression_required=field_results,apks=apks),indent=2)+'\n')
-          PY
-      - name: Require hardware emulator acceleration
+          set -euo pipefail
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/qa-signing.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$signer" verify --print-certs pinned-release/DriveBridge-0.6.22.apk > replay-evidence/host-signature.txt
+          "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed-qa-fixture.apk" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          "$signer" verify --print-certs "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-signature.txt
+          diff <(grep 'certificate SHA-256 digest:' replay-evidence/host-signature.txt) <(grep 'certificate SHA-256 digest:' replay-evidence/fixture-signature.txt)
+          sha256sum "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-hash.txt
+      - name: Require KVM
         run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          echo KVM > replay-evidence/acceleration.txt
-      - name: Validate authenticated display proof and secure-lock latency on API37.0
+      - name: Execute exact signed APK on API37.0
         shell: bash
-        run: bash tools/qa/boot-api37-latency.sh
+        env:
+          DB_QA_HOST_APK: pinned-release/DriveBridge-0.6.22.apk
+          DB_QA_HOST_SHA256: 83719a8cfbf40c98528e595669ca2ea560d4bbf1ad1e5e44340782c8a2152d5b
+        run: |
+          set -euo pipefail
+          export DB_QA_TEST_APK="$RUNNER_TEMP/signed-qa-fixture.apk"
+          bash tools/qa/boot-api37-latency.sh
+      - name: Remove temporary signed instrumentation fixture
+        if: always()
+        run: rm -f "$RUNNER_TEMP/signed-qa-fixture.apk" "$RUNNER_TEMP/signed-qa-fixture.apk.idsig" "$RUNNER_TEMP/installed-drivebridge.apk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-vdm-latency
+          name: db-p02-signed-api37-evidence
           path: |
             replay-evidence/
             latency-evidence/
