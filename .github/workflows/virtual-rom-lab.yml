@@ -1,0 +1,60 @@
+name: Virtual guest ROM preparation
+on:
+  push:
+    branches: [research/virtual-wayondroid]
+    paths:
+      - '.github/workflows/virtual-rom-lab.yml'
+      - 'tools/virtual-lab/prepare-rom.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/research/virtual-wayondroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check workspace and prepare real guest image
+        run: |
+          set -euo pipefail
+          df -h "$RUNNER_TEMP"
+          python3 tools/virtual-lab/prepare-rom.py "$RUNNER_TEMP/Wayondroid-VANILLA-LAB.vrom"
+      - name: Verify completed guest package
+        run: |
+          set -euo pipefail
+          mkdir -p rom-report
+          python3 - "$RUNNER_TEMP/Wayondroid-VANILLA-LAB.vrom" <<'PY'
+          import hashlib, json, pathlib, sys, zipfile
+          path = pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(path) as archive:
+              assert sorted(archive.namelist()) == ["manifest.json", "system.img", "vendor.img"]
+              manifest = json.loads(archive.read("manifest.json"))
+              assert manifest["kind"] == "waydroid" and manifest["apiLevel"] == 33
+              assert manifest["supportedAbis"] == ["arm64-v8a"]
+              sizes = {}
+              for name in ("system.img", "vendor.img"):
+                  digest = hashlib.sha256()
+                  with archive.open(name) as stream:
+                      while chunk := stream.read(1024 * 1024):
+                          digest.update(chunk)
+                  assert digest.hexdigest() == manifest["sha256"][name], name
+                  sizes[name] = archive.getinfo(name).file_size
+              report = {"manifest": manifest, "image_bytes": sizes, "vrom_bytes": path.stat().st_size,
+                        "status": "PACKAGE_VERIFIED_NOT_BOOTED"}
+              pathlib.Path("rom-report/ROM-VERIFICATION.json").write_text(json.dumps(report, indent=2) + "\n")
+              print(json.dumps(report, indent=2))
+          PY
+          (cd "$RUNNER_TEMP" && sha256sum Wayondroid-VANILLA-LAB.vrom) > rom-report/VROM-SHA256.txt
+          cp tools/virtual-lab/prepare-rom.py tools/virtual-lab/README.md rom-report/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wayondroid-ROM-preparation-report
+          path: rom-report/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Delete local guest image
+        if: always()
+        run: rm -f "$RUNNER_TEMP/Wayondroid-VANILLA-LAB.vrom"
