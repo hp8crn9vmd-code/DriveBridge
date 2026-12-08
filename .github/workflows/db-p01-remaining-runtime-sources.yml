@@ -1,0 +1,34 @@
+name: DB-P01 remaining runtime source publications
+on:
+  push:
+    branches: [audit/db-p01-remaining-runtime-sources]
+    paths: ['.github/workflows/db-p01-remaining-runtime-sources.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-runtime-publication-evidence
+          run-id: 47959747585
+          github-token: ${{ github.token }}
+          path: prior-runtime-evidence
+      - name: Inspect remaining source publications
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/qa/remaining-runtime-sources.py
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          python3 tools/qa/remaining-runtime-sources.py docs/engineering/candidates/reviewed-consistency-report.json prior-runtime-evidence/runtime-publications.json remaining-source-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p01-remaining-runtime-source-evidence
+          path: remaining-source-evidence/
+          if-no-files-found: error
