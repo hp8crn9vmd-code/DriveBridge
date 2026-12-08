@@ -50,6 +50,18 @@ import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.TransportCaps
 import com.headswap.desk.link.diag.WLog
 
+/** Serializes post-transport startup tasks with their teardown. The session's
+ * atomic closed flag is still the authoritative lifecycle state. */
+internal class SessionStartupTasks(private val isClosed: () -> Boolean) {
+    private val lock = Any()
+
+    fun install(tasks: () -> Unit) = synchronized(lock) {
+        if (!isClosed()) tasks()
+    }
+
+    fun retire(tasks: () -> Unit) = synchronized(lock) { tasks() }
+}
+
 /** Session settings captured at startup. */
 class SessionConfig(
     val screenOn: Boolean = true,
@@ -124,7 +136,7 @@ class CarLifeSession(
     private var spsFixLogged = false
     private var splitLogged = false
     private val closed = AtomicBoolean(false)
-    private val startupTasksLock = Any()
+    private val startupTasks = SessionStartupTasks(closed::get)
     private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "cl-sched") }
     private val metaExec = Executors.newSingleThreadExecutor { r -> Thread(r, "cl-meta").also { it.isDaemon = true } }
     private var lastArtSrc: ByteArray? = null          // cl-meta thread only
@@ -250,11 +262,10 @@ class CarLifeSession(
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         sessionMilestones.record(SessionEvent.TRANSPORT_START_INVOKED)
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
-        synchronized(startupTasksLock) {
+        startupTasks.install {
             // The reader may report EOF before transport.start returns.
             // Serialize task installation with teardown; never register a call
             // listener or submit to an executor after it has been retired.
-            if (closed.get()) return
             sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
             sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
             sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
@@ -420,7 +431,7 @@ class CarLifeSession(
         }
         WLog.ev(WLog.LINK, "session-end", "transport" to transport.caps.kind, "aliveS" to (SystemClock.elapsedRealtime() - t0) / 1000, "why" to reason)
         logSummary(reason)
-        synchronized(startupTasksLock) {
+        startupTasks.retire {
             calls.stop()
             CarLifeState.status = "closed: $reason"
             try {
