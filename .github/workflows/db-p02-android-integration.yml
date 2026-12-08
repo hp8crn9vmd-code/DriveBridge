@@ -54,8 +54,8 @@ jobs:
           from pathlib import Path
           out=Path('audit-evidence')
           modules={}
-          for module in ('app','desktop-panel-sdk'):
-              reports=sorted(Path('android',module,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          for module, root in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              reports=sorted(Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               assert reports, 'No unit test XML '+module
               sums={k:0 for k in ('tests','failures','errors','skipped')}
               for p in reports:
@@ -79,7 +79,7 @@ jobs:
           path: |
             audit-evidence/
             android/app/build/test-results/testDebugUnitTest/
-            android/desktop-panel-sdk/build/test-results/testDebugUnitTest/
+            sdk/desktop-panel-v1/build/test-results/testDebugUnitTest/
             android/app/build/reports/dependency-verification/
             android/build/reports/dependency-verification/
             android/app/build/outputs/apk/debug/app-debug.apk

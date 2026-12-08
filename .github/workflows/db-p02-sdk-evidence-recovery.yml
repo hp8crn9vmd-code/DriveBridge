@@ -1,0 +1,93 @@
+name: DB-P02 SDK evidence recovery
+on:
+  push:
+    branches: [audit/db-p02-sdk-evidence-recovery]
+    paths: ['.github/workflows/db-p02-sdk-evidence-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 47971381562
+          name: db-p02-android-integration-evidence
+          github-token: ${{ github.token }}
+          path: prior-evidence
+      - name: Validate pinned previous evidence and metadata
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-evidence
+          git rev-parse HEAD > recovery-evidence/recovery-sha.txt
+          grep -Fx 'c9a6b7a5d9d36fe9f27a49911476986a6975984c' prior-evidence/audit-evidence/host-sha.txt
+          grep -F 'BUILD SUCCESSFUL' prior-evidence/audit-evidence/gradle.log
+          grep -F ':desktop-panel-sdk:testDebugUnitTest' prior-evidence/audit-evidence/gradle.log
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+          cd prior-evidence
+          printf '%s\n' 'a24971bb9db05abe20e05a6b07fd18fe09777b103fe2aa5c8c2e9c343779c300  android/app/build/outputs/apk/debug/app-debug.apk' '733ccbd110276f4bf4829b1c3488a5e1383ae59956c1bbb38ec56afddce47b2e  android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk' 'fc6de5403a573193f99d4e7e40ed698cdc9b5ae0260c80eda378c6da8aa51df0  android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk' | sha256sum -c -
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install same compile SDK
+        run: |
+          PLAT=$(cat prior-evidence/audit-evidence/compile-platform.txt)
+          test "$PLAT" = 'platforms;android-37.0'
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "$PLAT"
+      - name: Recover missing SDK reports only
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../recovery-evidence/sdk-gradle.log
+      - name: Reconcile original app results and recovered SDK reports
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, zipfile, xml.etree.ElementTree as ET
+          from pathlib import Path
+          modules={}
+          for module, root in [('app','prior-evidence/android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              files=sorted(Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert files, 'Missing '+module
+              sums={k:0 for k in ('tests','failures','errors','skipped')}
+              names=set()
+              for p in files:
+                  r=ET.parse(p).getroot()
+                  assert r.tag=='testsuite' and r.attrib['name'] not in names
+                  names.add(r.attrib['name'])
+                  for k in sums: sums[k]+=int(r.attrib.get(k,0))
+              assert sums['tests']>sums['skipped'] and sums['failures']==sums['errors']==0
+              if module=='app':
+                  assert len(files)==183 and sums=={'tests':1461,'failures':0,'errors':0,'skipped':28}
+              modules[module]={'reports':len(files),**sums}
+          apks=[]
+          for p in sorted(Path('prior-evidence').rglob('*.apk')):
+              with zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
+              apks.append({'path':str(p),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
+          assert len(apks)==3
+          result={'scope':'original Android build/app unit tests; SDK unit test evidence rerun only','original_commit':'c9a6b7a5d9d36fe9f27a49911476986a6975984c','modules':modules,'apks':apks}
+          Path('recovery-evidence/result.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-sdk-evidence-recovery
+          path: |
+            recovery-evidence/
+            sdk/desktop-panel-v1/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
