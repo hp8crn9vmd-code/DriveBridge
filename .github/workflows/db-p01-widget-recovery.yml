@@ -82,6 +82,13 @@ jobs:
           case "$PLAT" in platforms\;android-37*) ;; *) exit 1;; esac
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           "$SDKM" --install "$PLAT"
+      - name: Require usable hardware acceleration before rebuild
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm || { echo 'BLOCKED: runner has no KVM device'; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo KVM > recovery-evidence/acceleration.txt
       - name: Strict rebuild of unchanged Launcher source only
         working-directory: independent-launcher
         run: ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug
@@ -89,6 +96,7 @@ jobs:
         run: |
           sha256sum independent-launcher/app/build/outputs/apk/debug/app-debug.apk | tee recovery-evidence/rebuilt-apk-sha256.txt
           cp tools/qa/db-p01-widget-recovery.py independent-launcher/tools/qa/widget-runtime-recovery.py
+          cp independent-launcher/app/build/outputs/apk/debug/app-debug.apk recovery-evidence/launcher-debug.apk
           sha256sum tools/qa/db-p01-widget-recovery.py > recovery-evidence/harness-file-sha256.txt
       - name: Run standalone widget regression
         timeout-minutes: 15
@@ -98,6 +106,7 @@ jobs:
           target: google_apis
           arch: x86_64
           channel: canary
+          disable-linux-hw-accel: false
           emulator-boot-timeout: 300
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
