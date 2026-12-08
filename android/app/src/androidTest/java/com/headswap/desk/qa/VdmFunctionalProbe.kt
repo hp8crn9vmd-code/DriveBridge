@@ -201,6 +201,14 @@ internal object VdmFunctionalProbe {
             } else {
                 group = checkNotNull(reportedGroup) { "Display group readback unavailable" }
                 check(group > 0 && (Build.VERSION.SDK_INT < 37 || VdmHostLink.ownsDisplay(parent)))
+                if (Build.VERSION.SDK_INT >= 37) {
+                    // Exercise the actual separate helper even when local evidence is readable.
+                    check(ShellPanelClient.verifiesVdmDisplay(parent, group)) { "Independent helper rejected correct display" }
+                    check(!ShellPanelClient.verifiesVdmDisplay(parent, if (group == Int.MAX_VALUE) group - 1 else group + 1)) {
+                        "Independent helper accepted incorrect group"
+                    }
+                    check(!ShellPanelClient.verifiesVdmDisplay(0, group)) { "Primary phone display was accepted" }
+                }
             }
         }
         fun child(w: Int, h: Int): Pair<IBinder, Int> {
