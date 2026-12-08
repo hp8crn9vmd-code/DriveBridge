@@ -95,6 +95,14 @@ internal object VdmFunctionalProbe {
         check(runCatching { scene.gateway.childImeVisibility(child, Binder()) }.isFailure)
         check(runCatching { scene.gateway.childImeVisibility(Int.MAX_VALUE, token) }.isFailure)
         result.putBoolean("imeRejectsPrimaryForeignAndWrongToken", true)
+        // API33/34 diagnostic artifacts proved that a real keyboard is composed on
+        // the child while the fixture's insets observer remains false. On those
+        // APIs require the actual input window and compositor evidence instead.
+        // Preserve the stricter fixture-insets gate on newer APIs.
+        val legacyInsets = Build.VERSION.SDK_INT in 33..34
+        result.putString("imeVisibilityEvidence", if (legacyInsets) "GATEWAY_WINDOW_PIXELS" else "GATEWAY_INSETS_PIXELS")
+        await { scene.frames.last().color(16, 400) != null && scene.frames.last().changedLowerRegion() <= 250 }
+        result.putInt("hiddenBaselineChangedPixels", scene.frames.last().changedLowerRegion())
         result.putString("imeStage", "PHONE_POWER")
         if (!keepPhoneAwake) shell(scene.ui, "input keyevent KEYCODE_SLEEP")
         await { scene.displays.getDisplay(0).state == expectedPhoneState }
@@ -108,7 +116,12 @@ internal object VdmFunctionalProbe {
         scene.remote.injectChildTouch(token, KeyEvent.ACTION_UP, x, y)
         result.putString("imeStage", "WAIT_VISIBLE")
         try {
-            await { scene.gateway.childImeVisibility(child, token) == 1 && scene.fixture().contains("ime=true") }
+            await {
+                scene.gateway.childImeVisibility(child, token) == 1 &&
+                    if (legacyInsets) scene.onDisplay(child, " InputMethod'") &&
+                        scene.frames.last().changedLowerRegion() > 250
+                    else scene.fixture().contains("ime=true")
+            }
         } finally {
             result.putInt("gatewayImeAfterTouch", runCatching { scene.gateway.childImeVisibility(child, token) }.getOrDefault(-1))
             result.putInt("phoneStateAfterTouch", scene.displays.getDisplay(0).state)
@@ -118,6 +131,9 @@ internal object VdmFunctionalProbe {
         // Insets/WM visibility can precede the animation's first compositor frame.
         // The fixture is solid green below the input; the actual IME must change that region.
         await { scene.frames.last().changedLowerRegion() > 250 && scene.gateway.childImeVisibility(child, token) == 1 }
+        result.putBoolean("fixtureInsetsVisible", scene.fixture().contains("ime=true"))
+        result.putInt("visibleChangedPixels", scene.frames.last().changedLowerRegion())
+        check(scene.displays.getDisplay(child).state == Display.STATE_ON)
         scene.frames.last().save(File(scene.context.filesDir, "qa-vdm-ime-visible.png"))
         result.putBoolean(if (keepPhoneAwake) "localImeVisibleWithPhoneOn" else "localImeVisibleWithPhoneOff", true)
         result.putString("imeStage", "ENTER_TEXT")
@@ -126,7 +142,13 @@ internal object VdmFunctionalProbe {
         await { scene.fixture().contains("text=a ") }
         scene.remote.injectKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
         scene.remote.injectKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
-        await { scene.gateway.childImeVisibility(child, token) == 0 && scene.fixture().contains("ime=false") }
+        await {
+            scene.gateway.childImeVisibility(child, token) == 0 &&
+                scene.frames.last().changedLowerRegion() <= 250 &&
+                (legacyInsets || scene.fixture().contains("ime=false"))
+        }
+        result.putInt("hiddenAfterBackChangedPixels", scene.frames.last().changedLowerRegion())
+        check(scene.displays.getDisplay(child).state == Display.STATE_ON)
         check(scene.displays.getDisplay(0).state == expectedPhoneState)
         check(scene.onDisplay(child, VdmImeFixture::class.java.name)) { "Back closed the text activity" }
         check(scene.fixture().contains("text=a "))
