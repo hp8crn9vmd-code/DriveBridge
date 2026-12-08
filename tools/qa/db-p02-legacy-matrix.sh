@@ -8,7 +8,7 @@ adb install -t matrix-apks/test.apk
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 rc=0
-for probe in first-run offline-ime helper-ime density hardware-input audio display-isolation; do
+for probe in first-run offline-ime helper-ime vdm-ime density hardware-input audio display-isolation; do
   report="matrix-evidence/$probe.txt"
   timeout -k 5s 150s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe > "$report" 2>&1 || rc=1
   cat "$report"
@@ -17,6 +17,7 @@ for probe in first-run offline-ime helper-ime density hardware-input audio displ
   case "$probe" in
     first-run) grep -Fq 'INSTRUMENTATION_RESULT: migration=' "$report" || rc=1 ;;
     offline-ime|helper-ime) grep -Fq 'INSTRUMENTATION_RESULT: child2=' "$report" || rc=1 ;;
+    vdm-ime) for marker in localImeVisibleWithPhoneOff textEnteredAndSingleBackKeepsField imeRejectsPrimaryForeignAndWrongToken imeRejectsReleasedChild; do grep -Fq "$marker=true" "$report" || rc=1; done ;;
     density) grep -Fq 'primaryUnchanged=true' "$report" || rc=1 ;;
     hardware-input) grep -Fq 'rotaryAndOkOnFocusedChild=true' "$report" || rc=1 ;;
     audio) for usage in 1 4 12 16; do grep -Fq "INSTRUMENTATION_RESULT: usage_$usage=" "$report" || rc=1; done ;;
