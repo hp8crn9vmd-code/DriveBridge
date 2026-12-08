@@ -1,7 +1,7 @@
-name: DB-P02 Android integration audit
+name: DB-P02 field log statistics correction
 on:
   push:
-    branches: [audit/db-p02-android-integration]
+    branches: [audit/db-p02-field-log]
     paths: ['.github/workflows/db-p02-android-integration.yml']
 permissions:
   contents: read
@@ -55,7 +55,7 @@ jobs:
           out=Path('audit-evidence')
           modules={}
           for module in ('app','desktop-panel-sdk'):
-              reports=sorted(Path('android',module,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              reports=sorted(Path('android/app' if module == 'app' else 'sdk/desktop-panel-v1','build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               assert reports, 'No unit test XML '+module
               sums={k:0 for k in ('tests','failures','errors','skipped')}
               for p in reports:
@@ -75,11 +75,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-android-integration-evidence
+          name: db-p02-field-log-evidence
           path: |
             audit-evidence/
             android/app/build/test-results/testDebugUnitTest/
-            android/desktop-panel-sdk/build/test-results/testDebugUnitTest/
+            sdk/desktop-panel-v1/build/test-results/testDebugUnitTest/
             android/app/build/reports/dependency-verification/
             android/build/reports/dependency-verification/
             android/app/build/outputs/apk/debug/app-debug.apk
