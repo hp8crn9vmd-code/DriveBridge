@@ -1,0 +1,56 @@
+name: Independent QubeVM Android 13 boot lab
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-qube-boot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: qube-lab-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  boot:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned upstream APK and full Android 13 media
+        run: |
+          set -euo pipefail
+          mkdir -p qube-evidence
+          python3 tools/qube-lab/prepare-inputs.py "$RUNNER_TEMP/qube-inputs"
+          cp "$RUNNER_TEMP/qube-inputs/input-report.json" "$RUNNER_TEMP/qube-inputs/native-inventory.txt" qube-evidence/
+          apk="$RUNNER_TEMP/qube-inputs/QubeVM-lab.apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$apk" > qube-evidence/apk-signature.txt
+          "$aapt" dump badging "$apk" > qube-evidence/apk-metadata.txt
+          grep -F "package: name='com.qubevm.main' versionCode='70106' versionName='7.1.6'" qube-evidence/apk-metadata.txt
+      - name: Allow runner KVM for the Android HOST emulator only
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 6144M
+          disk-size: 14G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/qube-lab/boot-on-android.py "$RUNNER_TEMP/qube-inputs/QubeVM-lab.apk" "$RUNNER_TEMP/qube-inputs/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qube-android13-boot-evidence
+          path: qube-evidence/
+          if-no-files-found: warn
+          retention-days: 7
