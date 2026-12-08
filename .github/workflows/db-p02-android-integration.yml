@@ -7,6 +7,9 @@ on:
       - 'android/app/src/test/java/com/headswap/desk/aa/HondaDesktopMusicSourceTest.kt'
       - 'android/app/src/main/java/com/headswap/desk/CarLifeSession.kt'
       - 'android/app/src/test/java/com/headswap/desk/SessionStartupTasksTest.kt'
+concurrency:
+  group: db-p02-field-log-verification
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -48,8 +51,22 @@ jobs:
         working-directory: android
         shell: bash
         run: |
-          set -o pipefail
-          ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../audit-evidence/gradle.log
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            log="../audit-evidence/gradle-attempt-${attempt}.log"
+            if ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee "$log"; then
+              cp "$log" ../audit-evidence/gradle.log
+              break
+            else
+              status=$?
+              cp "$log" ../audit-evidence/gradle.log
+              if [ "$attempt" -eq 3 ] || ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" || ! grep -Fq 'https://repo.maven.apache.org/maven2/' "$log" || ! grep -Fq "Could not resolve all artifacts for configuration 'classpath'" "$log" || grep -Eq 'Dependency verification failed|Compilation error|There were failing tests|^e: ' "$log"; then
+                exit "$status"
+              fi
+              echo "Maven Central classpath rate limit; retrying after $((attempt * 60)) seconds."
+              sleep "$((attempt * 60))"
+            fi
+          done
       - name: Verify APKs and JUnit result totals
         shell: bash
         run: |
@@ -86,12 +103,28 @@ jobs:
           assert expected.issubset(audio_cases), 'Missing Honda tests: '+str(expected-audio_cases.keys())
           assert all(audio_cases[name] for name in expected), 'Honda test skipped or failed'
           print(json.dumps({'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)}}))
+          usb_report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.SessionStartupTasksTest.xml')
+          assert usb_report.is_file(), 'USB startup lifecycle test report missing'
+          usb_expected={
+              'closedBeforeInstallationDoesNotRegisterTasks',
+              'closeDuringInstallationRetiresAfterInstallationCompletes',
+              'normalStartAndStopInstallAndRetireExactlyOncePerInvocation',
+          }
+          usb_cases={}
+          for case in ET.parse(usb_report).getroot().findall('testcase'):
+              name=case.get('name')
+              assert name not in usb_cases, 'Duplicate USB test: '+str(name)
+              usb_cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert usb_expected.issubset(usb_cases), 'Missing USB tests: '+str(usb_expected-usb_cases.keys())
+          assert all(usb_cases[name] for name in usb_expected), 'USB lifecycle test skipped or failed'
+          usb_required={name:usb_cases[name] for name in sorted(usb_expected)}
+          print(json.dumps({'usb_startup_required':usb_required}))
           apks=[]
           for rel in ('android/app/build/outputs/apk/debug/app-debug.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk'):
               p=Path(rel)
               with zipfile.ZipFile(p) as z: assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
               apks.append({'path':rel,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
-          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'apks':apks}
+          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'usb_startup_required':usb_required,'apks':apks}
           (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
           print(json.dumps(result))
           PY
