@@ -1,5 +1,8 @@
 package com.headswap.desk
 
+import com.headswap.desk.diag.SessionContinuityObservation
+import com.headswap.desk.diag.SessionContinuityObservation.Transport as ObservedTransport
+
 import android.app.Notification
 import android.app.KeyguardManager
 import android.app.NotificationChannel
@@ -104,6 +107,7 @@ class BridgeService : Service() {
     private var phoneIdleTimer: com.headswap.desk.dex.CarLifePhoneIdleTimer? = null
     private val desktopAudio by lazy { DesktopAudioCapture(applicationContext) }
     private var stopRequested = false
+    private val sessionContinuity = SessionContinuityObservation<CarLifeSession>()
     private var lastSessionWasUsb = false
     private var physicalUsbDetached = false
     private val desktopRecovery = DesktopRecoveryPolicy()
@@ -320,6 +324,7 @@ class BridgeService : Service() {
         if (intent?.action == ACTION_STOP) {
             AppLog.i("service: stop requested")
             stopRequested = true
+            sessionContinuity.forget()
             usbHandoffFrom = null
             com.headswap.desk.dex.DesktopMusicPlayback.cancel("explicit Stop")
             cancelDesktopRecovery()
@@ -1031,6 +1036,7 @@ class BridgeService : Service() {
         desktopRecovery.newConnection()
         // Keep the DeX source through a short USB reconnect, using BridgeHost's existing grace lifecycle.
         var h = host
+        var hostReservationReused = false
         val wantMode: VideoGeometry = desktopVideo?.initialGeometry() ?: VideoMode.R720
         val wantDensity = desktopSelection.densityFor(wantMode)
         // Cancellation and the alive check must hold the same host lock. Otherwise the
@@ -1046,6 +1052,7 @@ class BridgeService : Service() {
                 return
             }
         } else {
+            hostReservationReused = true
             AppLog.i("DEX: live source attached to new connection")
         }
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
@@ -1072,6 +1079,18 @@ class BridgeService : Service() {
         ) { reason -> main.post { onSessionClosed(sref[0]!!, reason) } }
         sref[0] = s
         session = s
+        val observedTransport = when (transport.caps.kind) {
+            TransportCaps.USB_AOA.kind -> ObservedTransport.USB_AOA
+            TransportCaps.TCP_DEBUG.kind -> ObservedTransport.TCP_DEBUG
+            TransportCaps.TCP6.kind -> ObservedTransport.TCP6
+            else -> ObservedTransport.UNKNOWN
+        }
+        sessionContinuity.assigned(s, observedTransport, SystemClock.elapsedRealtime(), hostReservationReused)?.let { observation ->
+            AppLog.i("DB SESSION v1 scope=service_session_assignment ordinal=${observation.ordinal} " +
+                "transport=${observation.transport} previousTransport=${observation.previousTransport ?: "unavailable"} " +
+                "previousCloseToAssignmentMs=${observation.previousCloseToAssignmentMs ?: "unavailable"} " +
+                "hostReservationReused=${observation.hostReservationReused}", false)
+        }
         com.headswap.desk.dex.DesktopMusicPlayback.attach(applicationContext, this, s,
             desktopOutput,
             ready = { session === s && DexState.running && s.hasFreshDesktopVideo() },
@@ -1317,6 +1336,7 @@ class BridgeService : Service() {
     private fun onSessionClosed(s: CarLifeSession, reason: String) {
         AppLog.i("service: session ended ($reason)")
         if (session !== s) return
+        sessionContinuity.ended(s, SystemClock.elapsedRealtime(), eligible = !stopRequested)
         stopClusterSources()
         if (!stopRequested && s.transportKind == TransportCaps.USB_AOA.kind) {
             observePhysicalUsbDetach("USB session closed and accessory absent")
@@ -1408,6 +1428,7 @@ class BridgeService : Service() {
         } catch (_: Exception) {
         }
         stopRequested = true
+        sessionContinuity.forget()
         notificationShade?.close()
         notificationShade = null
         stopClusterSources()
