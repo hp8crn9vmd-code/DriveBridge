@@ -1,4 +1,4 @@
-name: DB-P02 signed 0.6.22 API37 IME and audio
+name: DB-P02 signed API37 IME diagnostics and audio placement replay
 on:
   push:
     branches: [audit/db-p02-signed-ime-audio]
@@ -26,7 +26,7 @@ jobs:
           mkdir -p replay-evidence
           base=9c1e52bb74f528867cba013e885ee170ec171159
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
           git rev-parse HEAD > replay-evidence/audit-sha.txt
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
@@ -63,7 +63,7 @@ jobs:
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" --install --channel=3 'platforms;android-37.0'
-      - name: Compile unchanged instrumentation fixture under strict verification
+      - name: Compile diagnostic instrumentation fixture under strict verification
         working-directory: android
         shell: bash
         run: |
