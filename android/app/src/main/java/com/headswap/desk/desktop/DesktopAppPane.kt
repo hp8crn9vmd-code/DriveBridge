@@ -142,9 +142,11 @@ internal class DesktopAppPane(
     }
 
     /** Author reports pixels of its full child, which may use an app-specific render buffer. */
-    fun viewportPixels(childPixels: Int): Int {
-        val childHeight = current?.buffer?.height ?: return childPixels
-        return ((childPixels.toLong() * view.height) / childHeight.coerceAtLeast(1)).toInt()
+    fun viewportPixels(childPixels: Int, horizontalAxis: Boolean = false): Int {
+        val buffer = current?.buffer ?: return childPixels
+        val childAxis = if (horizontalAxis) buffer.width else buffer.height
+        val parentAxis = if (horizontalAxis) view.width else view.height
+        return ((childPixels.toLong() * parentAxis) / childAxis.coerceAtLeast(1)).toInt()
     }
 
     fun closeApp() {

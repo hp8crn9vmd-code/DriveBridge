@@ -17,4 +17,10 @@ interface IDesktopPanelSession {
     boolean requestLaunchInPane(int pane, String packageName, String activityName) = 8;
     /** Optional CAP_SPLIT_STATUS: observations of this session's owned windows only. */
     Bundle getSplitStatus() = 9;
+    /** Optional edge-aware workspace. Acceptance is queued, not evidence of application. */
+    boolean requestWorkspace(int edge, int dockThicknessPx, boolean targetVisible, boolean split, int dividerPermille, long revision) = 10;
+    /** Only observed bounds for the current authorized workspace, or null. */
+    Bundle getWorkspaceStatus() = 11;
+    /** Optional CAP_CATALOG_WORKSPACE. Keeps the existing app task and reserves adjacent launcher space. */
+    boolean requestCatalogWorkspace(int edge, int dockThicknessPx, int appRatioPermille, boolean catalogFirst, long revision) = 12;
 }
