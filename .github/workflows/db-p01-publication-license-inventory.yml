@@ -1,0 +1,27 @@
+name: DB-P01 publication license inventory
+on:
+  push:
+    branches: [audit/db-p01-publication-license-inventory]
+    paths: ['.github/workflows/db-p01-publication-license-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate reviewed input and inventory publication metadata
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/qa/publication-license-inventory.py
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          python3 tools/qa/publication-license-inventory.py docs/engineering/candidates/reviewed-consistency-report.json publication-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p01-publication-license-evidence
+          path: publication-evidence/
+          if-no-files-found: warn
