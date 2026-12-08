@@ -1,0 +1,73 @@
+name: DB-P02 isolated synthetic TLS regression
+on:
+  push:
+    branches: [audit/db-p02-synthetic-tls-tests]
+    paths: ['.github/workflows/db-p02-synthetic-tls-tests.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify reviewed dependency metadata
+        run: |
+          set -euo pipefail
+          mkdir -p tls-evidence
+          git rev-parse HEAD > tls-evidence/commit.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install compile SDK
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install 'platforms;android-37.0'
+      - name: Generate ephemeral local-only TLS fixtures outside source tree
+        run: |
+          set -euo pipefail
+          umask 077
+          ROOT=$(mktemp -d "$RUNNER_TEMP/db-test-tls.XXXXXXXX")
+          echo "DB_TEST_TLS_FIXTURES=$ROOT" >> "$GITHUB_ENV"
+          for set in jvc hur; do
+            mkdir -p "$ROOT/aa/$set"
+            openssl genrsa -traditional -out "$ROOT/aa/$set/key.pem" 2048 2>/dev/null
+            openssl req -new -x509 -key "$ROOT/aa/$set/key.pem" -out "$ROOT/aa/$set/cert.pem" -days 1 -sha256 -subj "/CN=DriveBridge TEST ONLY $set"
+            openssl x509 -in "$ROOT/aa/$set/cert.pem" -noout -subject -fingerprint -sha256
+          done
+          printf '%s\n' 'Synthetic self-signed local fixtures only; no vendor keys, no production authentication or receiver compatibility claim.' > tls-evidence/scope.txt
+      - name: Run existing local TLS and protocol test classes using synthetic fixtures
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest \
+            --tests 'com.headswap.desk.aa.AaBridgeIntegrationTest' \
+            --tests 'com.headswap.desk.aa.AaConnectorLoopTest' \
+            --tests 'com.headswap.desk.aa.AaServerCheckTest' \
+            --tests 'com.headswap.desk.aa.AapSessionTest' \
+            --tests 'com.headswap.desk.aa.AapTlsTest' \
+            --tests 'com.headswap.desk.aa.BridgeGraceIntegrationTest' 2>&1 | tee ../tls-evidence/gradle.log
+      - name: Remove ephemeral fixture directory
+        if: always()
+        run: |
+          if [[ "${DB_TEST_TLS_FIXTURES:-}" == "$RUNNER_TEMP"/db-test-tls.* ]]; then rm -rf -- "$DB_TEST_TLS_FIXTURES"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-synthetic-tls-evidence
+          path: |
+            tls-evidence/
+            android/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn

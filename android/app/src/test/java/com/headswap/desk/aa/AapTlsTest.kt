@@ -9,14 +9,25 @@ import java.io.FileInputStream
 import java.io.InputStream
 
 /**
- * Certificates are read from app/src/main/assets (unit test working directory is app/).
- * Public clones omit AA keys: tests that open them are skipped (Assume).
+ * Default: original local certificate fixtures, which may be unavailable in public clones.
+ * Explicit DB_TEST_TLS_FIXTURES mode: isolated synthetic credentials only, never packaged assets.
+ * Tests in this mode exercise local protocol mechanics, not vendor credential interoperability.
  */
 object TestAssets {
+    private val syntheticRoot = System.getenv("DB_TEST_TLS_FIXTURES")?.let { File(it).canonicalFile }
+    private val allowed = setOf("aa/jvc/cert.pem", "aa/jvc/key.pem", "aa/hur/cert.pem", "aa/hur/key.pem")
+
     val opener: (String) -> InputStream = { path ->
-        val f = listOf(File("src/main/assets/$path"), File("app/src/main/assets/$path")).firstOrNull { it.isFile }
-        Assume.assumeTrue("AA certs missing, see README", f != null)
-        FileInputStream(f!!)
+        if (syntheticRoot != null) {
+            require(path in allowed) { "Unexpected synthetic fixture path" }
+            val f = File(syntheticRoot, path).canonicalFile
+            check(f.toPath().startsWith(syntheticRoot.toPath()) && f.isFile) { "Missing synthetic TLS fixture" }
+            FileInputStream(f)
+        } else {
+            val f = listOf(File("src/main/assets/$path"), File("app/src/main/assets/$path")).firstOrNull { it.isFile }
+            Assume.assumeTrue("AA certs missing, see README", f != null)
+            FileInputStream(f!!)
+        }
     }
 }
 
