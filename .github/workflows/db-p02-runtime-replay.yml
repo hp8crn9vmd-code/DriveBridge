@@ -1,4 +1,4 @@
-name: DB-P02 VDM owner keyboard repair and audio regression
+name: DB-P02 VDM owner keyboard repair and corrected regression evidence
 on:
   push:
     branches: [audit/db-p02-vdm-ime-owner]
@@ -53,8 +53,8 @@ jobs:
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET, json
           total={}
-          for module in ('app','desktop-panel-sdk'):
-              files=list(pathlib.Path('android',module,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+          for module,root in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              files=list(pathlib.Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
               assert files, module
               counts={k:0 for k in ('tests','skipped','failures','errors')}
               for f in files:
@@ -66,7 +66,60 @@ jobs:
           assert total['app']['tests']-total['app']['skipped']>=1463
           assert total['desktop-panel-sdk']['tests']-total['desktop-panel-sdk']['skipped']>=18
           assert total['app']['skipped']<=28
-          pathlib.Path('replay-evidence/unit-tests.json').write_text(json.dumps(total,indent=2))
+          assert total['desktop-panel-sdk']['skipped']==0
+          required={
+              'verifiedFrameworkSnapshotMustMatchEveryIdentityField',
+              'positiveLocalEvidenceDoesNotNeedHelper',
+              'missingLocalEvidenceRequiresFreshIndependentConfirmation',
+              'explicitMismatchNeverCallsHelper',
+          }
+          report=pathlib.Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.dex.VdmDisplayProofTest.xml')
+          assert report.is_file(), 'Missing independent VDM proof tests'
+          cases={}
+          for case in ET.parse(report).getroot().findall('testcase'):
+              name=case.get('name')
+              assert name not in cases
+              cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert required.issubset(cases) and all(cases[name] for name in required)
+          proof={name:cases[name] for name in sorted(required)}
+          print(json.dumps({'vdm_display_proof_required':proof,'total':total}))
+          field_gates={
+              'com.headswap.desk.aa.HondaDesktopMusicSourceTest': {
+                  'absentOrUnknownMusicStatusCannotReleaseHondaSourcePause',
+                  'explicitHondaReturnReopensOnlySinkAndMediaInitReportsActualState',
+                  'freshSessionDoesNotReuseReceiverIdentityOrIssuePlay',
+                  'repeatedHondaSourceSwitchesDoNotLeakMediaOrForcePlayback',
+                  'unrelatedReceiverAndNonDesktopPathRemainUnchanged',
+                  'videoPauseAndDisabledUsbAudioDoNotReopenGate',
+              },
+              'com.headswap.desk.SessionStartupTasksTest': {
+                  'closeDuringInstallationRetiresAfterInstallationCompletes',
+                  'closedBeforeInstallationDoesNotRegisterTasks',
+                  'normalStartAndStopInstallAndRetireExactlyOncePerInvocation',
+              },
+              'com.headswap.desk.link.StreamTerminalNotificationTest': {
+                  'callbackFailureDoesNotAllowDuplicateNotification',
+                  'concurrentReadAndWriteFailureNotifyOnlyOnce',
+                  'explicitCloseSuppressesNewTerminalNotification',
+              },
+              'com.headswap.desk.link.TransportTest': {
+                  'streamConcurrentEndpointFailuresNotifyOnceThroughActualWorkers',
+                  'synchronousTransportEofClosesSessionBeforeInstallingCallListener',
+              },
+          }
+          field_results={}
+          for klass, names in field_gates.items():
+              p=pathlib.Path('android/app/build/test-results/testDebugUnitTest',f'TEST-{klass}.xml')
+              assert p.is_file(), klass
+              cases={}
+              for case in ET.parse(p).getroot().findall('testcase'):
+                  name=case.get('name')
+                  assert name not in cases
+                  cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+              assert names.issubset(cases) and all(cases[name] for name in names), klass
+              field_results[klass]={name:cases[name] for name in sorted(names)}
+          print(json.dumps({'field_regression_required':field_results}))
+          pathlib.Path('replay-evidence/unit-tests.json').write_text(json.dumps(dict(modules=total,vdm_display_proof_required=proof,field_regression_required=field_results),indent=2))
           print(json.dumps(total))
           PY
           sha256sum android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tee replay-evidence/apk-sha256.txt
