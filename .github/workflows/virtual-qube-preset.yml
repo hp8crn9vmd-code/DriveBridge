@@ -1,0 +1,63 @@
+name: QubeVM compiled preset runtime lab
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-qube-preset.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preset:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48140755601
+          name: QubeVM-DriveBridge-source-frontend-LAB
+          path: compiled
+      - name: Verify compiled lab APK and full Android 13 engine baseline
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/qube-lab/boot-compiled-preset.py
+          (cd compiled && sha256sum -c SHA256SUMS.txt)
+          test -s compiled/QubeVM-DriveBridge-LAB.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$signer" verify --verbose compiled/QubeVM-DriveBridge-LAB.apk
+          "$aapt" dump badging compiled/QubeVM-DriveBridge-LAB.apk | grep -F "package: name='com.qubevm.main.lab'"
+          mkdir -p "$RUNNER_TEMP/qube-inputs" qube-preset-evidence
+          iso="$RUNNER_TEMP/qube-inputs/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso"
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' --output "$iso" https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/FOSS/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso
+          echo "0f38520bd2bd43e1426a03ee5a8235bbddafb77ec9e6ff6b2670234e23360adc  $iso" | sha256sum -c -
+          sha256sum compiled/QubeVM-DriveBridge-LAB.apk "$iso" > qube-preset-evidence/input-sha256.txt
+      - name: Enable KVM for host emulator only
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 6144M
+          disk-size: 14G
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/qube-lab/boot-compiled-preset.py compiled/QubeVM-DriveBridge-LAB.apk "$RUNNER_TEMP/qube-inputs/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: QubeVM-compiled-preset-runtime-evidence
+          path: qube-preset-evidence/
+          if-no-files-found: warn
+          retention-days: 7
