@@ -26,29 +26,43 @@ fi
 adb install -t "$test_apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-# Sample only disposable emulator display/group topology while the probe is active.
-# No credential, input contents or raw application logs are collected.
-sample_display_groups() {
-  while true; do
-    printf '\n--- %s ---\n' "$(date -u +%FT%TZ)"
-    timeout -k 2s 5s adb shell dumpsys display 2>/dev/null |
-      grep -Ei 'Display Groups|DisplayGroup|displayGroupId|mGroupId|mDisplayId=|ownerUid|FLAG_ALWAYS_UNLOCKED|FLAG_TRUSTED|FLAG_OWN_DISPLAY_GROUP' || true
-    sleep 0.25
-  done
-}
-sample_display_groups > "$out/display-group-samples.txt" &
-sampler_pid=$!
+# Both fixtures already exist in the exact signed host source. Fresh test scene per probe.
+# Collect only synthetic emulator observations, never personal data.
 rc=0
-timeout -k 5s 360s adb shell am instrument -w -r -e probe vdm-latency com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe > "$out/instrumentation.txt" 2>&1 || rc=1
-kill "$sampler_pid" 2>/dev/null || true
-wait "$sampler_pid" 2>/dev/null || true
-cat "$out/instrumentation.txt"
-# Preserve partial observations even if the existing instrumentation rejects a platform gate.
-if timeout -k 2s 10s adb shell run-as com.headswap.desk test -f files/qa-vdm-latency.json; then
-  timeout -k 2s 10s adb exec-out run-as com.headswap.desk cat files/qa-vdm-latency.json > "$out/windows.json"
-fi
-grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$out/instrumentation.txt" || rc=1
-grep -Fq 'threeMinutesSecureLockedRawInputCompleted=true' "$out/instrumentation.txt" || rc=1
-if grep -Eq '^INSTRUMENTATION_(RESULT: (error|cleanupError|shortMsg)=|FAILED|ABORTED)' "$out/instrumentation.txt"; then rc=1; fi
+for probe in vdm-ime vdm-audio; do
+  adb shell am force-stop com.headswap.desk.test
+  adb shell input keyevent KEYCODE_WAKEUP
+  adb shell wm dismiss-keyguard
+  report="$out/$probe.txt"
+  if ! timeout -k 5s 180s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe > "$report" 2>&1; then
+    rc=1
+  fi
+  cat "$report"
+  grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$report" || rc=1
+  if grep -Eq '^INSTRUMENTATION_(RESULT: (error|cleanupError|shortMsg)=|FAILED|ABORTED)' "$report"; then rc=1; fi
+  if [[ "$probe" == vdm-ime ]]; then
+    grep -Fq 'localImeVisibleWithPhoneOff=true' "$report" || rc=1
+    grep -Fq 'textEnteredAndSingleBackKeepsField=true' "$report" || rc=1
+    for name in qa-vdm-ime-visible.png qa-vdm-ime-hidden.png; do
+      if adb shell run-as com.headswap.desk test -f "files/$name"; then
+        adb exec-out run-as com.headswap.desk cat "files/$name" > "$out/$name"
+      fi
+    done
+  else
+    grep -Fq 'externalUidPlaybackFromVdmChild=true' "$report" || rc=1
+    grep -Fq 'phoneRemainsOffDuringPlayback=true' "$report" || rc=1
+    python3 - "$report" <<'PY' || rc=1
+import pathlib, re, sys
+data=pathlib.Path(sys.argv[1]).read_text()
+for usage in (4,1,12,16):
+    matches=re.findall(r'^INSTRUMENTATION_RESULT: usage_'+str(usage)+r'=frames=(\d+) peak=(\d+) frequencyHz=(\d+) matchingWindows=(\d+) display=(\d+)\s*$',data,re.M)
+    assert len(matches)==1, usage
+    frames, peak, freq, matching, display=map(int,matches[0])
+    assert frames>=24000 and display>0 and freq==(1500 if usage==12 else 1000)
+    assert (matching==0 if usage==4 else matching>=3), usage
+print('VDM_AUDIO_USAGE_GATE=PASS')
+PY
+  fi
+done
 test "$rc" -eq 0
-python3 tools/qa/db-p02-latency-summary.py "$out/windows.json" "$out/summary.json"
+echo 'SIGNED_API37_IME_AND_AUDIO=PASS'
