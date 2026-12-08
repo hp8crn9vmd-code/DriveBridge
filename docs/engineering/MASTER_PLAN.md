@@ -1,6 +1,6 @@
 # DriveBridge & DriveBridge Launcher — Master Engineering Plan
 
-**Program:** DB-P01–DB-P14 | **Revision:** 1.0 | **Established:** 2026-12-07 | **Status:** Active
+**Program:** DB-P01–DB-P14 | **Revision:** 1.1 | **Established:** 2026-12-07 | **Status:** Active
 
 [Host master tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) · [Launcher master tracker](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/2)
 
@@ -38,6 +38,26 @@ Video Engine: one final hardware encode where supported; adaptive FPS/bitrate; f
 ## 05 — Smart Application Manager
 
 Observe real app/task identity and state (not running, launching, visible, background, suspended where supported, failed, recovered). Maintain per-app lifecycle, instance/task management, compatibility, warm start, priority, continuity, recovery and performance profiling. Separate request, task placement, first rendered frame and usable interaction. Preserve navigation/media/calls when switching. Support Gemini as an ordinary installed app and approved assistant/voice entry point; do not intercept private functions or assume a background always-listening microphone. Multiple independent instances, internal app state and process suspension are subject to Android/app capabilities and permissions; report unsupported explicitly.
+
+### 05A — Independent application runtime (owner-approved direction, 2026-12-08)
+
+The owner approved independent application execution as the primary development goal for both DriveBridge and DriveBridge Launcher. Keep the current native projection path available as a production-safe fallback; do not switch the production default or remove it until the independent path meets the acceptance gates below. No Work Profile or Private Space dependency. The implementation may be a rootless guest or another reviewed isolation architecture; Wayondroid is a research candidate, not a mandatory engine selection.
+
+- Core owns independent runtime lifecycle, verified app installation/update, storage and identity isolation, resource limits, crash containment, rendering, input/audio routing, USB and recovery. Reuse the current single final video encode where supported. Keep guest failures from disrupting native sessions.
+- Launcher owns a unified catalog that clearly distinguishes native and independent app instances, explicit installation and launch actions, workspace, user choice and verified state. Do not silently switch accounts, copy app data or present a fallback as the same session. Preserve native entry points and existing SDK compatibility.
+- Use documented host permissions, no root requirement, no bypass of device security, no fabricated Google authentication, no credential transfer or unreviewed Google package redistribution. Guest data separation is not proof of security isolation. No personal account until threat model and isolation gates pass. Gemini native text, voice, Live and original widget are separately gated; phone panel off and secure lock are separate cases.
+- Avoid idle guest resource costs; retain bounded warm sessions only when justified by measurement. Fall back on unsupported capability, startup failure, resource pressure or explicit user choice, subject to safe driving and OEM priority. No silent data/identity migration.
+
+| Gate | Acceptance |
+|---|---|
+| V01 — Feasibility | Pinned upstream, license/source/dependency review, reproducible APK and ROM, actual guest boot and visible interactive screen; real screenshot with no private content. |
+| V02 — Isolation | Review shared UID/storage and guest permission boundaries; demonstrate separate app data, consented install/update/uninstall, and safe failure handling on unrooted ARM64 Android 17. |
+| V03 — Integration | Authenticated versioned SDK, independent catalog and task identity, single final encode where supported, real touch/IME/audio, lifecycle and reconnect, OEM precedence, native fallback without account confusion. |
+| V04 — Gemini | Authorized genuine app/service; independently verify text, voice, Live, original widget availability and behavior under panel-off versus secure lock; no unsupported behavior represented as working. |
+| V05 — Comparative evidence | Matched native/independent workloads on same device, settings and quality; measure cold/warm start, switch, FPS/frame age, p95 touch, memory, CPU/GPU, energy, heat, stability and recovery. No safety, security or reliability regression; demonstrable user-value benefit and agreed resource budget. No superiority claim without comparable evidence. |
+| V06 — Release | Paired reviewed host/launcher builds, regression, signing and upgrade continuity, rollback, and all applicable existing release gates. Retain native path. Promote independent default only after explicit acceptance. |
+
+Research branch: [research/virtual-wayondroid](https://github.com/hp8crn9vmd-code/DriveBridge/tree/research/virtual-wayondroid). Current evidence EV-140–146: reproducible upstream debug APK, real ARM64 and x86 ROM preparation, installation kit, real x86 emulator import; corrected launch retry pending. No guest boot, ARM64 runtime, production integration, security isolation or comparative performance verified. The existing DB-P01–DB-P14 gates remain in force; DB-P03 leads this scope, with DB-P04/05/06/07/08/09/10/12/13/14 dependencies. Do not skip baseline and safety gates.
 
 ## 06 — Memory, resource and thermal management
 
