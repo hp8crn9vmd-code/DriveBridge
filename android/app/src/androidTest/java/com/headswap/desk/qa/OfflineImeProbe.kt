@@ -49,6 +49,27 @@ internal object OfflineImeProbe {
                                     gateway.registerChild(parent, child, token, 640, 480)
                                     check(if (online) DelegatedInputGateway.imeRoutesReady() else policy(child) == 0) { "New child did not receive LOCAL" }
                                     check(gateway.childImeVisibility(child, token) == 0) { "Expected hidden IME" }
+                                    if (online && it == 0) {
+                                        val before = checkNotNull(ShellPanelClient.imeConnection)
+                                        // Test-only EOF on the existing authenticated loopback transport.
+                                        // Do not stop the activation or mutate any device credentials.
+                                        val socket = before.javaClass.getDeclaredField("socket").apply { isAccessible = true }
+                                            .get(before) as java.net.Socket
+                                        val start = android.os.SystemClock.elapsedRealtime()
+                                        socket.close()
+                                        val deadline = start + 10_000
+                                        while (!ShellPanelClient.isConnected || ShellPanelClient.imeConnection === before) {
+                                            check(android.os.SystemClock.elapsedRealtime() < deadline) { "Helper did not reauthenticate after EOF" }
+                                            android.os.SystemClock.sleep(40)
+                                        }
+                                        check(manager.getDisplay(child)?.isValid == true)
+                                        check(ShellPanelClient.verifiesDisplayOwner(parent) && ShellPanelClient.verifiesDisplayOwner(child))
+                                        DelegatedInputGateway.refreshImeRoutes()
+                                        check(DelegatedInputGateway.imeRoutesReady()) { "IME routes not confirmed after reconnect" }
+                                        check(gateway.childImeVisibility(child, token) == 0)
+                                        result.putLong("helperReconnectMs", android.os.SystemClock.elapsedRealtime() - start)
+                                        result.putBoolean("helperReconnectRetainsChildAndRoute", true)
+                                    }
                                     gateway.unregisterDisplay(child, token)
                                     result.putInt("child${it + 1}", child)
                                 }
