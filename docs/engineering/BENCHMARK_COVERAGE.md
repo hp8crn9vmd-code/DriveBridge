@@ -12,11 +12,11 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B04 two concurrent apps | EV-034/037/039/042/049 real split and touch; 489 total stability observations | Matched live-app workload and independent repeated trials | PARTIAL |
 | B05 100 resize operations | EV-058 child density resize; EV-061 actual catalog divider drag, same task/display and state retained | Full 100-operation workload, identity/state/resource tracking | PARTIAL |
 | B06 continuous motion/frame pacing | EV-050 local EGL/GL/MediaCodec source timestamp and idle repeat | Continuous scroll workload, delivered FPS, drops and frame pacing | PARTIAL |
-| B07 1,000 input events | Local fixture touch reaches correct app; earlier API37 startup rejection superseded by EV-083/085: three debug API37 replays and one exact signed 0.6.22 replay (EV-089), 72 observations per replay (288 total, separate runs); EV-066 historical API34 field touch aggregates | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
+| B07 1,000 input events | EV-089 signed API37 secure-lock local replay; EV-091 exact signed APK 1,000 DOWN/UP events (500 sequential tap pairs), zero missing/cancel counts, 20 windows with descriptive p95 | Gestures/multitouch, transport and receiver stages, matched workload/reference | PARTIAL |
 | B08 non-silent media + navigation | EV-050 synthetic category capture and AV fixture | Concurrent real workload, delivered PCM/video, matching receiver | PARTIAL |
 | B09 call and notification interruptions | EV-058 disabled notification feature gate/privacy and actual listener receipt | Calls, enabled interaction and interruption/resume | PARTIAL |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
-| B11 phone lock/unlock | EV-083/085 exact API37 debug runs passed three times: secure lock, primary display OFF, child ON and local input/frame observations through 180s; exact signed 0.6.22 API37 replay EV-089 passed | Unlock continuity, physical projection and recovery | PARTIAL |
+| B11 phone lock/unlock | EV-083/085/089 API37 secure lock through 180s; EV-091 ten nonsecure OFF/ON cycles, same child display ON, 1,000 local events | Repeated secure unlock continuity, physical projection and recovery | PARTIAL |
 | B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse; EV-058 synthetic player pause/resume on local fd loss | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
@@ -62,3 +62,8 @@ Combined debug source e2e414c20ed636eed58351b642404c981ed00b26 passed 1481 tests
 ## Exact signed APK runtime (EV-089)
 
 [Run 48062727417](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48062727417) passed all 18 steps with the exact pinned production-signed 0.6.22 APK, SHA-256 matched before and after installation. The 72 local observations through 180s secure lock include a locked180s raw-frame median of 36.969ms, RPC median 6.231ms and framework dispatch median 3ms. B11 remains PARTIAL: unlock continuity and real projection not tested. B07 remains PARTIAL: local raw input is not the 1000-event transport workload. No full benchmark scenario accepted, no matched HSD comparison. Release remains draft. See EV-089 for scope and artifact provenance.
+
+
+## Signed local input stress (EV-091)
+
+[Run 48064862977](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48064862977) passed the scoped 1,000-event local workload and ten nonsecure panel cycles. At cycle10 OFF/ON, raw frame medians 40.916/41.457 ms and descriptive per-window p95 45.676/45.164 ms; maximum across windows 334.294 ms. These are not physical touch-to-wire/photon measurements or secure unlock evidence. No full scenario acceptance or comparable HSD ranking. See EV-091 and the [field review protocol](DB-P02_FIELD_REVIEW_0.6.22.md).
