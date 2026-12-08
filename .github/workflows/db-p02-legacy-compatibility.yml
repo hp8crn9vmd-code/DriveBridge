@@ -1,7 +1,7 @@
-name: DB-P02 legacy IME compositor and text-entry replay
+name: DB-P02 API34 repeated playback route audit
 on:
   push:
-    branches: [audit/db-p02-legacy-ime-power-diagnostic]
+    branches: [audit/db-p02-api34-audio-repeat]
     paths: ['.github/workflows/db-p02-legacy-compatibility.yml']
 permissions:
   contents: read
@@ -17,9 +17,9 @@ jobs:
       - name: Verify exact candidate source
         run: |
           set -euo pipefail
-          base=e9c6b1bb0f9172d4713f93dca04ebb62f408f537
+          base=33ba899f81d3ded3a4596b4776a2aa6e468d4001
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java'
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
@@ -42,7 +42,7 @@ jobs:
           cat matrix-apks/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: db-p02-legacy-ime-diagnostic-apks
+          name: db-p02-api34-audio-repeat-apks
           path: matrix-apks/
           if-no-files-found: error
   runtime:
@@ -51,7 +51,7 @@ jobs:
       fail-fast: false
       max-parallel: 2
       matrix:
-        api: [33, 34]
+        api: [34]
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -60,7 +60,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: db-p02-legacy-ime-diagnostic-apks
+          name: db-p02-api34-audio-repeat-apks
           path: matrix-apks
       - name: Verify shared APK bytes and acceleration
         run: |
@@ -85,6 +85,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-legacy-ime-power-api${{ matrix.api }}-evidence
+          name: db-p02-audio-repeat-api${{ matrix.api }}-evidence
           path: matrix-evidence/
           if-no-files-found: warn

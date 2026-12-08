@@ -65,7 +65,8 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("first-run".equals(probe)) { FirstRunProbe.run(this); return; }
         if ("phone-curtain".equals(probe)) { PhoneCurtainProbe.run(this); return; }
         Bundle result = new Bundle(); int code = Activity.RESULT_CANCELED;
-        if (!"audio".equals(probe) || !(Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"))) {
+        boolean repeatAudio = "audio-repeat".equals(probe);
+        if ((!repeatAudio && !"audio".equals(probe)) || !(Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"))) {
             result.putString("error", "Select -e probe audio or panel on a disposable Android emulator."); finish(code, result); return;
         }
         UiAutomation ui = getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
@@ -74,10 +75,37 @@ public final class CompatibilityProbe extends Instrumentation {
             int testUid = getTargetContext().getPackageManager().getApplicationInfo(getContext().getPackageName(), 0).uid;
             if (testUid == android.os.Process.myUid()) throw new IllegalStateException("Fixture must use a separate UID");
             // No media or navigation is playing during the negative control.
-            measure(ui, AudioAttributes.USAGE_ALARM, false, result);
-            measure(ui, AudioAttributes.USAGE_MEDIA, true, result);
-            measure(ui, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, true, result);
-            measure(ui, AudioAttributes.USAGE_ASSISTANT, true, result);
+            if (repeatAudio) {
+                int passed = 0, failed = 0;
+                int[] usages = {AudioAttributes.USAGE_ALARM, AudioAttributes.USAGE_MEDIA,
+                    AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, AudioAttributes.USAGE_ASSISTANT};
+                for (int cycle = 1; cycle <= 5; cycle++) {
+                    for (int usage : usages) {
+                        Bundle trial = new Bundle();
+                        String key = "cycle_" + cycle + "_usage_" + usage;
+                        long start = SystemClock.elapsedRealtime();
+                        try {
+                            measure(ui, usage, usage != AudioAttributes.USAGE_ALARM, trial);
+                            result.putString(key, "PASS " + trial.getString("usage_" + usage));
+                            passed++;
+                        } catch (Exception | LinkageError failure) {
+                            result.putString(key, "FAIL " + failure.getClass().getSimpleName() + ": " + failure.getMessage());
+                            failed++;
+                        } finally {
+                            result.putLong(key + "_ms", SystemClock.elapsedRealtime() - start);
+                        }
+                    }
+                }
+                result.putInt("audioRouteTrials", 20);
+                result.putInt("audioRoutePassed", passed);
+                result.putInt("audioRouteFailed", failed);
+                if (failed != 0) throw new IllegalStateException("Repeated audio route gate failed: " + failed + "/20");
+            } else {
+                measure(ui, AudioAttributes.USAGE_ALARM, false, result);
+                measure(ui, AudioAttributes.USAGE_MEDIA, true, result);
+                measure(ui, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE, true, result);
+                measure(ui, AudioAttributes.USAGE_ASSISTANT, true, result);
+            }
             code = Activity.RESULT_OK;
         } catch (Exception | LinkageError e) {
             result.putString("error", android.util.Log.getStackTraceString(e));
