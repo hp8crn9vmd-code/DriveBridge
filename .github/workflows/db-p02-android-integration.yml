@@ -1,4 +1,4 @@
-name: DB-P02 stream terminal notification regression
+name: DB-P02 transport worker and session lifecycle integration
 on:
   push:
     branches: [audit/db-p02-field-log]
@@ -9,6 +9,7 @@ on:
       - 'android/app/src/test/java/com/headswap/desk/SessionStartupTasksTest.kt'
       - 'android/app/src/main/java/com/headswap/desk/link/StreamTransport.kt'
       - 'android/app/src/test/java/com/headswap/desk/link/StreamTerminalNotificationTest.kt'
+      - 'android/app/src/test/java/com/headswap/desk/link/TransportTest.kt'
 concurrency:
   group: db-p02-field-log-verification
   cancel-in-progress: false
@@ -138,12 +139,27 @@ jobs:
           assert all(terminal_cases[name] for name in terminal_expected), 'Stream terminal test skipped or failed'
           terminal_required={name:terminal_cases[name] for name in sorted(terminal_expected)}
           print(json.dumps({'stream_terminal_required':terminal_required}))
+          integration_report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.link.TransportTest.xml')
+          assert integration_report.is_file(), 'Transport integration report missing'
+          integration_expected={
+              'streamConcurrentEndpointFailuresNotifyOnceThroughActualWorkers',
+              'synchronousTransportEofClosesSessionBeforeInstallingCallListener',
+          }
+          integration_cases={}
+          for case in ET.parse(integration_report).getroot().findall('testcase'):
+              name=case.get('name')
+              assert name not in integration_cases, 'Duplicate integration test: '+str(name)
+              integration_cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert integration_expected.issubset(integration_cases), 'Missing integration tests: '+str(integration_expected-integration_cases.keys())
+          assert all(integration_cases[name] for name in integration_expected), 'Transport integration test skipped or failed'
+          integration_required={name:integration_cases[name] for name in sorted(integration_expected)}
+          print(json.dumps({'transport_integration_required':integration_required}))
           apks=[]
           for rel in ('android/app/build/outputs/apk/debug/app-debug.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk'):
               p=Path(rel)
               with zipfile.ZipFile(p) as z: assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
               apks.append({'path':rel,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
-          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'usb_startup_required':usb_required,'stream_terminal_required':terminal_required,'apks':apks}
+          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'usb_startup_required':usb_required,'stream_terminal_required':terminal_required,'transport_integration_required':integration_required,'apks':apks}
           (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
           print(json.dumps(result))
           PY
