@@ -1,4 +1,4 @@
-name: DB-P02 API37 display group diagnostic replay
+name: DB-P02 API37 precise group reader diagnosis
 on:
   push:
     branches: [audit/db-p02-vdm-latency]
@@ -9,41 +9,58 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/setup-java@v4
         with:
-          name: db-p02-android-integration-evidence
-          run-id: 47971381562
-          github-token: ${{ github.token }}
-          path: host-evidence
-      - uses: actions/download-artifact@v4
-        with:
-          name: db-p01-widget-recovery-evidence
-          run-id: 47957704576
-          github-token: ${{ github.token }}
-          path: launcher-evidence
-      - name: Stage exact previously built APKs and verify hashes
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify reviewed dependency metadata and wrapper
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p replay-evidence
           git rev-parse HEAD > replay-evidence/audit-sha.txt
-          grep -Fx 'c9a6b7a5d9d36fe9f27a49911476986a6975984c' host-evidence/audit-evidence/host-sha.txt
-          grep -Fx '3cda859d65038176aad6747e3aa6dd3013bd307d' launcher-evidence/launcher-sha.txt
-          for rel in android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk; do
-            install -D -m 644 "host-evidence/$rel" "$rel"
-          done
-          install -D -m 644 launcher-evidence/launcher-debug.apk independent-launcher/app/build/outputs/apk/debug/app-debug.apk
-          printf '%s\n' 'a24971bb9db05abe20e05a6b07fd18fe09777b103fe2aa5c8c2e9c343779c300  android/app/build/outputs/apk/debug/app-debug.apk' '733ccbd110276f4bf4829b1c3488a5e1383ae59956c1bbb38ec56afddce47b2e  android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk' 'fc6de5403a573193f99d4e7e40ed698cdc9b5ae0260c80eda378c6da8aa51df0  android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk' 'cf257591539efa65f1a56fa8c3263fd7e1b081eb3f0632a79cd90b7e6af4b146  independent-launcher/app/build/outputs/apk/debug/app-debug.apk' | sha256sum -c - | tee replay-evidence/apk-hash-checks.txt
-          bash -n tools/qa/launcher-integration.sh
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install --channel=3 'platforms;android-37.0'
           bash -n tools/qa/db-p02-vdm-latency.sh
           bash -n tools/qa/boot-api37-latency.sh
-          python3 tools/qa/db-p02-latency-summary.py
-          printf '%s\n' 'API37 existing raw input fixture; awake and secure locked phases; no H264/CarLife or photon latency; no APK build.' > replay-evidence/scope.txt
+      - name: Strict debug and instrumentation build with unit tests
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../replay-evidence/gradle.log
+      - name: Record exact diagnostic APK hashes and test totals
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, xml.etree.ElementTree as ET
+          from pathlib import Path
+          modules={}
+          for module,root in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              files=list(Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert files, module
+              totals=dict(tests=0,failures=0,errors=0,skipped=0)
+              for p in files:
+                  t=ET.parse(p).getroot()
+                  for k in totals: totals[k]+=int(t.get(k,'0'))
+              assert totals['tests'] and totals['failures']==totals['errors']==0
+              modules[module]=totals
+          apks={}
+          for name in ('debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk'):
+              p=Path('android/app/build/outputs/apk',name)
+              apks[str(p)]=hashlib.sha256(p.read_bytes()).hexdigest()
+          Path('replay-evidence/build-results.json').write_text(json.dumps(dict(modules=modules,apks=apks),indent=2)+'\n')
+          PY
       - name: Require hardware emulator acceleration
         run: |
           test -c /dev/kvm
