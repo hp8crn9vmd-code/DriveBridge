@@ -1,4 +1,4 @@
-name: DB-P02 passive debug transport telemetry
+name: DB-P02 passive debug transport telemetry owner-user retry
 on:
   push:
     branches: [audit/db-p02-local-transport]
@@ -48,7 +48,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Observe actual service with passive debug TCP peer
+      - name: Observe actual service with passive debug TCP peer as owner user
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
