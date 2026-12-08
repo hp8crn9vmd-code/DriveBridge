@@ -22,4 +22,34 @@ class DesktopDisplayIsolationTest {
         assertFalse(DesktopDisplayIsolation.independent(flags, -1))
         assertFalse(DesktopDisplayIsolation.independent(DesktopDisplayIsolation.OWN_GROUP, 2))
     }
+
+    @Test fun observedGroupIsNeverOverriddenByFallback() {
+        for (group in listOf(-1, 0, 1, 7)) {
+            val primary = DesktopDisplayIsolation.GroupRead(group, "primary")
+            assertEquals(primary, DesktopDisplayIsolation.selectGroup(primary) {
+                error("Fallback must not run when a group was observed")
+            })
+        }
+    }
+
+    @Test fun unavailableGroupMayUseActualAlternateReading() {
+        val primary = DesktopDisplayIsolation.GroupRead(null, "NoSuchMethodException")
+        val result = DesktopDisplayIsolation.selectGroup(primary) {
+            DesktopDisplayIsolation.GroupRead(7, "framework")
+        }
+        assertEquals(7, result.id)
+        assertTrue(result.source.contains("NoSuchMethodException"))
+        assertTrue(result.source.contains("framework"))
+    }
+
+    @Test fun unavailableOrDefaultAlternateGroupDoesNotProveIndependence() {
+        val primary = DesktopDisplayIsolation.GroupRead(null, "unavailable")
+        for (group in listOf(null, -1, 0)) {
+            val read = DesktopDisplayIsolation.selectGroup(primary) {
+                DesktopDisplayIsolation.GroupRead(group, "alternate")
+            }
+            assertEquals(group, read.id)
+            assertTrue(read.id == null || read.id!! <= 0)
+        }
+    }
 }
