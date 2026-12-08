@@ -17,7 +17,7 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B09 call and notification interruptions | No targeted runtime replay verified in this phase | Interruption/resume and privacy behavior | NOT_ESTABLISHED |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
 | B11 phone lock/unlock | API37 raw input secure-lock replay in progress (47982422760) | Successful lock/unlock continuity, live projection and recovery | PENDING |
-| B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-054 ten explicit local TCP sessions planned (47982707692) | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
+| B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B15 orientation/aspect/all dock edges | Local landscape split fixture only for this evidence set | All intended aspect ratios/orientations and dock edges with ownership/input validation | PARTIAL |
