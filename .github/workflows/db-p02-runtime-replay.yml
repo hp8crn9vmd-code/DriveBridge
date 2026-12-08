@@ -1,4 +1,4 @@
-name: DB-P02 combined release API37 runtime verification
+name: DB-P02 combined release API37 and 18 named regression gates
 on:
   push:
     branches: [audit/db-p02-release-integration]
@@ -78,11 +78,47 @@ jobs:
           assert required.issubset(cases) and all(cases[name] for name in required)
           proof={name:cases[name] for name in sorted(required)}
           print(json.dumps({'vdm_display_proof_required':proof,'modules':modules}))
+          field_gates={
+              'com.headswap.desk.aa.HondaDesktopMusicSourceTest': {
+                  'absentOrUnknownMusicStatusCannotReleaseHondaSourcePause',
+                  'explicitHondaReturnReopensOnlySinkAndMediaInitReportsActualState',
+                  'freshSessionDoesNotReuseReceiverIdentityOrIssuePlay',
+                  'repeatedHondaSourceSwitchesDoNotLeakMediaOrForcePlayback',
+                  'unrelatedReceiverAndNonDesktopPathRemainUnchanged',
+                  'videoPauseAndDisabledUsbAudioDoNotReopenGate',
+              },
+              'com.headswap.desk.SessionStartupTasksTest': {
+                  'closeDuringInstallationRetiresAfterInstallationCompletes',
+                  'closedBeforeInstallationDoesNotRegisterTasks',
+                  'normalStartAndStopInstallAndRetireExactlyOncePerInvocation',
+              },
+              'com.headswap.desk.link.StreamTerminalNotificationTest': {
+                  'callbackFailureDoesNotAllowDuplicateNotification',
+                  'concurrentReadAndWriteFailureNotifyOnlyOnce',
+                  'explicitCloseSuppressesNewTerminalNotification',
+              },
+              'com.headswap.desk.link.TransportTest': {
+                  'streamConcurrentEndpointFailuresNotifyOnceThroughActualWorkers',
+                  'synchronousTransportEofClosesSessionBeforeInstallingCallListener',
+              },
+          }
+          field_results={}
+          for klass, names in field_gates.items():
+              p=Path('android/app/build/test-results/testDebugUnitTest',f'TEST-{klass}.xml')
+              assert p.is_file(), klass
+              cases={}
+              for case in ET.parse(p).getroot().findall('testcase'):
+                  name=case.get('name')
+                  assert name not in cases
+                  cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+              assert names.issubset(cases) and all(cases[name] for name in names), klass
+              field_results[klass]={name:cases[name] for name in sorted(names)}
+          print(json.dumps({'field_regression_required':field_results}))
           apks={}
           for name in ('debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk'):
               p=Path('android/app/build/outputs/apk',name)
               apks[str(p)]=hashlib.sha256(p.read_bytes()).hexdigest()
-          Path('replay-evidence/build-results.json').write_text(json.dumps(dict(modules=modules,vdm_display_proof_required=proof,apks=apks),indent=2)+'\n')
+          Path('replay-evidence/build-results.json').write_text(json.dumps(dict(modules=modules,vdm_display_proof_required=proof,field_regression_required=field_results,apks=apks),indent=2)+'\n')
           PY
       - name: Require hardware emulator acceleration
         run: |
