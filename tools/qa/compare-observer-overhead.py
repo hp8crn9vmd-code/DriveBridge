@@ -40,7 +40,7 @@ def run(mode):
         shutil.move(str(RESOURCE), str(dest / "resource-observations.json"))
     text = (dest / "runtime/logcat.txt").read_text(errors="replace") if (dest / "runtime/logcat.txt").is_file() else ""
     values = [int(x) for x in re.findall(r"DB APP v1 scope=dashboard_task_placement outcome=SUBMITTED_CONFIRMED taskState=FOREGROUND submissionToObservationMs=(\d+)\b", text)]
-    report = {"mode": mode, "exitCode": rc, "elapsedMs": elapsed,
+    report = {"mode": mode, "exitCode": rc, "elapsedMs": elapsed, "startedMonotonicNs": start,
               "runnerLoadBefore": before, "runnerLoadAfter": after,
               "placementMs": values, "placementMeanMs": statistics.mean(values) if values else None,
               "resourceReportPresent": (dest / "resource-observations.json").is_file()}
@@ -53,7 +53,7 @@ def compare():
     assert a["exitCode"] == b["exitCode"] == 0
     assert not a["resourceReportPresent"] and b["resourceReportPresent"]
     report = {"scope":"one same-runner ordered pair on separately booted API36 AVDs; exploratory only",
-              "order":["control","observed"], "control":a, "observed":b,
+              "order":[t["mode"] for t in sorted((a,b),key=lambda t:t["startedMonotonicNs"])], "control":a, "observed":b,
               "elapsedDifferenceMs": b["elapsedMs"] - a["elapsedMs"],
               "placementMeanDifferenceMs": b["placementMeanMs"] - a["placementMeanMs"] if len(a["placementMs"]) == len(b["placementMs"]) == 4 else None,
               "limitations":["one pair; order, emulator boot state, runner load and scheduling uncontrolled",
