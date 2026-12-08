@@ -10,7 +10,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.ListView
 import android.widget.TextView
@@ -19,8 +18,6 @@ import com.headswap.desk.dex.*
 import com.headswap.desk.update.ComponentPermissionsActivity
 import com.headswap.desk.update.DriveDeckPermissionPolicy
 import com.headswap.desk.update.DriveDeckPermissions
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** Disposable-emulator fixture only: restores every preference and never grants component access. */
 internal object FirstRunProbe {
@@ -109,14 +106,10 @@ internal object FirstRunProbe {
                 check(wizard.window.decorView.button("Next").isEnabled)
                 wizard.window.decorView.button("Next").performClick()
                 val page = wizard.window.decorView
-                check(page.hasText("HeadSwap Desktop permissions") && page.hasText("DriveDesk permissions"))
+                check(page.hasText("DriveBridge permissions") && !page.hasText("Legacy DriveDeck permissions")) { "Built-in profile permissions section mismatch" }
                 check(page.hasText("USB debugging") && page.hasText("Wireless debugging (Wi-Fi)"))
                 check(!page.hasText("Desktop access") && !page.hasText("Open activation"))
-                if (component.availability == DriveDeckPermissions.Availability.READY) {
-                    for (name in listOf("DriveDeck music data access", "Contacts", "Precise location",
-                        "Approximate location", "Phone state", "Discover Bluetooth devices"))
-                        check(page.hasText(name)) { name }
-                }
+                check(!page.hasText("DriveDeck music data access")) { "Legacy component permission leaked into built-in profile" }
                 page.button("Next").performClick()
             }
             var activation = opened(activationMonitor)
@@ -125,7 +118,7 @@ internal object FirstRunProbe {
                 val page = activation.window.decorView
                 check(page.hasText("Initial setup · 3 of 3") && page.hasText("Activation"))
                 check(!page.button("Finish setup").isEnabled)
-                check(!page.hasText("End access and close HeadSwap"))
+                check(!page.hasText("End access and close DriveBridge"))
                 check(page.button("Activate").isShown)
                 page.button("Back").performClick()
             }
@@ -196,19 +189,17 @@ internal object FirstRunProbe {
         failure?.let { throw it }
     }
     private fun awaitWindow(test: Instrumentation, root: View) {
-        val ready = CountDownLatch(1)
-        fun inspect() { if (root.isAttachedToWindow && root.isShown && root.hasWindowFocus()) ready.countDown() }
-        val focus = ViewTreeObserver.OnWindowFocusChangeListener { inspect() }
-        val layout = ViewTreeObserver.OnGlobalLayoutListener { inspect() }
-        onUi(test) {
-            root.viewTreeObserver.addOnWindowFocusChangeListener(focus)
-            root.viewTreeObserver.addOnGlobalLayoutListener(layout)
-            inspect()
+        // The monitor may report an Activity before its window takes focus, and
+        // Android may replace its view-tree observer during attachment.
+        val deadline = android.os.SystemClock.elapsedRealtime() + 12_000
+        while (true) {
+            var ready = false
+            onUi(test) { ready = root.isAttachedToWindow && root.isShown && root.hasWindowFocus() }
+            if (ready) { test.waitForIdleSync(); return }
+            check(android.os.SystemClock.elapsedRealtime() < deadline) {
+                "Expected attached, shown and focused Activity window"
+            }
+            android.os.SystemClock.sleep(80)
         }
-        try { check(ready.await(6, TimeUnit.SECONDS)) { "Expected foreground Activity window" }; test.waitForIdleSync() }
-        finally { onUi(test) {
-            root.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
-            root.viewTreeObserver.removeOnGlobalLayoutListener(layout)
-        } }
     }
 }
