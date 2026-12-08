@@ -197,6 +197,7 @@ class CarLifeSession(
     private var huAuthResult: String? = null
     private var touchMode = "no touch events"
     private var touchCount = 0
+    private val touchRepeats = com.headswap.desk.diag.TouchRepeatObservation()
     private var maxFingers = 0
     private var lastMoveFingers = 0
     private val rxByType = java.util.TreeMap<Int, Int>()
@@ -628,6 +629,7 @@ class CarLifeSession(
             Msg.VIDEO_ENCODER_START -> onVideoStart()
             Msg.VIDEO_ENCODER_PAUSE -> {
                 sessionMilestones.record(SessionEvent.VIDEO_PAUSE)
+                touchRepeats.resetBoundary()
                 paused = true
                 desktopAv.reset(false)
                 desktopVideoDelivery.pause()
@@ -850,6 +852,7 @@ class CarLifeSession(
     /** START: AA gate resets; placeholder (if active) starts with SPS+PPS+IDR. */
     @Synchronized private fun onVideoStart() {
         sessionMilestones.record(SessionEvent.VIDEO_START)
+        touchRepeats.resetBoundary()
         if (!carlifeStarted || paused) desktopAv.reset(true)
         paused = false
         val videoStartMs = SystemClock.elapsedRealtime()
@@ -1402,12 +1405,18 @@ class CarLifeSession(
 
     private fun onTouch(m: CmdMsg) {
         if (m.type == Msg.TOUCH_CAR_HARD_KEY_CODE) {
+            touchRepeats.resetBoundary()
             val code = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
             AppLog.i("== HARD KEY keycode=$code")
             if (code != null) bridge.onCarlifeHardKey(code)
             return
         }
-        val t = CarlifeTouch.parse(m.type, m.body) ?: return
+        val t = CarlifeTouch.parse(m.type, m.body) ?: run {
+            touchRepeats.resetBoundary()
+            return
+        }
+        touchRepeats.observe(!m.truncated && m.type == Msg.TOUCH_ACTION && t.action == 0 && t.fingers == 1,
+            m.body, SystemClock.elapsedRealtime())
         setTouchMode(
             if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (transparent, TRANSPARENT_SEND_TOUCH_EVENT=true)"
             else "gesture (separate codes 0x68002..0x6800D)"
@@ -1658,6 +1667,7 @@ class CarLifeSession(
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
             logSessionMilestones(sessionMilestones.snapshot(), terminal = false)
+            logTouchRepeats(false)
             logAudioWrites(audioWriteObservation.snapshot(SystemClock.elapsedRealtime()), terminal = false)
             if (cfg.desktopVideo != null) {
                 val pcm = desktopAv.audioSnapshot()
@@ -1760,7 +1770,15 @@ class CarLifeSession(
 
     private fun thermalName(status: Int): String = THERMAL_NAMES.getOrElse(status) { "$status" }
 
+    private fun logTouchRepeats(terminal: Boolean) {
+        val sample = touchRepeats.snapshot()
+        AppLog.i("DB TOUCH v1 scope=adjacent_raw_down terminal=$terminal rawDowns=${sample.rawDowns} " +
+            "identicalPairs=${sample.adjacentIdenticalDowns} within30Ms=${sample.within30Ms} within60Ms=${sample.within60Ms} " +
+            "minGapMs=${sample.minGapMs ?: "unavailable"} maxGapMs=${sample.maxGapMs ?: "unavailable"}", false)
+    }
+
     private fun logSummary(reason: String) {
+        logTouchRepeats(true)
         val sb = StringBuilder("== SESSION SUMMARY (${(SystemClock.elapsedRealtime() - t0) / 1000} s, reason: $reason)\n")
         sb.append("  received bytes: ${transport.rxBytes}\n")
         sb.append("  HU protocol version: $huVersion\n")
