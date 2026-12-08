@@ -42,15 +42,47 @@ internal object DesktopDisplayIsolation {
         GroupRead(read.getOrNull(), if (read.getOrNull() != null) source
             else "$source:${read.exceptionOrNull()?.javaClass?.simpleName ?: "unavailable"}")
 
+    // Keep diagnostics at the exact failing stage without treating a failed read as proof.
+    internal class GroupReadTrace(private val source: String) {
+        private var stage = "start"
+        fun <T> step(name: String, action: () -> T): T {
+            stage = name
+            return action()
+        }
+        fun read(action: GroupReadTrace.() -> Int?): GroupRead {
+            val result = runCatching { action() }
+            val group = result.getOrNull()
+            return GroupRead(group, if (group != null) source
+                else "$source:$stage:${result.exceptionOrNull()?.javaClass?.simpleName ?: "unavailable"}")
+        }
+    }
+
     fun readGroup(display: Display): GroupRead {
-        val primary = groupResult(runCatching {
-            val type = Class.forName("android.view.DisplayInfo")
-            val info = type.getConstructor().newInstance()
-            val valid = Display::class.java.getMethod("getDisplayInfo", type).invoke(display, info)
-            if (valid == false) null else type.getField("displayGroupId").getInt(info)
-        }, "DisplayInfo.displayGroupId")
+        val primary = GroupReadTrace("DisplayInfo.displayGroupId").read {
+            val type = step("class") { Class.forName("android.view.DisplayInfo") }
+            val info = step("constructor") { type.getConstructor().newInstance() }
+            val method = step("method") { Display::class.java.getMethod("getDisplayInfo", type) }
+            val valid = step("invoke") { method.invoke(display, info) }
+            if (valid == false) null else {
+                val field = step("field") { type.getField("displayGroupId") }
+                step("value") { field.getInt(info) }
+            }
+        }
         return selectGroup(primary) {
-            groupResult(globalDisplayField(display, "displayGroupId"), "DisplayManagerGlobal.displayGroupId")
+            GroupReadTrace("DisplayManagerGlobal.displayGroupId").read {
+                val id = step("liveness") {
+                    display.displayId.also { check(it > 0 && display.isValid) { "Display is not live" } }
+                }
+                val global = step("class") { Class.forName("android.hardware.display.DisplayManagerGlobal") }
+                val manager = step("instance") { global.getMethod("getInstance").invoke(null) }
+                val method = step("method") { global.getMethod("getDisplayInfo", Int::class.javaPrimitiveType) }
+                val info = step("invoke") { checkNotNull(method.invoke(manager, id)) }
+                step("identity") { check(info.javaClass.getField("displayId").getInt(info) == id) }
+                val field = step("groupField") { info.javaClass.getField("displayGroupId") }
+                val value = step("groupValue") { field.getInt(info) }
+                step("finalLiveness") { check(display.isValid) }
+                value
+            }
         }
     }
 
