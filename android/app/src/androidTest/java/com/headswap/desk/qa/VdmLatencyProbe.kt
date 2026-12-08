@@ -17,12 +17,10 @@ import java.io.File
 
 /** Raw input -> app rendering -> ImageReader. Intentionally excludes CarLife/H.264 transport. */
 internal object VdmLatencyProbe {
-    private const val PIN = "617402"
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var scene: VdmFunctionalProbe.Scene? = null
-        var ownsPin = false
         val windows = JSONArray()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT >= 37)
@@ -46,24 +44,39 @@ internal object VdmLatencyProbe {
                     }
             }
             var sequence = 0
-            fun measure(label: String) {
+            fun assertState(off: Boolean) {
+                check(active.displays.getDisplay(0).state == if (off) Display.STATE_OFF else Display.STATE_ON)
+                check(active.displays.getDisplay(child).state == Display.STATE_ON)
+            }
+            fun measure(label: String, off: Boolean) {
                 val samples = JSONArray()
-                repeat(12) {
+                repeat(25) {
+                    assertState(off)
                     sequence++
                     val begin = SystemClock.elapsedRealtimeNanos()
                     active.remote.injectChildTouch(token, 0, 200f, 200f)
                     active.remote.injectChildTouch(token, 1, 200f, 200f)
                     val rpc = SystemClock.elapsedRealtimeNanos()
-                    await(2500) { (frames.color(16, 16)?.and(0xffffff)) == sequence }
+                    await(2500) {
+                        frames.color(16, 16)?.and(0xffffff) == sequence &&
+                            frames.color(144, 16)?.and(0xffffff) == sequence &&
+                            frames.color(208, 16)?.and(0xffffff) == 0
+                    }
                     val rendered = SystemClock.elapsedRealtimeNanos()
+                    assertState(off)
                     samples.put(JSONObject().put("sequence", sequence)
+                        .put("downCount", frames.color(16, 16)?.and(0xffffff))
+                        .put("upCount", frames.color(144, 16)?.and(0xffffff))
+                        .put("cancelCount", frames.color(208, 16)?.and(0xffffff))
                         .put("rpcMs", (rpc-begin)/1_000_000.0)
                         .put("rawFrameMs", (rendered-begin)/1_000_000.0)
                         .put("frameworkDispatchMs", frames.color(80, 16)?.and(0xffffff)))
-                    SystemClock.sleep(80)
+                    SystemClock.sleep(25)
                 }
                 val power = active.context.getSystemService(PowerManager::class.java)
+                check(active.gateway.verifiedVdmGroup(child) > 0)
                 windows.put(JSONObject().put("phase", label).put("samples", samples)
+                    .put("displayId", child).put("deviceSecure", keyguard.isDeviceSecure)
                     .put("deviceIdle", power.isDeviceIdleMode).put("powerSave", power.isPowerSaveMode)
                     .put("phoneState", active.displays.getDisplay(0).state)
                     .put("childState", active.displays.getDisplay(child).state))
@@ -71,32 +84,28 @@ internal object VdmLatencyProbe {
                 test.sendStatus(0, Bundle().apply { putString("latencyPhase", label) })
                 File(active.context.filesDir, "qa-vdm-latency.json").writeText(windows.toString(2))
             }
-            measure("awake")
-            ownsPin = true
-            check(shell(automation, "locksettings set-pin $PIN").contains("Pin set"))
-            shell(automation, "input keyevent KEYCODE_SLEEP")
-            await(5000) { keyguard.isDeviceLocked && active.displays.getDisplay(0).state == Display.STATE_OFF }
-            val lockedAt = SystemClock.elapsedRealtime()
-            for (seconds in listOf(0, 30, 60, 120, 180)) {
-                val target = lockedAt + seconds * 1000
-                while (SystemClock.elapsedRealtime() < target) SystemClock.sleep((target-SystemClock.elapsedRealtime()).coerceIn(1, 250))
-                check(keyguard.isDeviceLocked && active.displays.getDisplay(0).state == Display.STATE_OFF)
-                check(active.displays.getDisplay(child).state == Display.STATE_ON)
-                measure("locked${seconds}s")
+            // No credential changes. This is nonsecure panel continuity, not secure unlock acceptance.
+            for (cycle in 1..10) {
+                shell(automation, "input keyevent KEYCODE_SLEEP")
+                await(8000) { active.displays.getDisplay(0).state == Display.STATE_OFF }
+                measure("cycle${cycle}_off", true)
+                shell(automation, "input keyevent KEYCODE_WAKEUP")
+                await(8000) { active.displays.getDisplay(0).state == Display.STATE_ON }
+                shell(automation, "wm dismiss-keyguard")
+                await(8000) { !keyguard.isKeyguardLocked }
+                measure("cycle${cycle}_on", false)
             }
-            result.putString("measurements", windows.toString())
-            result.putBoolean("threeMinutesSecureLockedRawInputCompleted", true)
-            result.putString("scope", "raw child input and compositor only; no H264/CarLife or connector queue claim")
+            check(sequence == 500)
+            result.putInt("verifiedTouchEvents", sequence * 2)
+            result.putInt("completedPanelCycles", 10)
+            result.putBoolean("signedLocalInputStressCompleted", true)
+            result.putString("scope", "500 local tap pairs, 1000 DOWN/UP events, ten nonsecure panel cycles; excludes CarLife transport and secure unlock")
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
             result.putString("measurements", windows.toString())
         } finally {
             runCatching { scene?.close() }.onFailure { result.putString("cleanupError", it.toString()) }
             ui?.let { automation ->
-                if (ownsPin) {
-                    val cleared = runCatching { shell(automation, "locksettings clear --old $PIN") }.getOrDefault("")
-                    if (!cleared.contains("Lock credential cleared")) result.putString("cleanupError", "Disposable PIN not cleared")
-                }
                 runCatching { shell(automation, "input keyevent KEYCODE_WAKEUP") }
                 runCatching { shell(automation, "wm dismiss-keyguard") }
                 automation.dropShellPermissionIdentity()
