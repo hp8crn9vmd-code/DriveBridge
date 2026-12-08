@@ -52,4 +52,31 @@ class DesktopDisplayIsolationTest {
             assertTrue(read.id == null || read.id!! <= 0)
         }
     }
+
+    @Test fun groupReadTraceReportsExactFailedStageWithoutApproval() {
+        val result = DesktopDisplayIsolation.GroupReadTrace("framework").read {
+            step("method") { true }
+            step("groupField") { throw NoSuchFieldException("displayGroupId") }
+        }
+        assertEquals(null, result.id)
+        assertEquals("framework:groupField:NoSuchFieldException", result.source)
+    }
+
+    @Test fun groupReadTracePreservesActualZeroAndPositiveValues() {
+        for (group in listOf(0, 1, 7)) {
+            val result = DesktopDisplayIsolation.GroupReadTrace("framework").read {
+                step("value") { group }
+            }
+            assertEquals(group, result.id)
+            assertEquals("framework", result.source)
+        }
+    }
+
+    @Test fun groupReadTraceRejectsMissingValue() {
+        val result = DesktopDisplayIsolation.GroupReadTrace("framework").read {
+            step("invoke") { null }
+        }
+        assertEquals(null, result.id)
+        assertEquals("framework:invoke:unavailable", result.source)
+    }
 }
