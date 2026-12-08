@@ -16,15 +16,42 @@ internal object DesktopDisplayIsolation {
 
     data class GroupRead(val id: Int?, val source: String)
 
+    // The older Display.getDisplayInfo path is restricted on newer target SDKs.
+    // A secondary framework read is allowed only when the original read is unavailable,
+    // never to override an observed mismatch (including group 0).
+    internal fun selectGroup(primary: GroupRead, alternate: () -> GroupRead): GroupRead {
+        if (primary.id != null) return primary
+        val second = alternate()
+        return GroupRead(second.id, "primary=${primary.source}; alternate=${second.source}")
+    }
+
+    private fun globalDisplayField(display: Display, field: String): Result<Int> = runCatching {
+        val id = display.displayId
+        check(id > 0 && display.isValid) { "Display is not live" }
+        val global = Class.forName("android.hardware.display.DisplayManagerGlobal")
+        val manager = global.getMethod("getInstance").invoke(null)
+        val info = checkNotNull(global.getMethod("getDisplayInfo", Int::class.javaPrimitiveType)
+            .invoke(manager, id))
+        check(info.javaClass.getField("displayId").getInt(info) == id) { "Display identity mismatch" }
+        val value = info.javaClass.getField(field).getInt(info)
+        check(display.isValid) { "Display ended during read" }
+        value
+    }
+
+    private fun groupResult(read: Result<Int?>, source: String): GroupRead =
+        GroupRead(read.getOrNull(), if (read.getOrNull() != null) source
+            else "$source:${read.exceptionOrNull()?.javaClass?.simpleName ?: "unavailable"}")
+
     fun readGroup(display: Display): GroupRead {
-        val read = runCatching {
+        val primary = groupResult(runCatching {
             val type = Class.forName("android.view.DisplayInfo")
             val info = type.getConstructor().newInstance()
             val valid = Display::class.java.getMethod("getDisplayInfo", type).invoke(display, info)
             if (valid == false) null else type.getField("displayGroupId").getInt(info)
+        }, "DisplayInfo.displayGroupId")
+        return selectGroup(primary) {
+            groupResult(globalDisplayField(display, "displayGroupId"), "DisplayManagerGlobal.displayGroupId")
         }
-        return GroupRead(read.getOrNull(), read.exceptionOrNull()?.javaClass?.simpleName
-            ?: if (read.getOrNull() == null) "invalid display info" else "DisplayInfo.displayGroupId")
     }
 
     fun groupId(display: Display): Int? = readGroup(display).id
@@ -44,10 +71,13 @@ internal object DesktopDisplayIsolation {
             type.getField("ownerUid").getInt(value)
         }
         info.getOrNull()?.let { if (it >= 0) return OwnerRead(it, "DisplayInfo.ownerUid") }
+        val global = globalDisplayField(display, "ownerUid")
+        global.getOrNull()?.let { if (it >= 0) return OwnerRead(it, "DisplayManagerGlobal.ownerUid") }
         // AOSP Android 16 redacts owner fields from DisplayInfo.toString for non-system
         // UIDs. Never treat diagnostic text from an application process as ownership proof.
         return OwnerRead(null, "getter=${direct.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}; " +
-            "info=${info.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}")
+            "info=${info.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}; " +
+            "global=${global.exceptionOrNull()?.javaClass?.simpleName ?: "invalid"}")
     }
 
     fun ownerUid(display: Display): Int? = readOwner(display).uid
