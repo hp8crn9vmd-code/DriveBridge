@@ -38,7 +38,8 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          cache-disabled: true
+          cache-read-only: false
+          cache-cleanup: on-success
       - name: Install compile SDK
         shell: bash
         run: |
@@ -56,7 +57,7 @@ jobs:
           set -euo pipefail
           for attempt in 1 2 3; do
             log="../audit-evidence/gradle-attempt-${attempt}.log"
-            if ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee "$log"; then
+            if ./gradlew --no-daemon --no-build-cache --rerun-tasks --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee "$log"; then
               cp "$log" ../audit-evidence/gradle.log
               break
             else
