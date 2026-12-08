@@ -31,6 +31,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("generic-fullscreen".equals(probe)) { GenericFullscreenProbe.run(this); return; }
         if ("vdm-latency".equals(probe)) { VdmLatencyProbe.run(this); return; }
         if ("vdm-ime".equals(probe)) { VdmFunctionalProbe.run(this, false); return; }
+        if ("legacy-ime-awake".equals(probe)) { VdmFunctionalProbe.run(this, false, true); return; }
         if ("vdm-audio".equals(probe)) { VdmFunctionalProbe.run(this, true); return; }
         if ("vdm-recovery".equals(probe)) { VdmRecoveryProbe.run(this); return; }
         if ("legacy-vdm-recovery".equals(probe)) { LegacyVdmRecoveryProbe.run(this, probeOptions); return; }

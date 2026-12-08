@@ -21,7 +21,7 @@ import kotlin.math.*
 
 /** Actual production VDM gateway, external-UID apps, local IME and registered playback capture. */
 internal object VdmFunctionalProbe {
-    @JvmStatic fun run(test: Instrumentation, audio: Boolean) {
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, audio: Boolean, keepPhoneAwake: Boolean = false) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var scene: Scene? = null
@@ -29,6 +29,8 @@ internal object VdmFunctionalProbe {
             check(Build.HARDWARE in listOf("ranchu", "goldfish"))
             check(Build.VERSION.SDK_INT >= 33 && (!audio || Build.VERSION.SDK_INT >= 37))
             val legacyIme = Build.VERSION.SDK_INT < 37
+            check(!keepPhoneAwake || (legacyIme && !audio))
+            result.putString("imePowerScenario", if (keepPhoneAwake) "PHONE_ON" else "PHONE_OFF")
             val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             ui = automation
             automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
@@ -39,7 +41,7 @@ internal object VdmFunctionalProbe {
             val active = Scene(test, automation, legacyIme = legacyIme).also { scene = it }
             active.start(threeChildren = legacyIme)
             result.putInt("sdk", Build.VERSION.SDK_INT)
-            if (audio) verifyAudio(active, result) else verifyIme(active, result)
+            if (audio) verifyAudio(active, result) else verifyIme(active, result, keepPhoneAwake)
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
             scene?.let { active ->
@@ -63,7 +65,9 @@ internal object VdmFunctionalProbe {
         test.finish(if (result.containsKey("error") || result.containsKey("cleanupError")) Activity.RESULT_CANCELED else Activity.RESULT_OK, result)
     }
 
-    private fun verifyIme(scene: Scene, result: Bundle) {
+    private fun verifyIme(scene: Scene, result: Bundle, keepPhoneAwake: Boolean) {
+        val expectedPhoneState = if (keepPhoneAwake) Display.STATE_ON else Display.STATE_OFF
+        result.putString("imeStage", "CREATE_CHILD")
         val (token, child) = scene.child(1280, 720)
         scene.remote.launchChildApp(token, scene.fixturePackage, VdmImeFixture::class.java.name)
         await {
@@ -91,28 +95,39 @@ internal object VdmFunctionalProbe {
         check(runCatching { scene.gateway.childImeVisibility(child, Binder()) }.isFailure)
         check(runCatching { scene.gateway.childImeVisibility(Int.MAX_VALUE, token) }.isFailure)
         result.putBoolean("imeRejectsPrimaryForeignAndWrongToken", true)
-        shell(scene.ui, "input keyevent KEYCODE_SLEEP")
-        await { scene.displays.getDisplay(0).state == Display.STATE_OFF }
+        result.putString("imeStage", "PHONE_POWER")
+        if (!keepPhoneAwake) shell(scene.ui, "input keyevent KEYCODE_SLEEP")
+        await { scene.displays.getDisplay(0).state == expectedPhoneState }
         check(scene.displays.getDisplay(child).state == Display.STATE_ON)
+        result.putInt("phoneStateBeforeTouch", scene.displays.getDisplay(0).state)
+        result.putInt("childStateBeforeTouch", scene.displays.getDisplay(child).state)
         val state = scene.fixture()
         val x = Regex(" x=(\\d+)").find(state)!!.groupValues[1].toFloat()
         val y = Regex(" y=(\\d+)").find(state)!!.groupValues[1].toFloat()
         scene.remote.injectChildTouch(token, KeyEvent.ACTION_DOWN, x, y)
         scene.remote.injectChildTouch(token, KeyEvent.ACTION_UP, x, y)
-        await { scene.gateway.childImeVisibility(child, token) == 1 && scene.fixture().contains("ime=true") }
-        check(scene.displays.getDisplay(0).state == Display.STATE_OFF)
+        result.putString("imeStage", "WAIT_VISIBLE")
+        try {
+            await { scene.gateway.childImeVisibility(child, token) == 1 && scene.fixture().contains("ime=true") }
+        } finally {
+            result.putInt("gatewayImeAfterTouch", runCatching { scene.gateway.childImeVisibility(child, token) }.getOrDefault(-1))
+            result.putInt("phoneStateAfterTouch", scene.displays.getDisplay(0).state)
+            result.putInt("childStateAfterTouch", scene.displays.getDisplay(child).state)
+        }
+        check(scene.displays.getDisplay(0).state == expectedPhoneState)
         // Insets/WM visibility can precede the animation's first compositor frame.
         // The fixture is solid green below the input; the actual IME must change that region.
         await { scene.frames.last().changedLowerRegion() > 250 && scene.gateway.childImeVisibility(child, token) == 1 }
         scene.frames.last().save(File(scene.context.filesDir, "qa-vdm-ime-visible.png"))
-        result.putBoolean("localImeVisibleWithPhoneOff", true)
+        result.putBoolean(if (keepPhoneAwake) "localImeVisibleWithPhoneOn" else "localImeVisibleWithPhoneOff", true)
+        result.putString("imeStage", "ENTER_TEXT")
         scene.remote.injectKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)
         scene.remote.injectKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_A)
         await { scene.fixture().contains("text=a ") }
         scene.remote.injectKey(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK)
         scene.remote.injectKey(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK)
         await { scene.gateway.childImeVisibility(child, token) == 0 && scene.fixture().contains("ime=false") }
-        check(scene.displays.getDisplay(0).state == Display.STATE_OFF)
+        check(scene.displays.getDisplay(0).state == expectedPhoneState)
         check(scene.onDisplay(child, VdmImeFixture::class.java.name)) { "Back closed the text activity" }
         check(scene.fixture().contains("text=a "))
         scene.frames.last().save(File(scene.context.filesDir, "qa-vdm-ime-hidden.png"))
@@ -121,6 +136,7 @@ internal object VdmFunctionalProbe {
         await { scene.displays.getDisplay(child) == null }
         check(runCatching { scene.gateway.childImeVisibility(child, token) }.isFailure)
         result.putBoolean("imeRejectsReleasedChild", true)
+        result.putString("imeStage", "COMPLETE")
         result.putInt("child", child)
     }
 
