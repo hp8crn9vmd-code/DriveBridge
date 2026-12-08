@@ -14,12 +14,20 @@ internal object DesktopDisplayIsolation {
     fun independent(flags: Int, group: Int?): Boolean = flags and ALWAYS_UNLOCKED != 0 &&
         (group?.let { it > 0 } ?: (flags and OWN_GROUP != 0))
 
-    fun groupId(display: Display): Int? = runCatching {
-        val type = Class.forName("android.view.DisplayInfo")
-        val info = type.getConstructor().newInstance()
-        val valid = Display::class.java.getMethod("getDisplayInfo", type).invoke(display, info)
-        if (valid == false) null else type.getField("displayGroupId").getInt(info)
-    }.getOrNull()
+    data class GroupRead(val id: Int?, val source: String)
+
+    fun readGroup(display: Display): GroupRead {
+        val read = runCatching {
+            val type = Class.forName("android.view.DisplayInfo")
+            val info = type.getConstructor().newInstance()
+            val valid = Display::class.java.getMethod("getDisplayInfo", type).invoke(display, info)
+            if (valid == false) null else type.getField("displayGroupId").getInt(info)
+        }
+        return GroupRead(read.getOrNull(), read.exceptionOrNull()?.javaClass?.simpleName
+            ?: if (read.getOrNull() == null) "invalid display info" else "DisplayInfo.displayGroupId")
+    }
+
+    fun groupId(display: Display): Int? = readGroup(display).id
 
     data class OwnerRead(val uid: Int?, val source: String)
 
