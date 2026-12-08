@@ -12,11 +12,11 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B04 two concurrent apps | EV-034/037/039/042/049 real split and touch; 489 total stability observations | Matched live-app workload and independent repeated trials | PARTIAL |
 | B05 100 resize operations | EV-058 child density resize; EV-061 actual catalog divider drag, same task/display and state retained | Full 100-operation workload, identity/state/resource tracking | PARTIAL |
 | B06 continuous motion/frame pacing | EV-050 local EGL/GL/MediaCodec source timestamp and idle repeat | Continuous scroll workload, delivered FPS, drops and frame pacing | PARTIAL |
-| B07 1,000 input events | Local fixture touch reaches correct app; EV-051/052/053/063/064 API37 raw input startup rejected; zero samples | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
+| B07 1,000 input events | Local fixture touch reaches correct app; EV-051/052/053/063/064/065/066 API37 raw input startup rejected; zero samples; EV-066 historical API34 field touch aggregates | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
 | B08 non-silent media + navigation | EV-050 synthetic category capture and AV fixture | Concurrent real workload, delivered PCM/video, matching receiver | PARTIAL |
 | B09 call and notification interruptions | EV-058 disabled notification feature gate/privacy and actual listener receipt | Calls, enabled interaction and interruption/resume | PARTIAL |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
-| B11 phone lock/unlock | EV-063/064 API37 display-group startup rejection; framework group observed; precise-reader replay 47994289984 | Successful lock/unlock continuity, live projection and recovery | BLOCKED |
+| B11 phone lock/unlock | EV-063–066 API37 group read unavailable (both framework readers); zero secure-lock samples | Successful lock/unlock continuity, live projection and recovery | BLOCKED |
 | B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse; EV-058 synthetic player pause/resume on local fd loss | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
@@ -47,3 +47,8 @@ Do not assign missing metrics zero, pool different scopes, compare different qua
 2. Verify per-app lifecycle/resource and end-to-end timing provenance; select reproducible comparable workload.
 3. Execute remaining targeted fixtures and required matched trials, retaining exact build/test evidence.
 4. Review all phase acceptance criteria and both trackers before claiming completion. Do not waive scope or release gates.
+
+
+## Historical field log (EV-066)
+
+Owner-supplied v0.6.20 physical USB AOA/API34 log adds scoped baseline observations, not matched HSD or current candidate evidence. Native request 1024x768/30 versus applied 1280x720; 117 reported FPS windows mean 22.63 (min 5.2); unweighted reported age window mean 64.87 ms; no receiver-rendered timing. Input layer counters overlap; audio source-selection state requires further evidence. See EV-066. Preserve all benchmark acceptance gates. No raw log or device identifiers published.
