@@ -8,19 +8,28 @@ panel_token=''
 capture_evidence() {
   local source="$1" destination="runtime-evidence/$2" kind="$3"
   local temporary="$destination.tmp"
+  # Optional failure-only captures are absent on successful runs. Never read
+  # their shell error output as an image; distinguish absence from invalid bytes.
+  if ! adb shell run-as com.headswap.desk test -f "files/$source" >/dev/null 2>&1; then
+    rm -f "$temporary" "$destination"
+    printf 'capture unavailable: %s\n' "$source"
+    return 1
+  fi
   if ! adb exec-out run-as com.headswap.desk cat "files/$source" > "$temporary" 2>/dev/null ||
      ! test -s "$temporary"; then
     rm -f "$temporary" "$destination"
-    return 0
+    printf 'capture read failed: %s\n' "$source" >&2
+    return 1
   fi
   if [ "$kind" = png ]; then
-    if ! python3 -c 'import sys; f=open(sys.argv[1],"rb"); assert f.read(8)==bytes.fromhex("89504e470d0a1a0a")' "$temporary"; then
+    if ! python3 -c 'import sys; f=open(sys.argv[1],"rb"); sys.exit(0 if f.read(8)==bytes.fromhex("89504e470d0a1a0a") else 1)' "$temporary"; then
       rm -f "$temporary" "$destination"
-      return 0
+      printf 'capture invalid PNG: %s\n' "$source" >&2
+      return 1
     fi
   elif grep -Eq '^cat: .*No such file|^run-as:' "$temporary"; then
     rm -f "$temporary" "$destination"
-    return 0
+    return 1
   fi
   mv "$temporary" "$destination"
 }
@@ -44,10 +53,10 @@ collect() {
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
-    capture_evidence "qa-launcher-$scene.png" "$scene.png" png
-    capture_evidence "qa-launcher-$scene-display-failure.txt" "$scene-display-failure.txt" text
-    capture_evidence "qa-launcher-$scene-activity-failure.txt" "$scene-activity-failure.txt" text
-    capture_evidence "qa-launcher-$scene-failure.png" "$scene-failure.png" png
+    capture_evidence "qa-launcher-$scene.png" "$scene.png" png || true
+    capture_evidence "qa-launcher-$scene-display-failure.txt" "$scene-display-failure.txt" text || true
+    capture_evidence "qa-launcher-$scene-activity-failure.txt" "$scene-activity-failure.txt" text || true
+    capture_evidence "qa-launcher-$scene-failure.png" "$scene-failure.png" png || true
   done
   # CI masking only covers console output; sanitize diagnostic files separately.
   if [ -n "$panel_token" ]; then
@@ -171,3 +180,8 @@ if [ "${WORKSPACE_QA_EDGE:-}" = 2 ]; then
   ! grep -q 'fallback;' runtime-evidence/workspace-confirmations.txt
   echo "Left edge confirmations observed; no fallback in captured workspace log."
 fi
+
+# Success evidence is mandatory; optional failure captures remain best effort.
+for scene in initial reconnect; do
+  capture_evidence "qa-launcher-$scene.png" "$scene.png" png
+done
