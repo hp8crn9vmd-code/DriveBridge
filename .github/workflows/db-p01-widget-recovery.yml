@@ -42,7 +42,9 @@ jobs:
           printf '%s\n' '848ee813ec501143597fd27928a1de2f88369d3fb317d79308a8393821d76663  previous-evidence/host-verification-metadata.xml' '9c292754deab5aeaa09af2f48b9a46533b385274b7c3e3b83c703b2dfbdcc97c  previous-evidence/launcher-verification-metadata.xml' '16855bfec22a083b7c213d1e0ae9cd9a6b0fa931fe462349d1d6e0fdcbc412e8  previous-evidence/published-consistency-report.json' | sha256sum -c -
           python3 tools/qa/check-reviewed-dependency-metadata.py previous-evidence/host-verification-metadata.xml previous-evidence/launcher-verification-metadata.xml previous-evidence/published-consistency-report.json | tee recovery-evidence/checksum-consistency.txt
           test ! -e independent-launcher/gradle/verification-metadata.xml
-          install -m 644 previous-evidence/launcher-verification-metadata.xml independent-launcher/gradle/verification-metadata.xml
+          python3 tools/qa/extend-reviewed-launcher-metadata.py previous-evidence/host-verification-metadata.xml previous-evidence/launcher-verification-metadata.xml previous-evidence/published-consistency-report.json recovery-evidence/launcher-verification-metadata.xml recovery-evidence/extended-consistency-report.json | tee recovery-evidence/metadata-extension.txt
+          install -m 644 recovery-evidence/launcher-verification-metadata.xml independent-launcher/gradle/verification-metadata.xml
+          sha256sum recovery-evidence/launcher-verification-metadata.xml recovery-evidence/extended-consistency-report.json > recovery-evidence/extended-inputs-sha256.txt
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  independent-launcher/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' independent-launcher/gradle/wrapper/gradle-wrapper.properties
           diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
@@ -71,6 +73,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
       - name: Install exact previously used SDK platform
         run: |
           set -euo pipefail
@@ -102,6 +106,7 @@ jobs:
         if: always()
         run: |
           mkdir -p recovery-evidence
+          if [ -d independent-launcher/build/reports/dependency-verification ]; then cp -a independent-launcher/build/reports/dependency-verification recovery-evidence/; fi
           if [ -d independent-launcher/widget-runtime-evidence ]; then cp -a independent-launcher/widget-runtime-evidence/. recovery-evidence/; fi
       - uses: actions/upload-artifact@v4
         if: always()
