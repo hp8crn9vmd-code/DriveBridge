@@ -6,8 +6,24 @@ mkdir -p "$out"
 test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 37
 adb shell getprop ro.build.fingerprint > "$out/build-fingerprint.txt"
 adb shell getprop ro.hardware > "$out/hardware.txt"
-adb install android/app/build/outputs/apk/debug/app-debug.apk
-adb install -t android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+host_apk="${DB_QA_HOST_APK:-android/app/build/outputs/apk/debug/app-debug.apk}"
+test_apk="${DB_QA_TEST_APK:-android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk}"
+if [[ -n "${DB_QA_HOST_SHA256:-}" ]]; then
+  printf '%s  %s\n' "$DB_QA_HOST_SHA256" "$host_apk" | sha256sum -c
+fi
+adb install "$host_apk"
+if [[ -n "${DB_QA_HOST_SHA256:-}" ]]; then
+  installed=$(adb shell pm path com.headswap.desk | tr -d '\r' | sed -n 's/^package://p')
+  test "$(printf '%s\n' "$installed" | wc -l)" -eq 1
+  test -n "$installed"
+  adb pull "$installed" "$RUNNER_TEMP/installed-drivebridge.apk"
+  printf '%s  %s\n' "$DB_QA_HOST_SHA256" "$RUNNER_TEMP/installed-drivebridge.apk" | sha256sum -c | tee "$out/installed-apk-verification.txt"
+  adb shell dumpsys package com.headswap.desk > "$out/installed-package.txt"
+  grep -F 'versionCode=65 ' "$out/installed-package.txt"
+  grep -F 'versionName=0.6.22' "$out/installed-package.txt"
+  rm -f "$RUNNER_TEMP/installed-drivebridge.apk"
+fi
+adb install -t "$test_apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 # Sample only disposable emulator display/group topology while the probe is active.
