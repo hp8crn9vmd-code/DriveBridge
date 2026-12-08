@@ -67,7 +67,7 @@ internal object CatalogWorkspaceIntegrationProbe {
         val owner=Any()
         val calls=Executors.newSingleThreadExecutor()
         try {
-            scene.start(threeChildren=true)
+            scene.start(threeChildren=true, reuseAuthenticatedLegacyHelper=true)
             EmbeddedSessionRegistry.activate(owner,scene.remote,scene.parent,calls,DesktopModePolicy.ANDROID_DESKTOP,
                 128,false,nativeLifetime=scene.gateway.nativeProducerLifetime ?: scene.remote.asBinder())
             DexState.displayId=scene.parent;DexState.running=true;CarLifeState.running=true

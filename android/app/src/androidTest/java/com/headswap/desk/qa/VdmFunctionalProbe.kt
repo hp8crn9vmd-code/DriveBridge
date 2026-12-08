@@ -233,9 +233,14 @@ internal object VdmFunctionalProbe {
             }
             override fun onServiceDisconnected(name: ComponentName) { }
         }
-        fun start(threeChildren: Boolean = false) {
+        fun start(threeChildren: Boolean = false, reuseAuthenticatedLegacyHelper: Boolean = false) {
             lease = DelegatedDesktopAccess.begin { }
-            host = VdmProbeHost.start(test, ui)
+            if (reuseAuthenticatedLegacyHelper) {
+                check(Build.VERSION.SDK_INT < 37 && ShellPanelClient.isConnected) { "Existing authenticated legacy helper required" }
+                // The caller owns its lifetime. The actual display ownership checks below remain mandatory.
+            } else {
+                host = VdmProbeHost.start(test, ui)
+            }
             val token = Binder()
             gateway.beginGeneration(1, token, true, mode = if (threeChildren) DesktopModePolicy.ANDROID_DESKTOP else DesktopModePolicy.DRIVEDECK)
             val intent = Intent(context, DelegatedDesktopService::class.java)
