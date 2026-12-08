@@ -1,0 +1,41 @@
+name: DB-P02 SDK37 emulator package inventory
+on:
+  push:
+    branches: [audit/db-p02-vdm-latency]
+    paths: ['.github/workflows/db-p02-sdk37-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Discover actual platform and system image identifiers
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p sdk-inventory
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          "$SDKM" --version > sdk-inventory/sdkmanager-version.txt
+          "$SDKM" --list --channel=3 > sdk-inventory/packages.txt 2>&1
+          python3 - <<'PY'
+          import json,re
+          from pathlib import Path
+          rows=Path('sdk-inventory/packages.txt').read_text().splitlines()
+          ids=sorted({line.split('|')[0].strip() for line in rows if '|' in line and re.match(r'^\s*(platforms;|system-images;)',line)})
+          platforms=[p for p in ids if p.startswith('platforms;')]
+          images=[p for p in ids if p.startswith('system-images;')]
+          report={'platforms':platforms,'systemImages':images,'api37NamedPlatforms':[p for p in platforms if re.match(r'platforms;android-37(?:$|[^0-9])',p)],'api37NamedImages':[p for p in images if re.match(r'system-images;android-37(?:;|[.-])',p)],'note':'Inventory only; package listing does not certify emulator runtime SDK, image boot or VDM functionality.'}
+          assert platforms and images,'SDK catalog missing platform or system-image entries'
+          Path('sdk-inventory/report.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-sdk37-inventory
+          path: sdk-inventory/
+          if-no-files-found: error
