@@ -128,10 +128,13 @@ internal object DesktopDisplayIsolation {
 internal class DesktopDisplayWakeLocks(private val context: Context) {
     private val locks = HashMap<Int, PowerManager.WakeLock>()
 
-    fun hold(displayId: Int) {
+    fun hold(displayId: Int, verifiedGroup: Int? = null) {
         release(displayId)
         val display = context.getSystemService(DisplayManager::class.java).getDisplay(displayId) ?: return
-        val group = DesktopDisplayIsolation.groupId(display)
+        if (!display.isValid) return
+        val localGroup = DesktopDisplayIsolation.groupId(display)
+        if (verifiedGroup != null && localGroup != null && localGroup != verifiedGroup) return
+        val group = localGroup ?: verifiedGroup
         val independent = DesktopDisplayIsolation.independent(display.flags, group)
         AppLog.i("DESKTOP LOCK: display=$displayId group=$group independent=$independent flags=0x${display.flags.toString(16)}", false)
         // Unknown group is not enough to risk a display0 lock, even when the flags claim independence.
