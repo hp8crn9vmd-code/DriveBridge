@@ -1,6 +1,6 @@
 # DriveBridge & DriveBridge Launcher — Master Engineering Plan
 
-**Program:** DB-P01–DB-P14 | **Revision:** 1.1 | **Established:** 2026-12-07 | **Status:** Active
+**Program:** DB-P01–DB-P14 | **Revision:** 1.2 | **Established:** 2026-12-07 | **Status:** Active
 
 [Host master tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) · [Launcher master tracker](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/2)
 
@@ -47,6 +47,10 @@ The owner approved independent application execution as the primary development 
 - Launcher owns a unified catalog that clearly distinguishes native and independent app instances, explicit installation and launch actions, workspace, user choice and verified state. Do not silently switch accounts, copy app data or present a fallback as the same session. Preserve native entry points and existing SDK compatibility.
 - Use documented host permissions, no root requirement, no bypass of device security, no fabricated Google authentication, no credential transfer or unreviewed Google package redistribution. Guest data separation is not proof of security isolation. No personal account until threat model and isolation gates pass. Gemini native text, voice, Live and original widget are separately gated; phone panel off and secure lock are separate cases.
 - Avoid idle guest resource costs; retain bounded warm sessions only when justified by measurement. Fall back on unsupported capability, startup failure, resource pressure or explicit user choice, subject to safe driving and OEM priority. No silent data/identity migration.
+
+**Owner-approved engineering note — simplified setup and ADB-independent operation (2026-12-08).** The independent runtime should eliminate the need for USB Debugging, Wireless Debugging, KADB, Shizuku, root, Developer Options, a computer for activation, and recurring ADB reactivation during normal use. Target user journey: install DriveBridge and DriveBridge Launcher, complete initial setup with documented Android permissions and explicit user consent, select and install independent apps, connect the phone to the vehicle, then start automatically and recover sessions when permitted by Android. USB CarLife transport remains separate from USB debugging; supported Wi-Fi transport is not Wireless Debugging. Preserve device security, OEM priority, and platform restrictions. Retain existing activation and native projection paths as a safe fallback until the replacement is verified; never conceal a fallback's requirements.
+
+Verification: for V02/V03/V04/V05/V06, demonstrate clean installation, consented initial setup, app launch, rendering, touch/IME, audio, USB connection, reconnect, process-death recovery and phone reboot recovery on a stock unrooted supported ARM64 device with Developer Options, USB Debugging and Wireless Debugging disabled, without KADB/Shizuku or computer-based activation. Test screen-off and secure-lock behavior separately and report any platform-required user interaction. Record setup steps/time, activation-related failures, reconnection/recovery success and resource costs against the current native baseline. No production default switch or removal of current activation until paired host/launcher evidence passes the applicable gates. ADB may be used in a separate development/test environment, but its presence or privileges must not be a prerequisite for the accepted normal-use path. These are design and acceptance targets, not verified capabilities.
 
 | Gate | Acceptance |
 |---|---|
