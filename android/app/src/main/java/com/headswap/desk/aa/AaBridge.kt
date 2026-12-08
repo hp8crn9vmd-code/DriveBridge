@@ -671,6 +671,19 @@ class AaBridgeCore(
             requestMediaPause("HU MODULE_CONTROL MUSIC=0")
             return false
         }
+        // Field receiver 20772115 uses explicit MUSIC=1 to return to CarLife.
+        // The desktop playback capture is continuous, unlike the AA player: there
+        // may be no subsequent MEDIA START to release the previous MUSIC=0 gate.
+        // Reopen the sink only; do not command a player to play or fabricate MUSIC=1.
+        if (HU_MUSIC_FOLLOW_ENABLED && HU_MUSIC_RESUME_ENABLED && status == 1 &&
+            huHonda && vwIdChannel == "20772115" && desktopInputEnabled &&
+            audioViaUsb && !link.isAir && carlifeStarted && !carlifePaused &&
+            huPausedAa && !callPausedAa) {
+            huPausedAa = false
+            resumeOnHuMusic = false
+            log("BRIDGE Honda desktop: HU requested CarLife music; MEDIA gate reopened without automatic PLAY", false)
+            return musicActive
+        }
         if (HU_MUSIC_RESUME_ENABLED && status == 1 && huDesayG6S) {
             val now = clockMs()
             val p = peer
@@ -919,6 +932,16 @@ class AaBridgeCore(
         if (from != null && from !== link) {
             log("BRIDGE old CarLife session closing, another session is current: ignored", false)
             return false
+        }
+        // Capture the retiring generation before stopTranscoderAsync resets its state.
+        // A queued source IDR is not a completed USB write or a receiver-visible frame.
+        if (desktopInputEnabled) {
+            log("DB RECOVERY v1 scope=retiring_desktop_source " +
+                "videoStarted=$carlifeStarted paused=$carlifePaused " +
+                "surfaceBackend=$desktopSurfaceEnabled generation=$desktopSurfaceGeneration " +
+                "surfaceReady=$desktopSurfaceReady codecConfigVerified=$desktopSurfaceCsdVerified " +
+                "sourceIdrQueued=${if (desktopSurfaceEnabled) desktopSurfaceFirstFrame else active == Source.AA} " +
+                "encoderRetirementPending=${transcoder != null || desktopSurfaceCreating}", false)
         }
         carlifeStarted = false
         exitPending = false

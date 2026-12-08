@@ -50,6 +50,18 @@ import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.TransportCaps
 import com.headswap.desk.link.diag.WLog
 
+/** Serializes post-transport startup tasks with their teardown. The session's
+ * atomic closed flag is still the authoritative lifecycle state. */
+internal class SessionStartupTasks(private val isClosed: () -> Boolean) {
+    private val lock = Any()
+
+    fun install(tasks: () -> Unit) = synchronized(lock) {
+        if (!isClosed()) tasks()
+    }
+
+    fun retire(tasks: () -> Unit) = synchronized(lock) { tasks() }
+}
+
 /** Session settings captured at startup. */
 class SessionConfig(
     val screenOn: Boolean = true,
@@ -124,6 +136,7 @@ class CarLifeSession(
     private var spsFixLogged = false
     private var splitLogged = false
     private val closed = AtomicBoolean(false)
+    private val startupTasks = SessionStartupTasks(closed::get)
     private val sched: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "cl-sched") }
     private val metaExec = Executors.newSingleThreadExecutor { r -> Thread(r, "cl-meta").also { it.isDaemon = true } }
     private var lastArtSrc: ByteArray? = null          // cl-meta thread only
@@ -197,6 +210,7 @@ class CarLifeSession(
     private var huAuthResult: String? = null
     private var touchMode = "no touch events"
     private var touchCount = 0
+    private val touchRepeats = com.headswap.desk.diag.TouchRepeatObservation()
     private var maxFingers = 0
     private var lastMoveFingers = 0
     private val rxByType = java.util.TreeMap<Int, Int>()
@@ -248,20 +262,25 @@ class CarLifeSession(
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
         sessionMilestones.record(SessionEvent.TRANSPORT_START_INVOKED)
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
-        sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
-        sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({ mobisKeepalive() }, MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS, TimeUnit.MILLISECONDS)
-        sched.scheduleWithFixedDelay({
-            if (navigationEnabled) bridge.refreshDesktopNavigation(this)
-        }, 1, 1, TimeUnit.SECONDS)
-        val callsOn = calls.start { state ->
-            try {
-                sched.execute { onCallState(state) }
-            } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
+        startupTasks.install {
+            // The reader may report EOF before transport.start returns.
+            // Serialize task installation with teardown; never register a call
+            // listener or submit to an executor after it has been retired.
+            sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
+            sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({ adaptBitrate() }, 1000, BITRATE_POLL_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({ mobisKeepalive() }, MOBIS_KEEPALIVE_POLL_MS, MOBIS_KEEPALIVE_POLL_MS, TimeUnit.MILLISECONDS)
+            sched.scheduleWithFixedDelay({
+                if (navigationEnabled) bridge.refreshDesktopNavigation(this)
+            }, 1, 1, TimeUnit.SECONDS)
+            val callsOn = calls.start { state ->
+                try {
+                    sched.execute { onCallState(state) }
+                } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
+                }
             }
+            AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
         }
-        AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -412,12 +431,14 @@ class CarLifeSession(
         }
         WLog.ev(WLog.LINK, "session-end", "transport" to transport.caps.kind, "aliveS" to (SystemClock.elapsedRealtime() - t0) / 1000, "why" to reason)
         logSummary(reason)
-        calls.stop()
-        CarLifeState.status = "closed: $reason"
-        try {
-            sched.shutdownNow()
-            metaExec.shutdownNow()
-        } catch (_: Exception) {
+        startupTasks.retire {
+            calls.stop()
+            CarLifeState.status = "closed: $reason"
+            try {
+                sched.shutdownNow()
+                metaExec.shutdownNow()
+            } catch (_: Exception) {
+            }
         }
         try {
             source?.stop()
@@ -628,6 +649,7 @@ class CarLifeSession(
             Msg.VIDEO_ENCODER_START -> onVideoStart()
             Msg.VIDEO_ENCODER_PAUSE -> {
                 sessionMilestones.record(SessionEvent.VIDEO_PAUSE)
+                touchRepeats.resetBoundary()
                 paused = true
                 desktopAv.reset(false)
                 desktopVideoDelivery.pause()
@@ -850,6 +872,7 @@ class CarLifeSession(
     /** START: AA gate resets; placeholder (if active) starts with SPS+PPS+IDR. */
     @Synchronized private fun onVideoStart() {
         sessionMilestones.record(SessionEvent.VIDEO_START)
+        touchRepeats.resetBoundary()
         if (!carlifeStarted || paused) desktopAv.reset(true)
         paused = false
         val videoStartMs = SystemClock.elapsedRealtime()
@@ -1402,12 +1425,18 @@ class CarLifeSession(
 
     private fun onTouch(m: CmdMsg) {
         if (m.type == Msg.TOUCH_CAR_HARD_KEY_CODE) {
+            touchRepeats.resetBoundary()
             val code = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
             AppLog.i("== HARD KEY keycode=$code")
             if (code != null) bridge.onCarlifeHardKey(code)
             return
         }
-        val t = CarlifeTouch.parse(m.type, m.body) ?: return
+        val t = CarlifeTouch.parse(m.type, m.body) ?: run {
+            touchRepeats.resetBoundary()
+            return
+        }
+        touchRepeats.observe(!m.truncated && m.type == Msg.TOUCH_ACTION && t.action == 0 && t.fingers == 1,
+            m.body, SystemClock.elapsedRealtime())
         setTouchMode(
             if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (transparent, TRANSPARENT_SEND_TOUCH_EVENT=true)"
             else "gesture (separate codes 0x68002..0x6800D)"
@@ -1571,7 +1600,8 @@ class CarLifeSession(
 
     // ---------------- timer ----------------
 
-    private var lastStatsAt = 0L
+    // First statistics window is relative to this session, not device boot.
+    private var lastStatsAt = t0
     private var lastStatsFrames = 0L
 
     // No empty keepalives during active video: encoder supplies frames (repeat-previous-frame-after 100 ms).
@@ -1657,6 +1687,7 @@ class CarLifeSession(
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
             logSessionMilestones(sessionMilestones.snapshot(), terminal = false)
+            logTouchRepeats(false)
             logAudioWrites(audioWriteObservation.snapshot(SystemClock.elapsedRealtime()), terminal = false)
             if (cfg.desktopVideo != null) {
                 val pcm = desktopAv.audioSnapshot()
@@ -1759,7 +1790,15 @@ class CarLifeSession(
 
     private fun thermalName(status: Int): String = THERMAL_NAMES.getOrElse(status) { "$status" }
 
+    private fun logTouchRepeats(terminal: Boolean) {
+        val sample = touchRepeats.snapshot()
+        AppLog.i("DB TOUCH v1 scope=adjacent_raw_down terminal=$terminal rawDowns=${sample.rawDowns} " +
+            "identicalPairs=${sample.adjacentIdenticalDowns} within30Ms=${sample.within30Ms} within60Ms=${sample.within60Ms} " +
+            "minGapMs=${sample.minGapMs ?: "unavailable"} maxGapMs=${sample.maxGapMs ?: "unavailable"}", false)
+    }
+
     private fun logSummary(reason: String) {
+        logTouchRepeats(true)
         val sb = StringBuilder("== SESSION SUMMARY (${(SystemClock.elapsedRealtime() - t0) / 1000} s, reason: $reason)\n")
         sb.append("  received bytes: ${transport.rxBytes}\n")
         sb.append("  HU protocol version: $huVersion\n")
