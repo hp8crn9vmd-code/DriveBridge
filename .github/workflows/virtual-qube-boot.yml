@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify Python scripts compile before downloading large inputs
+      - name: Verify Python scripts compile before downloading large inputs (welcome and firmware fix)
         run: python3 -m py_compile tools/qube-lab/prepare-inputs.py tools/qube-lab/boot-on-android.py
       - name: Verify pinned upstream APK and full Android 13 media
         run: |
