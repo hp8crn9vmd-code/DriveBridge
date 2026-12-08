@@ -65,12 +65,31 @@ jobs:
                   for k in sums: sums[k]+=int(r.attrib.get(k,0))
               assert sums['tests']>0 and sums['failures']==sums['errors']==0
               modules[module]=sums
+          audio_report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.aa.HondaDesktopMusicSourceTest.xml')
+          assert audio_report.is_file(), 'Honda source-switch test report missing'
+          audio_root=ET.parse(audio_report).getroot()
+          expected={
+              'explicitHondaReturnReopensOnlySinkAndMediaInitReportsActualState',
+              'unrelatedReceiverAndNonDesktopPathRemainUnchanged',
+              'videoPauseAndDisabledUsbAudioDoNotReopenGate',
+              'freshSessionDoesNotReuseReceiverIdentityOrIssuePlay',
+              'repeatedHondaSourceSwitchesDoNotLeakMediaOrForcePlayback',
+              'absentOrUnknownMusicStatusCannotReleaseHondaSourcePause',
+          }
+          audio_cases={}
+          for case in audio_root.findall('testcase'):
+              name=case.get('name')
+              assert name not in audio_cases, 'Duplicate Honda test: '+str(name)
+              audio_cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert expected.issubset(audio_cases), 'Missing Honda tests: '+str(expected-audio_cases.keys())
+          assert all(audio_cases[name] for name in expected), 'Honda test skipped or failed'
+          print(json.dumps({'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)}}))
           apks=[]
           for rel in ('android/app/build/outputs/apk/debug/app-debug.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk'):
               p=Path(rel)
               with zipfile.ZipFile(p) as z: assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
               apks.append({'path':rel,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
-          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'apks':apks}
+          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'honda_source_switch_required':{name:audio_cases[name] for name in sorted(expected)},'apks':apks}
           (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
           print(json.dumps(result))
           PY
