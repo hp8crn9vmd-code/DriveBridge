@@ -1,0 +1,42 @@
+name: DB-P01 embedded asset source snapshots
+on:
+  push:
+    branches: [audit/db-p01-asset-source-snapshots]
+    paths: ['.github/workflows/db-p01-asset-source-snapshots.yml']
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Genymobile/scrcpy
+          ref: 2926c06c5dc3064ae6d8db706f1a98a37cfcf3f0
+          path: pinned-scrcpy
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: googlefonts/golos-text
+          ref: d321a70cd12f84603617d4cf5d0e0321c2291dd9
+          path: pinned-golos
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: JetBrains/JetBrainsMono
+          ref: 6a005ca77d9202aa12fc277aefa8f5bb4eb7f0cd
+          path: pinned-mono
+          persist-credentials: false
+      - name: Verify raw asset source snapshots
+        run: |
+          python3 -m py_compile tools/qa/asset-source-snapshots.py
+          python3 tools/qa/asset-source-snapshots.py pinned-scrcpy pinned-golos pinned-mono asset-source-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-p01-asset-source-evidence
+          path: asset-source-evidence/
+          if-no-files-found: error
