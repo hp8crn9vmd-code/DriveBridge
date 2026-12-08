@@ -1,8 +1,10 @@
-name: DB-P02 Honda desktop audio source return
+name: DB-P02 Honda audio source-switch regression
 on:
   push:
     branches: [audit/db-p02-field-log]
-    paths: ['.github/workflows/db-p02-android-integration.yml']
+    paths:
+      - '.github/workflows/db-p02-android-integration.yml'
+      - 'android/app/src/test/java/com/headswap/desk/aa/HondaDesktopMusicSourceTest.kt'
 permissions:
   contents: read
 jobs:
