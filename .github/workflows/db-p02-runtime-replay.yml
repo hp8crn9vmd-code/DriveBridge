@@ -1,0 +1,103 @@
+name: DB-P02 combined release API37 runtime verification
+on:
+  push:
+    branches: [audit/db-p02-release-integration]
+    paths:
+      - '.github/workflows/db-p02-runtime-replay.yml'
+      - 'android/app/src/main/java/com/headswap/desk/dex/VdmDisplayProof.kt'
+      - 'android/app/src/test/java/com/headswap/desk/dex/VdmDisplayProofTest.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          cache-cleanup: on-success
+      - name: Verify reviewed dependency metadata and wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p replay-evidence
+          git rev-parse HEAD > replay-evidence/audit-sha.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install --channel=3 'platforms;android-37.0'
+          bash -n tools/qa/db-p02-vdm-latency.sh
+          bash -n tools/qa/boot-api37-latency.sh
+      - name: Strict debug and instrumentation build with unit tests
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --no-build-cache --rerun-tasks --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../replay-evidence/gradle.log
+      - name: Record exact diagnostic APK hashes and test totals
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, hashlib, xml.etree.ElementTree as ET
+          from pathlib import Path
+          modules={}
+          for module,root in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              files=list(Path(root,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert files, module
+              totals=dict(tests=0,failures=0,errors=0,skipped=0)
+              for p in files:
+                  t=ET.parse(p).getroot()
+                  for k in totals: totals[k]+=int(t.get(k,'0'))
+              assert totals['tests'] and totals['failures']==totals['errors']==0
+              modules[module]=totals
+          required={
+              'verifiedFrameworkSnapshotMustMatchEveryIdentityField',
+              'positiveLocalEvidenceDoesNotNeedHelper',
+              'missingLocalEvidenceRequiresFreshIndependentConfirmation',
+              'explicitMismatchNeverCallsHelper',
+          }
+          report=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.dex.VdmDisplayProofTest.xml')
+          assert report.is_file(), 'Missing independent VDM proof tests'
+          cases={}
+          for case in ET.parse(report).getroot().findall('testcase'):
+              name=case.get('name')
+              assert name not in cases
+              cases[name]=not any(case.find(tag) is not None for tag in ('failure','error','skipped'))
+          assert required.issubset(cases) and all(cases[name] for name in required)
+          proof={name:cases[name] for name in sorted(required)}
+          print(json.dumps({'vdm_display_proof_required':proof,'modules':modules}))
+          apks={}
+          for name in ('debug/app-debug.apk','androidTest/debug/app-debug-androidTest.apk'):
+              p=Path('android/app/build/outputs/apk',name)
+              apks[str(p)]=hashlib.sha256(p.read_bytes()).hexdigest()
+          Path('replay-evidence/build-results.json').write_text(json.dumps(dict(modules=modules,vdm_display_proof_required=proof,apks=apks),indent=2)+'\n')
+          PY
+      - name: Require hardware emulator acceleration
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          echo KVM > replay-evidence/acceleration.txt
+      - name: Validate authenticated display proof and secure-lock latency on API37.0
+        shell: bash
+        run: bash tools/qa/boot-api37-latency.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-vdm-latency
+          path: |
+            replay-evidence/
+            latency-evidence/
+          if-no-files-found: warn
