@@ -1,0 +1,42 @@
+name: Virtual engine installation kit
+on:
+  push:
+    branches: [research/virtual-wayondroid]
+    paths:
+      - '.github/workflows/virtual-lab-kit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  kit:
+    if: github.ref == 'refs/heads/research/virtual-wayondroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Wayondroid-isolated-source-build-LAB
+          path: kit
+          run-id: 48115701372
+          github-token: ${{ github.token }}
+      - name: Verify original build and prepare installation kit
+        run: |
+          set -euo pipefail
+          test "$(cat kit/UPSTREAM-COMMIT.txt)" = 99f64b19a62500f03ee3b82175fe06ebcf54299c
+          (cd kit && sha256sum -c SHA256SUMS.txt)
+          cp tools/virtual-lab/prepare-rom.py tools/virtual-lab/deploy-lab.py kit/
+          cp tools/virtual-lab/README.md kit/
+          python3 -m py_compile kit/prepare-rom.py kit/deploy-lab.py
+          rm -rf kit/__pycache__
+          python3 kit/deploy-lab.py --help
+          (cd kit && sha256sum prepare-rom.py deploy-lab.py README.md > KIT-SCRIPTS-SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveBridge-Virtual-ARM64-installation-LAB
+          path: kit/
+          if-no-files-found: error
+          retention-days: 7
