@@ -24,7 +24,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;30.0.16248370
+          packages: platform-tools
       - name: Fetch pinned source and verify original native binary donor
         run: |
           set -euo pipefail
@@ -36,7 +36,9 @@ jobs:
           test -s upstream/COPYING
           curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/qube-original.apk" https://github.com/rhn-1k/QubeVM/releases/download/7.1.6/qube-q11.1.3-android-x86_64-release.apk
           echo "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628  $RUNNER_TEMP/qube-original.apk" | sha256sum -c -
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$RUNNER_TEMP/qube-original.apk"
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -x "$signer"
+          "$signer" verify --verbose "$RUNNER_TEMP/qube-original.apk"
       - name: Prepare actual source frontend and compile APK
         run: |
           set -euo pipefail
@@ -44,6 +46,8 @@ jobs:
           git -C upstream diff --check
           cd upstream
           chmod +x gradlew
+          # Let AGP resolve its declared compile SDK and build-tools, as in the
+          # successful Wayondroid API 37 build; do not lower compile/targetSdk.
           ./gradlew --no-daemon :qube-android-app:assembleDebug -PqemuVersion=11.1.3 -PuseVenus=false
       - name: Verify lab APK identity and native inventory
         run: |
@@ -51,8 +55,11 @@ jobs:
           mkdir -p frontend-output
           apk=$(find upstream/qube-android-app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)
           test -s "$apk"
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk" > frontend-output/APK-SIGNATURE.txt
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" > frontend-output/APK-METADATA.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$apk" > frontend-output/APK-SIGNATURE.txt
+          "$aapt" dump badging "$apk" > frontend-output/APK-METADATA.txt
+          grep -Fx "targetSdkVersion:'37'" frontend-output/APK-METADATA.txt
           grep -F "package: name='com.qubevm.main.lab'" frontend-output/APK-METADATA.txt
           unzip -Z1 "$apk" | grep '^lib/x86_64/' > frontend-output/NATIVE-LIBRARIES.txt
           grep -Fx 'lib/x86_64/libqemu-system-x86_64.so' frontend-output/NATIVE-LIBRARIES.txt
