@@ -22,9 +22,17 @@ emulator -accel-check
 emulator -avd "$AVD" -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data -accel on > latency-evidence/emulator.log 2>&1 &
 emu_pid=$!
 cleanup() {
-  adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+  timeout -k 2s 10s adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
   kill "$emu_pid" 2>/dev/null || true
-  wait "$emu_pid" 2>/dev/null || true
+  for attempt in 1 2 3 4 5; do
+    kill -0 "$emu_pid" 2>/dev/null || break
+    sleep 1
+  done
+  if kill -0 "$emu_pid" 2>/dev/null; then
+    kill -KILL "$emu_pid" 2>/dev/null || true
+  else
+    wait "$emu_pid" 2>/dev/null || true
+  fi
 }
 trap cleanup EXIT
 export ANDROID_SERIAL=emulator-5554
