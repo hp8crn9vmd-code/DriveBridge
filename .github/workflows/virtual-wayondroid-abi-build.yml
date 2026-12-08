@@ -1,0 +1,86 @@
+name: Virtual engine corrected ABI build
+on:
+  push:
+    branches: [research/virtual-wayondroid]
+    paths:
+      - '.github/workflows/virtual-wayondroid-abi-build.yml'
+  workflow_dispatch:
+
+# Untrusted third-party build: no repository writes, signing keys, accounts or shared caches.
+permissions:
+  contents: read
+
+jobs:
+  upstream-build:
+    if: github.ref == 'refs/heads/research/virtual-wayondroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      UPSTREAM_SHA: 99f64b19a62500f03ee3b82175fe06ebcf54299c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Fetch exact public source without credentials
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/yoro1836/wayondroid.git
+          git -C upstream fetch --depth=1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          test -s upstream/LICENSE
+          git -C upstream ls-tree -r HEAD > upstream-tree.txt
+          patch="$PWD/tools/virtual-lab/patches/0001-rootless-native-64bit-abi.patch"
+          git -C upstream apply --check "$patch"
+          git -C upstream apply "$patch"
+          git -C upstream diff --check
+          git -C upstream diff --stat
+          git -C upstream -c user.name="DriveBridge LAB" -c user.email="lab@example.invalid" add app/src/main/cpp/rootless/rootless_prep.cpp
+          git -C upstream -c user.name="DriveBridge LAB" -c user.email="lab@example.invalid" commit -m "Correct native ABI family for rootless guest"
+          git -C upstream rev-parse HEAD > patched-source-commit.txt
+          git -C upstream archive --format=tar.gz -o "$PWD/wayondroid-source.tar.gz" HEAD
+      - name: Build corrected independent debug APK
+        working-directory: upstream
+        env:
+          ANDROID_SDK_NATIVE: 'true'
+        run: |
+          set -euo pipefail
+          export GRADLE_USER_HOME="$RUNNER_TEMP/virtual-lab-gradle"
+          chmod +x gradlew scripts/ci/setup-android-sdk.sh
+          scripts/ci/setup-android-sdk.sh
+          ./gradlew --no-daemon :app:assembleDebug
+      - name: Record APK identity and native engine inventory
+        run: |
+          set -euo pipefail
+          mkdir -p lab-output
+          apk=upstream/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          cp "$apk" lab-output/Wayondroid-abi-corrected-lab.apk
+          cp upstream/LICENSE upstream-tree.txt wayondroid-source.tar.gz patched-source-commit.txt lab-output/
+          cp tools/virtual-lab/patches/0001-rootless-native-64bit-abi.patch lab-output/
+          printf '%s\n' "$UPSTREAM_SHA" > lab-output/UPSTREAM-COMMIT.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$apk" > lab-output/APK-SIGNATURE.txt
+          "$aapt" dump badging "$apk" > lab-output/APK-METADATA.txt
+          unzip -Z1 "$apk" | grep '^lib/' > lab-output/NATIVE-LIBRARIES.txt
+          for abi in arm64-v8a x86_64; do
+            for lib in libtawcroot.so libbinderd.so libvine_wl.so libvine_pulse.so libvine_lmkd.so libvine_helper.so libvine_runtime.so; do
+              grep -Fx "lib/$abi/$lib" lab-output/NATIVE-LIBRARIES.txt
+            done
+          done
+          (cd lab-output && sha256sum *.apk *.tar.gz *.txt *.patch LICENSE > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wayondroid-ABI-corrected-build-LAB
+          path: lab-output/
+          if-no-files-found: error
+          retention-days: 7
