@@ -1,56 +1,34 @@
-name: DB-P02 signed API37 IME diagnostics and audio placement replay
+name: DB-P02 VDM owner keyboard repair and audio regression
 on:
   push:
-    branches: [audit/db-p02-signed-ime-audio]
+    branches: [audit/db-p02-vdm-ime-owner]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: db-p02-signed-ime-audio
-  cancel-in-progress: false
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Verify immutable signed source and reviewed dependencies
+      - name: Verify reviewed scope and dependencies
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-ime-audio
           mkdir -p replay-evidence
-          base=9c1e52bb74f528867cba013e885ee170ec171159
+          base=12e8bc523708fc570d7036a184b8dd20aec21056
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh' ':(exclude)android/app/src/main/aidl/com/headswap/desk/dex/IVdmDesktopSession.aidl' ':(exclude)android/app/src/main/java/com/headswap/desk/dex/VdmHostCore.kt' ':(exclude)android/app/src/main/java/com/headswap/desk/dex/DelegatedInputGateway.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
           git rev-parse HEAD > replay-evidence/audit-sha.txt
+          git diff --stat "$base" HEAD | tee replay-evidence/change-scope.txt
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
           bash -n tools/qa/db-p02-vdm-latency.sh
           bash -n tools/qa/boot-api37-latency.sh
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 48060012602
-          name: DriveBridge-0.6.22-release
-          path: pinned-release
-      - name: Require exact signed release artifact
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd pinned-release && sha256sum -c SHA256SUMS.txt)
-          echo '83719a8cfbf40c98528e595669ca2ea560d4bbf1ad1e5e44340782c8a2152d5b  pinned-release/DriveBridge-0.6.22.apk' | sha256sum -c | tee replay-evidence/pinned-apk.txt
-          python3 - <<'PY'
-          import json
-          d=json.load(open('pinned-release/verification.json'))
-          assert d['commit']=='9c1e52bb74f528867cba013e885ee170ec171159'
-          assert d['combinedRuntimeRun']==48058500257 and d['signing']=='production release'
-          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -63,67 +41,46 @@ jobs:
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" --install --channel=3 'platforms;android-37.0'
-      - name: Compile diagnostic instrumentation fixture under strict verification
+      - name: Strict regression and debug APK build
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebugAndroidTest 2>&1 | tee ../replay-evidence/gradle.log
-      - name: Match fixture signature to pinned production APK for disposable emulator only
-        env:
-          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+          ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee ../replay-evidence/gradle.log
+      - name: Require unit regression baseline
         shell: bash
         run: |
-          set -euo pipefail
-          umask 077
-          key=$(mktemp "$RUNNER_TEMP/qa-signing.XXXXXX")
-          trap 'rm -f "$key"' EXIT
-          printf '%s' "$KEYSTORE" | base64 -d > "$key"
-          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$signer" verify --print-certs pinned-release/DriveBridge-0.6.22.apk > replay-evidence/host-signature.txt
-          "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed-qa-fixture.apk" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          "$signer" verify --print-certs "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-signature.txt
-          # Compare certificate bytes, not the scheme-specific label printed by apksigner.
           python3 - <<'PY'
-          import pathlib, re
-          expected='8868f62e6b5a9a6de7702a512c014fb9a0678773770d868f59f097346259db27'
-          for name in ('host','fixture'):
-              report=pathlib.Path(f'replay-evidence/{name}-signature.txt').read_text()
-              lines=[line for line in report.splitlines() if 'certificate SHA-256 digest:' in line]
-              assert lines, f'{name}: missing verified certificate digest'
-              digests=set()
-              for line in lines:
-                  match=re.fullmatch(r'.*?certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*',line)
-                  assert match, f'{name}: malformed certificate digest'
-                  digests.add(match.group(1).lower())
-              assert digests=={expected}, f'{name}: unexpected signer certificate set'
-          print('PINNED_HOST_AND_FIXTURE_CERTIFICATE_SHA256=PASS')
+          import pathlib, xml.etree.ElementTree as ET, json
+          total={}
+          for module in ('app','desktop-panel-sdk'):
+              files=list(pathlib.Path('android',module,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert files, module
+              counts={k:0 for k in ('tests','skipped','failures','errors')}
+              for f in files:
+                  root=ET.parse(f).getroot()
+                  for k in counts:
+                      counts[k]+=int(root.get(k,0))
+              assert counts['failures']==counts['errors']==0
+              total[module]=counts
+          assert total['app']['tests']-total['app']['skipped']>=1463
+          assert total['desktop-panel-sdk']['tests']-total['desktop-panel-sdk']['skipped']>=18
+          assert total['app']['skipped']<=28
+          pathlib.Path('replay-evidence/unit-tests.json').write_text(json.dumps(total,indent=2))
+          print(json.dumps(total))
           PY
-          sha256sum "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-hash.txt
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk | tee replay-evidence/apk-sha256.txt
       - name: Require KVM
         run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Execute signed APK local IME and audio on API37.0
-        shell: bash
-        env:
-          DB_QA_HOST_APK: pinned-release/DriveBridge-0.6.22.apk
-          DB_QA_HOST_SHA256: 83719a8cfbf40c98528e595669ca2ea560d4bbf1ad1e5e44340782c8a2152d5b
-        run: |
-          set -euo pipefail
-          export DB_QA_TEST_APK="$RUNNER_TEMP/signed-qa-fixture.apk"
-          bash tools/qa/boot-api37-latency.sh
-      - name: Remove temporary signed instrumentation fixture
-        if: always()
-        run: rm -f "$RUNNER_TEMP/signed-qa-fixture.apk" "$RUNNER_TEMP/signed-qa-fixture.apk.idsig" "$RUNNER_TEMP/installed-drivebridge.apk"
+      - name: Execute candidate IME and audio probes on exact API37
+        run: bash tools/qa/boot-api37-latency.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-signed-ime-audio-evidence
+          name: db-p02-vdm-ime-owner-evidence
           path: |
             replay-evidence/
             latency-evidence/
