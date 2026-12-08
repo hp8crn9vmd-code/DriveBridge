@@ -1,0 +1,55 @@
+name: Android 17 full guest QEMU baseline
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-android17-baseline.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      ISO_NAME: lineage-pc-microg-20261208-1001.iso
+      ISO_SHA256: fee8b5e457c646f7b6f2f0c8cfe3463f3fae733f8f9056ae86ca90acbe5b17a3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download and verify pinned Android 17 media
+        run: |
+          set -euo pipefail
+          mkdir -p android17-evidence
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/$ISO_NAME" "https://downloads.sourceforge.net/project/capivaos/android-17/$ISO_NAME"
+          echo "$ISO_SHA256  $RUNNER_TEMP/$ISO_NAME" | sha256sum -c -
+          stat -c '%s' "$RUNNER_TEMP/$ISO_NAME" > android17-evidence/iso-bytes.txt
+          printf '%s\n' "$ISO_SHA256" > android17-evidence/iso-sha256.txt
+      - name: Prepare Linux host virtualization tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-gui ovmf xvfb xauth python3-pil libgl1-mesa-dri xorriso
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          qemu-system-x86_64 --version > android17-evidence/qemu-version.txt
+      - name: Record ISO boot metadata and capture actual guest
+        run: |
+          set -euo pipefail
+          xorriso -indev "$RUNNER_TEMP/$ISO_NAME" -report_el_torito plain > android17-evidence/iso-boot.txt 2>&1
+          code=/usr/share/OVMF/OVMF_CODE_4M.fd
+          vars=/usr/share/OVMF/OVMF_VARS_4M.fd
+          test -r "$code" && test -r "$vars"
+          cp "$vars" "$RUNNER_TEMP/OVMF_VARS.fd"
+          python3 -m py_compile tools/qube-lab/capture-android17.py
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/python3 tools/qube-lab/capture-android17.py "$RUNNER_TEMP/$ISO_NAME" "$code" "$RUNNER_TEMP/OVMF_VARS.fd"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android17-real-guest-baseline
+          path: android17-evidence/
+          if-no-files-found: warn
+          retention-days: 7
