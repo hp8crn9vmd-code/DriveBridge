@@ -83,6 +83,10 @@ internal object VdmFunctionalProbe {
             ))
         }
         check(initialVisibility == 0) { "Initial gateway IME visibility=$initialVisibility" }
+        check(runCatching { scene.gateway.childImeVisibility(0, token) }.isFailure)
+        check(runCatching { scene.gateway.childImeVisibility(child, Binder()) }.isFailure)
+        check(runCatching { scene.gateway.childImeVisibility(Int.MAX_VALUE, token) }.isFailure)
+        result.putBoolean("imeRejectsPrimaryForeignAndWrongToken", true)
         shell(scene.ui, "input keyevent KEYCODE_SLEEP")
         await { scene.displays.getDisplay(0).state == Display.STATE_OFF }
         check(scene.displays.getDisplay(child).state == Display.STATE_ON)
@@ -109,6 +113,10 @@ internal object VdmFunctionalProbe {
         check(scene.fixture().contains("text=a "))
         scene.frames.last().save(File(scene.context.filesDir, "qa-vdm-ime-hidden.png"))
         result.putBoolean("textEnteredAndSingleBackKeepsField", true)
+        scene.remote.closeChildDisplay(token)
+        await { scene.displays.getDisplay(child) == null }
+        check(runCatching { scene.gateway.childImeVisibility(child, token) }.isFailure)
+        result.putBoolean("imeRejectsReleasedChild", true)
         result.putInt("child", child)
     }
 

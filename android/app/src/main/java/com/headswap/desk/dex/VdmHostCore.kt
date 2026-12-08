@@ -180,6 +180,36 @@ class VdmHostCore private constructor(base: Context, private val clientUid: Int,
         override fun ownsDisplay(displayId: Int): Boolean = synchronized(lock) {
             requireCaller(); !ended && active === this && slots.containsKey(displayId)
         }
+        // Keep the platform operation under the same lock as display release and generation retirement.
+        private fun requireImeSlot(displayId: Int, expectedGroup: Int) {
+            requireLive()
+            require(displayId > 0 && expectedGroup > 0 && expectedGroup == group)
+            check(producer.isBinderAlive)
+            val display = checkNotNull(slots[displayId]) { "Foreign VDM IME display" }.display.display
+            check(display.isValid && display.displayId == displayId &&
+                groupOf(display) == expectedGroup &&
+                VdmDisplayProof.accepts(displayId, expectedGroup, display.flags, expectedGroup, Process.myUid()) { false }) {
+                "VDM IME display identity changed"
+            }
+        }
+        override fun enableOwnedIme(displayId: Int, expectedGroup: Int): Boolean = synchronized(lock) {
+            requireImeSlot(displayId, expectedGroup)
+            try {
+                asOwner { ShellDisplayIme.enable(displayId, VdmDisplayProof.SHELL_UID) }
+                requireImeSlot(displayId, expectedGroup)
+                true
+            } catch (_: Exception) { false }
+            catch (_: LinkageError) { false }
+        }
+        override fun ownedImeVisibility(displayId: Int, expectedGroup: Int): Int = synchronized(lock) {
+            requireImeSlot(displayId, expectedGroup)
+            try {
+                val visible = asOwner { ShellDisplayIme.isVisible(displayId, VdmDisplayProof.SHELL_UID) }
+                requireImeSlot(displayId, expectedGroup)
+                if (visible) 1 else 0
+            } catch (_: Exception) { -1 }
+            catch (_: LinkageError) { -1 }
+        }
         override fun getLifetime(): IBinder { requireCaller(); return lifetime }
         override fun close(): Unit = synchronized(lock) {
             requireCaller()

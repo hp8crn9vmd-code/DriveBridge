@@ -117,7 +117,7 @@ internal class DelegatedInputGateway(context: Context,
     // USB handoff can retire the whole ADB process group. The active app still has its
     // desktop lease and can set LOCAL itself before the first app is launched on a new display.
     private fun imeBackend(): Any? =
-        ShellPanelClient.imeConnection ?: ShellDisplayIme.takeIf { it.availableInActivation(context) }
+        vdmSession ?: ShellPanelClient.imeConnection ?: ShellDisplayIme.takeIf { it.availableInActivation(context) }
 
     private fun refreshIme(only: DelegatedInputRegistry.Entry? = null) {
         if (activeGateway.get() !== this) return
@@ -129,17 +129,23 @@ internal class DelegatedInputGateway(context: Context,
                 !(parent.token as IBinder).isBinderAlive || !token.isBinderAlive ||
                 !DelegatedDesktopAccess.isReady(context)) return@refresh false
             val source = try {
-                requireTrustedDisplay(entry.id)
-                val ownerUid = displayOwnerUid(entry.id)
-                val fromHelper = ownerUid == Process.myUid() && backend !== ShellDisplayIme &&
-                    ShellPanelClient.enableLocalIme(entry.id) && ShellPanelClient.imeConnection === backend
-                when {
-                    fromHelper -> "helper"
-                    ShellDisplayIme.availableInActivation(context) -> {
-                        ShellDisplayIme.enable(entry.id, ownerUid)
-                        "activation"
+                val group = requireTrustedDisplay(entry.id)
+                if (group != null) {
+                    val family = vdmSession
+                    if (family != null && backend === family && family.enableOwnedIme(entry.id, group) &&
+                        vdmSession === family && requireTrustedDisplay(entry.id) == group) "vdm-owner" else null
+                } else {
+                    val ownerUid = Process.myUid()
+                    val fromHelper = backend !== ShellDisplayIme &&
+                        ShellPanelClient.enableLocalIme(entry.id) && ShellPanelClient.imeConnection === backend
+                    when {
+                        fromHelper -> "helper"
+                        ShellDisplayIme.availableInActivation(context) -> {
+                            ShellDisplayIme.enable(entry.id, ownerUid)
+                            "activation"
+                        }
+                        else -> null
                     }
-                    else -> null
                 }
             } catch (e: Exception) {
                 android.util.Log.w("HeadSwapDesk", "IME policy unavailable on display ${entry.id}", e)
@@ -157,16 +163,27 @@ internal class DelegatedInputGateway(context: Context,
             requireTrustedDisplay(displayId)
             registry.requireDisplay(displayId, token).also { check(it.parent != null) }
         }
-        val ownerUid = synchronized(this) { displayOwnerUid(displayId) }
-        val visible = (if (ownerUid == Process.myUid()) ShellPanelClient.imeVisible(displayId) else null)
-            ?: if (ShellDisplayIme.availableInActivation(context)) {
-            try { ShellDisplayIme.isVisible(displayId, ownerUid) }
-            catch (_: Exception) { null }
+        val (family, group) = synchronized(this) {
+            requireActive()
+            check(registry.requireDisplay(displayId, token) === child)
+            vdmSession to requireTrustedDisplay(displayId)
+        }
+        val visible = if (group != null) {
+            try {
+                when (family?.ownedImeVisibility(displayId, group)) { 1 -> true; 0 -> false; else -> null }
+            } catch (_: Exception) { null }
             catch (_: LinkageError) { null }
-        } else null
+        } else {
+            ShellPanelClient.imeVisible(displayId) ?: if (ShellDisplayIme.availableInActivation(context)) {
+                try { ShellDisplayIme.isVisible(displayId, Process.myUid()) }
+                catch (_: Exception) { null }
+                catch (_: LinkageError) { null }
+            } else null
+        }
         return synchronized(this) {
             requireActive()
             check(registry.requireDisplay(displayId, token) === child)
+            check(vdmSession === family && requireTrustedDisplay(displayId) == group)
             when (visible) { true -> 1; false -> 0; null -> -1 }
         }
     }

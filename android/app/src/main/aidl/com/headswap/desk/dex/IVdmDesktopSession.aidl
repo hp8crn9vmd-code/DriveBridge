@@ -10,4 +10,7 @@ interface IVdmDesktopSession {
     /** Empty death-only Binder: safe to give component clients without control methods. */
     IBinder getLifetime();
     void close();
+    /** Appended transactions; only the live native family may route its own keyboard. */
+    boolean enableOwnedIme(int displayId, int expectedGroup);
+    int ownedImeVisibility(int displayId, int expectedGroup);
 }
