@@ -88,15 +88,21 @@ def main():
     time.sleep(5)
     capture("qube-launch")
     # Official permission dialog only, on a disposable account-free emulator.
-    tap("Don't allow",seconds=8,optional=True)
-    for label in ("OK, I understand","OK, I Understand","I understand"):
-        if tap(label,seconds=5,optional=True):break
-    # Settings switch is only tapped if the actual labeled control is present.
-    for label in ("Allow access to manage all files","Allow access to all files"):
-        if tap(label,seconds=5,optional=True):
+    # Android uses a typographic apostrophe in "Don’t allow"; use its
+    # stable permission-controller resource ID instead of localized text.
+    tap("id:permission_allow_button",seconds=15,optional=True)
+    if find("id:permission_message",seconds=4,optional=True):
+        raise RuntimeError("Host permission dialog still open")
+    # All-files access is upstream's documented requirement for this
+    # account-free disposable lab only. Use Android's visible consent UI.
+    for label in ("OK, I understand","OK, I Understand","I understand","OK I understand","OK","Ok, I understand"):
+        if tap(label,seconds=3,optional=True):break
+    for label in ("Allow access to manage all files","Allow access to all files","id:switch_widget"):
+        if tap(label,seconds=4,optional=True):
             adb("shell","input","keyevent","4")
             time.sleep(2)
             break
+    capture("after-permissions")
     tap("id:machineval")
     tap("New")
     tap("class:EditText")
