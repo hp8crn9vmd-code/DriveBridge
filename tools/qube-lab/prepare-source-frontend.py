@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Prepare source-built Java lab frontend using exact release native libraries."""
+import hashlib
+import pathlib
+import shutil
+import sys
+import zipfile
+
+source, apk, preset = map(pathlib.Path, sys.argv[1:4])
+EXPECTED = "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628"
+with apk.open("rb") as stream:
+    assert hashlib.file_digest(stream, "sha256").hexdigest() == EXPECTED
+lib = source / "qube-android-lib"
+app = source / "qube-android-app"
+java = lib / "src/main/java/com/max2idea/android/qube"
+shutil.copyfile(preset, java / "machine/DriveBridgeLabPreset.java")
+
+activity = java / "main/QubeActivity.java"
+s = activity.read_text()
+a = "        menu.clear();\n        menu.add(0, HELP, 0, R.string.help)"
+b = """        menu.clear();
+        if (com.max2idea.android.qube.machine.DriveBridgeLabPreset.isAvailable(this)
+                && !MachineController.getInstance().isRunning()) {
+            menu.add(0, com.max2idea.android.qube.machine.DriveBridgeLabPreset.MENU_ID, 0,
+                    "Prepare Android 13 LAB");
+        }
+        menu.add(0, HELP, 0, R.string.help)"""
+assert s.count(a) == 1
+s = s.replace(a, b, 1)
+a = """    public boolean onOptionsItemSelected(final MenuItem item) {
+
+        super.onOptionsItemSelected(item);"""
+b = """    public boolean onOptionsItemSelected(final MenuItem item) {
+        if (item.getItemId() == com.max2idea.android.qube.machine.DriveBridgeLabPreset.MENU_ID
+                && com.max2idea.android.qube.machine.DriveBridgeLabPreset.isAvailable(this)) {
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle("Prepare complete Android 13")
+                    .setMessage("Verify the fixed FOSS ISO and create a 2048 MB offline research VM. No existing VM will be overwritten.")
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
+                        new Thread(() -> {
+                            try {
+                                com.max2idea.android.qube.machine.DriveBridgeLabPreset.prepare(this);
+                                runOnUiThread(() -> {
+                                    populateMachines(com.max2idea.android.qube.machine.DriveBridgeLabPreset.NAME);
+                                    new MaterialAlertDialogBuilder(this)
+                                            .setTitle("Android LAB ready")
+                                            .setMessage("Verified ISO and saved VM settings. Select the LAB machine and press Start.")
+                                            .setPositiveButton(android.R.string.ok, null).show();
+                                });
+                            } catch (Exception e) {
+                                runOnUiThread(() -> new MaterialAlertDialogBuilder(this)
+                                        .setTitle("Android LAB preparation failed")
+                                        .setMessage(e.getMessage())
+                                        .setPositiveButton(android.R.string.ok, null).show());
+                            }
+                        }, "drivebridge-lab-preset").start();
+                    }).show();
+            return true;
+        }
+
+        super.onOptionsItemSelected(item);"""
+assert s.count(a) == 1
+activity.write_text(s.replace(a, b, 1))
+gradle = app / "build.gradle"
+s = gradle.read_text()
+a = '        debug {\n            jniDebuggable = true'
+assert s.count(a) == 1
+gradle.write_text(s.replace(a, '        debug {\n            applicationIdSuffix ".lab"\n            jniDebuggable = true', 1))
+
+# Native build remains the exact verified release; do not call this a
+# reproducible QEMU source build. Copy native libraries and generated assets
+# missing in the pinned source. Keep a per-file hash inventory.
+inventory = []
+with zipfile.ZipFile(apk) as archive:
+    for item in archive.infolist():
+        p = pathlib.PurePosixPath(item.filename)
+        if item.is_dir() or p.is_absolute() or ".." in p.parts:
+            continue
+        if len(p.parts) == 3 and p.parts[:2] == ("lib","x86_64") and p.suffix == ".so":
+            dest = app / "src/main/jniLibs/x86_64" / p.name
+        elif p.parts[0] == "assets":
+            relative = pathlib.Path(*p.parts[1:])
+            if (app / "src/main/assets" / relative).exists() or (lib / "src/main/assets" / relative).exists():
+                continue
+            dest = app / "src/main/assets" / relative
+        else:
+            continue
+        data = archive.read(item)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if dest.exists():
+            assert dest.read_bytes() == data, "Native/asset collision: " + str(dest)
+        else:
+            dest.write_bytes(data)
+        inventory.append(hashlib.sha256(data).hexdigest()+"  "+str(dest.relative_to(source)))
+assert any("libqemu-system-x86_64.so" in x for x in inventory)
+assert any("libqube.so" in x for x in inventory)
+(source / "REUSED-BINARY-INVENTORY.txt").write_text("\n".join(sorted(inventory)) + "\n")
+print("SOURCE_LAB_FRONTEND_PREPARED", flush=True)
