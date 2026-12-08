@@ -1,4 +1,4 @@
-name: DB-P02 pinned VDM raw input latency exact API37.0
+name: DB-P02 API37 display group diagnostic replay
 on:
   push:
     branches: [audit/db-p02-vdm-latency]
@@ -9,7 +9,7 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +50,7 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Boot exact API37.0 image and run raw input latency probe
+      - name: Boot exact API37.0 and capture display group evidence
         shell: bash
         run: bash tools/qa/boot-api37-latency.sh
       - uses: actions/upload-artifact@v4
