@@ -298,7 +298,12 @@ internal class DesktopAppPane(
                     val target = ComponentName(entry.packageName, entry.className)
                     if (output.dashboardTarget == target &&
                         EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) == 2) {
-                        main.post { if (!output.retired && request == serial) onOpened() }
+                        val ticket = DashboardPlacementObservation.Ticket(serial, output.handle, null)
+                        val observedAt = SystemClock.elapsedRealtime()
+                        main.post {
+                            logDashboardPlacement(output, ticket, DashboardPlacementObservation.Outcome.EXISTING_FOREGROUND, 2, observedAt)
+                            if (!output.retired && request == serial) onOpened()
+                        }
                         return@execute
                     }
                     if (!EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
@@ -310,7 +315,9 @@ internal class DesktopAppPane(
                     output.appPackage = entry.packageName
                     output.dashboardTarget = target
                     Log.i("DriveBridgeSplit", "pane-start-submitted")
-                    awaitDashboardPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 12000L)
+                    val submittedAt = SystemClock.elapsedRealtime()
+                    val ticket = DashboardPlacementObservation.Ticket(serial, output.handle, submittedAt)
+                    awaitDashboardPlacement(output, entry, serial, submittedAt + 12000L, ticket)
                     return@execute
                 }
                 if (publicLaunch) {
@@ -356,19 +363,32 @@ internal class DesktopAppPane(
         }
     }
 
-    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long) {
+    private fun logDashboardPlacement(output: Output, ticket: DashboardPlacementObservation.Ticket,
+        outcome: DashboardPlacementObservation.Outcome, state: Int?, observedAt: Long) {
+        DashboardPlacementObservation.report(ticket, request, output.handle, current === output && !output.retired,
+            outcome, state, observedAt)?.let {
+            com.headswap.desk.AppLog.i("DB APP v1 scope=dashboard_task_placement outcome=${it.outcome} " +
+                "taskState=${it.taskState} submissionToObservationMs=${it.submissionToObservationMs ?: "unavailable"}", false)
+        }
+    }
+
+    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long,
+        ticket: DashboardPlacementObservation.Ticket) {
         if (output.retired || current !== output || request != serial || output.handle <= 0) return
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
-        when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
+        val observedAt = SystemClock.elapsedRealtime()
+        when (DashboardPlacement.decide(state, observedAt, deadline)) {
             DashboardPlacement.Decision.CONFIRMED -> main.post {
                 Log.i("DriveBridgeSplit", "pane-placement-confirmed")
+                logDashboardPlacement(output, ticket, DashboardPlacementObservation.Outcome.SUBMITTED_CONFIRMED, state, observedAt)
                 if (!output.retired && current === output && request == serial) onOpened()
             }
             DashboardPlacement.Decision.WAIT -> work.schedule({
-                awaitDashboardPlacement(output, entry, serial, deadline)
+                awaitDashboardPlacement(output, entry, serial, deadline, ticket)
             }, 250, TimeUnit.MILLISECONDS)
             DashboardPlacement.Decision.EXPIRED -> main.post {
                 Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
+                logDashboardPlacement(output, ticket, DashboardPlacementObservation.Outcome.SUBMITTED_TIMEOUT, state, observedAt)
                 if (!output.retired && current === output && request == serial) {
                     closeApp()
                     onError("Application did not appear in its desktop window.")

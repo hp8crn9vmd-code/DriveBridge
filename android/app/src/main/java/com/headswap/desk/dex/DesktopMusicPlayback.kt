@@ -113,6 +113,7 @@ internal object DesktopMusicPlayback {
             val before = snapshot(target) ?: return
             releaseObserver()
             if (!policy.pause(before, SystemClock.elapsedRealtime())) return
+            logResumeObservation()
             if (policy.hasPending) {
                 // Observers protect a possible later PLAY. Their setup is optional for PAUSE.
                 try { watchForResume(app, manager, target) }
@@ -194,11 +195,21 @@ internal object DesktopMusicPlayback {
             val resume = policy.takeResume(systemReady, value, selected, otherPlaying, SystemClock.elapsedRealtime())
             if (!hadAcknowledgement && policy.acknowledged)
                 AppLog.i("DESKTOP MUSIC: player acknowledged PAUSE; waiting for USB desktop and audio", false)
+            logResumeObservation()
             if (resume == target.sessionToken) {
+                val attempt = policy.observation.authorizedAttempt()
                 releaseObserver()
+                val playStartedAt = SystemClock.elapsedRealtime()
                 runCatching { target.transportControls.play() }
-                    .onSuccess { AppLog.i("DESKTOP MUSIC: sent PLAY to the paused session after USB desktop became ready", false) }
-                    .onFailure { AppLog.i("DESKTOP MUSIC: player rejected PLAY (${it.javaClass.simpleName})", false) }
+                    .onSuccess {
+                        policy.observation.playFinished(attempt, true, playStartedAt, SystemClock.elapsedRealtime())
+                        AppLog.i("DESKTOP MUSIC: sent PLAY to the paused session after USB desktop became ready", false)
+                    }
+                    .onFailure {
+                        policy.observation.playFinished(attempt, false, playStartedAt, SystemClock.elapsedRealtime())
+                        AppLog.i("DESKTOP MUSIC: player rejected PLAY (${it.javaClass.simpleName})", false)
+                    }
+                logResumeObservation()
             } else if (!policy.hasPending) releaseObserver()
             scheduleNext()
         } catch (_: Exception) { cancelPending("media session changed or access lost") }
@@ -244,9 +255,17 @@ internal object DesktopMusicPlayback {
         selectedListener?.let { runCatching { manager?.removeOnMediaKeyEventSessionChangedListener(it) } }
         mediaManager = null; sessionsListener = null; selectedListener = null
     }
+    private fun logResumeObservation() {
+        policy.observation.takeChanged()?.let {
+            AppLog.i("DB AUDIO v1 scope=music_resume_policy attempt=${it.attempt} stage=${it.stage} " +
+                "pauseAckMs=${it.pauseAckMs ?: "unavailable"} authorizationMs=${it.authorizationMs ?: "unavailable"} " +
+                "playCallMs=${it.playCallMs ?: "unavailable"}", false)
+        }
+    }
     private fun cancelPending(reason: String) {
         if (policy.hasPending) AppLog.i("DESKTOP MUSIC: resume cancelled ($reason)", false)
         policy.cancel()
+        logResumeObservation()
         releaseObserver()
         scheduleNext()
     }

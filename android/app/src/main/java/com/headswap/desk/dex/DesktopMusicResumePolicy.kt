@@ -7,6 +7,7 @@ internal class DesktopMusicResumePolicy(private val onRejected: (String) -> Unit
     private data class Pending(val before: Playback, val requestedAt: Long, var acknowledgement: Playback? = null,
         var selectionCallbackSeen: Boolean = false)
     private var pending: Pending? = null
+    val observation = MusicResumeObservation()
     val hasPending: Boolean get() = pending != null
     val acknowledged: Boolean get() = pending?.acknowledgement != null
     /** With the cable absent, callbacks handle changes; only ACK/expiry needs a wakeup. */
@@ -18,7 +19,10 @@ internal class DesktopMusicResumePolicy(private val onRejected: (String) -> Unit
     fun pause(playback: Playback, now: Long): Boolean {
         cancel()
         if (playback.state != State.PLAYING) return false
-        if (playback.item != null) pending = Pending(playback, now)
+        if (playback.item != null) {
+            pending = Pending(playback, now)
+            observation.requested(now)
+        }
         return true
     }
 
@@ -42,7 +46,10 @@ internal class DesktopMusicResumePolicy(private val onRejected: (String) -> Unit
         if (ack == null) {
             if (now - attempt.requestedAt > PAUSE_ACK_MS) return reject("PAUSE acknowledgement timed out")
             when (playback.state) {
-                State.PAUSED -> attempt.acknowledgement = playback
+                State.PAUSED -> {
+                    attempt.acknowledgement = playback
+                    observation.acknowledged(now)
+                }
                 State.PLAYING -> Unit // PAUSE is asynchronous; wait only for the bounded acknowledgement.
                 State.OTHER -> reject("player stopped before PAUSE acknowledgement")
             }
@@ -60,11 +67,12 @@ internal class DesktopMusicResumePolicy(private val onRejected: (String) -> Unit
         observe(playback, selected, anotherPlaying, now)
         val attempt = pending ?: return null
         if (!ready || attempt.acknowledgement == null) return null
+        observation.authorized(now)
         cancel() // Consume before calling the player; failures never cause another PLAY command.
         return attempt.before.token
     }
 
-    fun cancel() { pending = null }
+    fun cancel() { pending = null; observation.cancelPending() }
     private fun reject(reason: String) { cancel(); onRejected(reason) }
     companion object {
         const val PAUSE_ACK_MS = 3_000L

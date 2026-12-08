@@ -1,0 +1,88 @@
+name: DB-P02 Android integration audit
+on:
+  push:
+    branches: [audit/db-p02-android-integration]
+    paths: ['.github/workflows/db-p02-android-integration.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact reviewed metadata and wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit-evidence
+          git rev-parse HEAD > audit-evidence/host-sha.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee audit-evidence/metadata-gate.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --list > audit-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' audit-evidence/sdk-packages.txt | sort -uV | head -1)
+          echo "${PLAT:?No SDK37 platform}" > audit-evidence/compile-platform.txt
+          "$SDKM" --install "$PLAT"
+      - name: Strict Android debug build, instrumentation compile and unit tests
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../audit-evidence/gradle.log
+      - name: Verify APKs and JUnit result totals
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, zipfile, xml.etree.ElementTree as ET
+          from pathlib import Path
+          out=Path('audit-evidence')
+          modules={}
+          for module in ('app','desktop-panel-sdk'):
+              reports=sorted(Path('android',module,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert reports, 'No unit test XML '+module
+              sums={k:0 for k in ('tests','failures','errors','skipped')}
+              for p in reports:
+                  r=ET.parse(p).getroot()
+                  for k in sums: sums[k]+=int(r.attrib.get(k,0))
+              assert sums['tests']>0 and sums['failures']==sums['errors']==0
+              modules[module]=sums
+          apks=[]
+          for rel in ('android/app/build/outputs/apk/debug/app-debug.apk','android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk','android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk'):
+              p=Path(rel)
+              with zipfile.ZipFile(p) as z: assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
+              apks.append({'path':rel,'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()})
+          result={'scope':'Android compile and JVM unit tests, no emulator or release','modules':modules,'apks':apks}
+          (out/'result.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-android-integration-evidence
+          path: |
+            audit-evidence/
+            android/app/build/test-results/testDebugUnitTest/
+            android/desktop-panel-sdk/build/test-results/testDebugUnitTest/
+            android/app/build/reports/dependency-verification/
+            android/build/reports/dependency-verification/
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk
+          if-no-files-found: warn

@@ -142,8 +142,9 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
 
     override fun onSurfaceAvailable(generation: Long, input: SurfaceVideoInput) {
         if (stopping.get()) return
-        this.generation = generation
         firstFrame = false
+        this.generation = generation
+        inputDiagnostics.begin(generation)?.let { AppLog.i(it, false) }
         generationStartedAt = System.nanoTime()
         try {
             check(connected.await(12, TimeUnit.SECONDS)) { "Shizuku did not respond within 12 seconds" }
@@ -204,6 +205,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             retiringGeneration = generation
             resetPhonePowerState()
         }
+        inputDiagnostics.retire(generation)?.let { AppLog.i(it, false) }
         while (true) {
             val queued = input.queue.poll() ?: break
             (queued as? Future<*>)?.cancel(false)
@@ -463,6 +465,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
             } }
         }
         if (firstStop) {
+            inputDiagnostics.close()?.let { AppLog.i(it, false) }
             connected.countDown()
             watchdog.shutdownNow()
             input.shutdownNow().forEach { (it as? Future<*>)?.cancel(false) }
