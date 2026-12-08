@@ -10,17 +10,17 @@ Status: IN_PROGRESS. This is a coverage map, not acceptance or a performance ran
 | B02 cold/warm launch; first usable app frame | EV-034/037/039/042/049 local split fixture, task placement timings | Cold/warm controlled launch and first usable frame timestamp, matched workload | PARTIAL |
 | B03 switch among five apps | Local Launcher and fixture task placement evidence | Five-app switching workload, correctness and matched timings | PARTIAL |
 | B04 two concurrent apps | EV-034/037/039/042/049 real split and touch; 489 total stability observations | Matched live-app workload and independent repeated trials | PARTIAL |
-| B05 100 resize operations | No 100-operation workload verified in this phase | Full resize workload, identity/state/resource tracking | NOT_ESTABLISHED |
+| B05 100 resize operations | EV-058 child density resize, two profiles, primary DPI unchanged | Full 100-operation workload, identity/state/resource tracking | PARTIAL |
 | B06 continuous motion/frame pacing | EV-050 local EGL/GL/MediaCodec source timestamp and idle repeat | Continuous scroll workload, delivered FPS, drops and frame pacing | PARTIAL |
 | B07 1,000 input events | Local fixture touch reaches correct app; EV-051/052/053 API37 raw input retry | 1,000-event routing and latency workload, transport and receiver stages | PARTIAL |
 | B08 non-silent media + navigation | EV-050 synthetic category capture and AV fixture | Concurrent real workload, delivered PCM/video, matching receiver | PARTIAL |
-| B09 call and notification interruptions | No targeted runtime replay verified in this phase | Interruption/resume and privacy behavior | NOT_ESTABLISHED |
+| B09 call and notification interruptions | EV-058 disabled notification feature gate/privacy and actual listener receipt | Calls, enabled interaction and interruption/resume | PARTIAL |
 | B10 resource/power | EV-039/042/045/049 actual process PSS/RSS/CPU, scoped idle and local split; two exploratory observer pairs | Per-app lifecycle resources, sustained active measurements, thermal/power/GPU when available, matched reference | PARTIAL |
 | B11 phone lock/unlock | API37 raw input secure-lock replay in progress (47982422760) | Successful lock/unlock continuity, live projection and recovery | PENDING |
-| B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
+| B12 50 disconnect/reconnect cycles | EV-034/037/039/042/049 local split state restoration; EV-056 ten local sessions passed (nine explicit reconnects); no warm source reuse; EV-058 synthetic player pause/resume on local fd loss | Fifty independent relevant disconnect/reconnect cycles, automatic recovery and restored app/media state | PARTIAL |
 | B13 two-hour soak | No duration-matched soak verified in this phase | Two-hour workload, memory trend and failures | NOT_ESTABLISHED |
 | B14 eight-hour soak | No duration-matched soak verified in this phase | Eight-hour workload, memory trend and failures | NOT_ESTABLISHED |
-| B15 orientation/aspect/all dock edges | Local landscape split fixture only for this evidence set | All intended aspect ratios/orientations and dock edges with ownership/input validation | PARTIAL |
+| B15 orientation/aspect/all dock edges | Local landscape split fixture; EV-058 density isolation in two profiles | All intended aspect ratios/orientations and dock edges with ownership/input validation | PARTIAL |
 
 PARTIAL means scoped evidence exists, not a passed scenario. NOT_ESTABLISHED means the required evidence has not been reconciled for this phase, not necessarily that no historical code or tests exist. No scenario above has full matched benchmark acceptance.
 
