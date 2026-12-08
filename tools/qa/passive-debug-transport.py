@@ -45,11 +45,16 @@ def main():
     try:
         report["api"]=int(adb("shell","getprop","ro.build.version.sdk").stdout.strip())
         assert report["api"]==36
+        # Restrict this lab probe to the disposable AVD owner user.
+        report["androidUser"]=int(adb("shell","am","get-current-user").stdout.strip())
+        assert report["androidUser"]==0, "Expected disposable owner user"
         adb("install","android/app/build/outputs/apk/debug/app-debug.apk")
         adb("shell","input","keyevent","KEYCODE_WAKEUP")
         adb("shell","wm","dismiss-keyguard")
         # Launch normally, then invoke the existing non-exported debug service as
-        # its own UID on a disposable debuggable APK. No manifest or permission changes.
+        # its own UID on a disposable debuggable APK. Use the explicit owner user;
+        # am defaults to USER_CURRENT (-2), denied for the app UID.
+        # No manifest or permission changes.
         activity=adb("shell","cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",PKG).stdout.strip().splitlines()[-1]
         assert activity.startswith(PKG+"/")
         adb("shell","am","start","-W","-n",activity)
@@ -60,7 +65,7 @@ def main():
             server.listen(1)
             server.settimeout(20)
             adb("reverse","tcp:"+str(PORT),"tcp:"+str(PORT))
-            p=adb("shell","run-as",PKG,"am","start-foreground-service","-n",SERVICE,"--ei","debug_tcp",str(PORT),check=False)
+            p=adb("shell","run-as",PKG,"am","start-foreground-service","--user","0","-n",SERVICE,"--ei","debug_tcp",str(PORT),check=False)
             report["startCommandExit"]=p.returncode
             report["startCommandOutput"]=(p.stdout+p.stderr)[:1000]
             assert p.returncode==0 and not re.search(r"error|exception|denial|not allowed",p.stdout+p.stderr,re.I),"Service start refused"
