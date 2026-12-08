@@ -1,0 +1,73 @@
+name: QubeVM source frontend with deterministic Android preset
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-qube-frontend.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UPSTREAM_SHA: 7723b0feaab3b24a62b0c2da6959ce02adbd8f86
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37 build-tools;37.0.0 ndk;30.0.16248370
+      - name: Fetch pinned source and verify original native binary donor
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/rhn-1k/QubeVM.git
+          git -C upstream fetch --depth=1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          test -s upstream/COPYING
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/qube-original.apk" https://github.com/rhn-1k/QubeVM/releases/download/7.1.6/qube-q11.1.3-android-x86_64-release.apk
+          echo "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628  $RUNNER_TEMP/qube-original.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$RUNNER_TEMP/qube-original.apk"
+      - name: Prepare actual source frontend and compile APK
+        run: |
+          set -euo pipefail
+          python3 tools/qube-lab/prepare-source-frontend.py upstream "$RUNNER_TEMP/qube-original.apk" tools/qube-lab/source/DriveBridgeLabPreset.java
+          git -C upstream diff --check
+          cd upstream
+          chmod +x gradlew
+          ./gradlew --no-daemon :qube-android-app:assembleDebug -PqemuVersion=11.1.3 -PuseVenus=false
+      - name: Verify lab APK identity and native inventory
+        run: |
+          set -euo pipefail
+          mkdir -p frontend-output
+          apk=$(find upstream/qube-android-app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)
+          test -s "$apk"
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$apk" > frontend-output/APK-SIGNATURE.txt
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$apk" > frontend-output/APK-METADATA.txt
+          grep -F "package: name='com.qubevm.main.lab'" frontend-output/APK-METADATA.txt
+          unzip -Z1 "$apk" | grep '^lib/x86_64/' > frontend-output/NATIVE-LIBRARIES.txt
+          grep -Fx 'lib/x86_64/libqemu-system-x86_64.so' frontend-output/NATIVE-LIBRARIES.txt
+          grep -Fx 'lib/x86_64/libqube.so' frontend-output/NATIVE-LIBRARIES.txt
+          cp "$apk" frontend-output/QubeVM-DriveBridge-LAB.apk
+          cp upstream/COPYING upstream/REUSED-BINARY-INVENTORY.txt frontend-output/
+          printf '%s\n' "$UPSTREAM_SHA" > frontend-output/UPSTREAM-COMMIT.txt
+          printf '%s\n' 'Java frontend built from pinned source; native QEMU libraries reused from verified upstream release; not a native source rebuild; lab only.' > frontend-output/BUILD-SCOPE.txt
+          git -C upstream diff > frontend-output/frontend.patch
+          cp tools/qube-lab/source/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
+          git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
+          (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: QubeVM-DriveBridge-source-frontend-LAB
+          path: frontend-output/
+          if-no-files-found: error
+          retention-days: 7
