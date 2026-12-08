@@ -56,13 +56,22 @@ internal object FirstRunProbe {
             val main = checkNotNull(test.waitForMonitorWithTimeout(mainMonitor, 6000)).also(activities::add)
             var wizard = opened(wizardMonitor)
             val prefs = DexPrefs(context)
-            check(prefs.desktopMode == DesktopModePolicy.DRIVEDECK)
+            check(prefs.desktopMode == DesktopModePolicy.ANDROID_DESKTOP) { "Clean default must be built-in Android Desktop" }
             check(prefs.initialSetupInProgress && !prefs.initialSetupAutoPending && !prefs.initialSetupCompleted)
             onUi(test) {
                 check(wizard.window.decorView.hasText("1. Components"))
-                check(wizard.window.decorView.hasText("Desktop: DriveDeck"))
+                check(wizard.window.decorView.hasText("Desktop: Android Desktop"))
             }
-            result.putString("firstLaunch", "MainActivity automatically opens Components; clean default is DriveDeck")
+            result.putString("firstLaunch", "MainActivity automatically opens Components; clean default is Android Desktop")
+            // Test legacy component permissions only after explicitly choosing that profile.
+            onUi(test) {
+                wizard.window.decorView.button("Choose desktop").performClick()
+                val list = android.view.inspector.WindowInspector.getGlobalWindowViews()
+                    .flatMap { it.nodes().toList() }.filterIsInstance<ListView>().last()
+                val index = (0 until list.count).first { list.getItemAtPosition(it).toString() == "DriveDeck · legacy" }
+                list.performItemClick(null, index, list.getItemIdAtPosition(index))
+                check(prefs.desktopMode == DesktopModePolicy.DRIVEDECK)
+            }
 
             val listenersBefore = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
             val component = DriveDeckPermissions.snapshot(context)

@@ -54,6 +54,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("panel".equals(probe)) { PanelProbe.run(this, panelToken); return; }
         if ("panel-reconnect".equals(probe)) { PanelReconnectProbe.run(this, panelToken); return; }
         if ("offline-ime".equals(probe)) { OfflineImeProbe.run(this); return; }
+        if ("helper-ime".equals(probe)) { OfflineImeProbe.run(this, true); return; }
         if ("usb-music-loss".equals(probe)) { UsbMusicLossProbe.run(this); return; }
         if ("drivedeck-notifications".equals(probe)) { DriveDeckRuntimeProbe.run(this, false, true); return; }
         if ("drivedeck-fullscreen".equals(probe)) { DriveDeckRuntimeProbe.run(this, true); return; }
