@@ -1,18 +1,18 @@
-name: DB-P02 signed 0.6.22 API37 pinned signer verification
+name: DB-P02 signed 0.6.22 API37 local input stress
 on:
   push:
-    branches: [audit/db-p02-signed-api37]
+    branches: [audit/db-p02-signed-input-stress]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: db-p02-signed-api37
+  group: db-p02-signed-input-stress
   cancel-in-progress: false
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,17 +22,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-api37
+          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-input-stress
           mkdir -p replay-evidence
           base=9c1e52bb74f528867cba013e885ee170ec171159
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-runtime-replay.yml' ':(exclude)tools/qa/db-p02-vdm-latency.sh' ':(exclude)tools/qa/db-p02-latency-summary.py' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmLatencyFixture.java' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmLatencyProbe.kt'
           git rev-parse HEAD > replay-evidence/audit-sha.txt
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee replay-evidence/metadata-gate.txt
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
           bash -n tools/qa/db-p02-vdm-latency.sh
           bash -n tools/qa/boot-api37-latency.sh
+          python3 tools/qa/db-p02-latency-summary.py
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -63,7 +64,7 @@ jobs:
           SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
           yes | "$SDKM" --licenses >/dev/null || true
           "$SDKM" --install --channel=3 'platforms;android-37.0'
-      - name: Compile unchanged instrumentation fixture under strict verification
+      - name: Compile stress instrumentation fixture under strict verification
         working-directory: android
         shell: bash
         run: |
@@ -123,7 +124,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-signed-api37-evidence
+          name: db-p02-signed-input-stress-evidence
           path: |
             replay-evidence/
             latency-evidence/
