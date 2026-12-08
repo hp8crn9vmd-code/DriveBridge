@@ -442,6 +442,92 @@ class TransportTest {
         assertEquals(0, calls)
     }
 
+    @Test
+    fun streamConcurrentEndpointFailuresNotifyOnceThroughActualWorkers() {
+        val ready = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val reader = AtomicReference<Thread>()
+        val writer = AtomicReference<Thread>()
+        val reports = java.util.concurrent.atomic.AtomicInteger()
+        fun failEndpoint(worker: AtomicReference<Thread>): Nothing {
+            worker.set(Thread.currentThread())
+            ready.countDown()
+            check(release.await(5, TimeUnit.SECONDS))
+            throw java.io.IOException("simulated endpoint failure")
+        }
+        val input = object : InputStream() {
+            override fun read(): Int = failEndpoint(reader)
+            override fun read(b: ByteArray, off: Int, len: Int): Int = failEndpoint(reader)
+        }
+        val output = object : OutputStream() {
+            override fun write(b: Int) = failEndpoint(writer)
+            override fun write(b: ByteArray, off: Int, len: Int) = failEndpoint(writer)
+        }
+        val transport = StreamTransport(input, output, TransportCaps.USB_AOA, "concurrent loss", clock = clock)
+        try {
+            transport.start({ _, _ -> }, { _, _ -> fail("Failed write cannot complete") }, { reports.incrementAndGet() })
+            transport.send(Ch.CMD, Wire.cmdInner(Msg.MD_INFO, byteArrayOf()))
+            assertTrue(ready.await(5, TimeUnit.SECONDS))
+            release.countDown()
+            for (worker in listOf(reader.get(), writer.get())) {
+                worker.join(5_000)
+                assertFalse("Transport worker did not terminate", worker.isAlive)
+            }
+            assertEquals(1, reports.get())
+            assertTrue(transport.usbEndpointLost)
+        } finally {
+            release.countDown()
+            transport.close()
+        }
+    }
+
+    @Test
+    fun synchronousTransportEofClosesSessionBeforeInstallingCallListener() {
+        val starts = java.util.concurrent.atomic.AtomicInteger()
+        val stops = java.util.concurrent.atomic.AtomicInteger()
+        val closed = java.util.concurrent.atomic.AtomicInteger()
+        val outputLost = java.util.concurrent.atomic.AtomicInteger()
+        val transport = object : CarTransport {
+            override val caps = TransportCaps.USB_AOA
+            override val label = "synchronous EOF fixture"
+            override val usbEndpointLost = true
+            override val rxBytes = 0L
+            override val queuedVideoBytes = 0L
+            override val queuedVideoFrames = 0
+            override val drainBytesPerSec = 0.0
+            override fun queueSize(chan: Int) = 0
+            override fun close() = Unit
+            override fun start(sink: (Int, ByteArray) -> Unit, onWritten: (Int, ByteArray) -> Unit,
+                               onClosed: (String) -> Unit) {
+                onClosed("Read EOF")
+            }
+            override fun sendVideoFragment(inner: ByteArray, frame: VideoWrite, last: Boolean) = Unit
+            override fun send(chan: Int, inner: ByteArray) = Unit
+        }
+        val calls = object : com.headswap.desk.aa.CallStateSource {
+            override fun start(onState: (Int) -> Unit): Boolean {
+                starts.incrementAndGet()
+                return true
+            }
+            override fun stop() { stops.incrementAndGet() }
+        }
+        val session = CarLifeSession(transport, SessionConfig(), AaBridgeCore(log = { _, _ -> }),
+            calls = calls, onDesktopOutputLost = { _, hadPicture ->
+                assertFalse(hadPicture)
+                outputLost.incrementAndGet()
+            }, onClosed = { closed.incrementAndGet() })
+        try {
+            session.start()
+            assertEquals(0, starts.get())
+            assertEquals(1, stops.get())
+            assertEquals(1, closed.get())
+            assertEquals(1, outputLost.get())
+            session.close("duplicate close")
+            assertEquals(1, closed.get())
+            assertEquals(1, stops.get())
+        } finally { session.close("fixture cleanup") }
+    }
+
     // ---------------- InnerCodec: inner without outer header ----------------
 
     /** Returns one byte per read: verify header and body assembly from chunks. */
