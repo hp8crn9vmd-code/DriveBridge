@@ -53,7 +53,7 @@ collect() {
   adb shell dumpsys activity activities > runtime-evidence/activities.txt || true
   adb shell dumpsys display > runtime-evidence/displays.txt || true
   for scene in initial reconnect; do
-    capture_evidence "qa-launcher-$scene.png" "$scene.png" png || true
+    test -s "runtime-evidence/$scene.png" || capture_evidence "qa-launcher-$scene.png" "$scene.png" png || true
     capture_evidence "qa-launcher-$scene-display-failure.txt" "$scene-display-failure.txt" text || true
     capture_evidence "qa-launcher-$scene-activity-failure.txt" "$scene-activity-failure.txt" text || true
     capture_evidence "qa-launcher-$scene-failure.png" "$scene-failure.png" png || true
