@@ -1,4 +1,4 @@
-name: DB-P02 legacy activated and offline capability probes
+name: DB-P02 legacy onboarding and activated capability replay
 on:
   push:
     branches: [audit/db-p02-legacy-activated-probes]
