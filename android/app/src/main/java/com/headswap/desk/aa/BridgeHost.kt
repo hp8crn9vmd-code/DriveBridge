@@ -95,7 +95,7 @@ class BridgeHost(
             it.cancel(false)
             grace = null
             graceOwner = null
-            log("BRIDGE USB returned within grace period: reusing live AA session", true)
+            log("BRIDGE USB returned within grace period: reusing host reservation; source readiness not implied", true)
         }
         return true
     }
