@@ -26,7 +26,7 @@ fi
 adb install -t "$test_apk"
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-# Both fixtures already exist in the exact signed host source. Fresh test scene per probe.
+# Candidate debug host and matching fixture. Fresh test scene per probe.
 # Collect only synthetic emulator observations, never personal data.
 rc=0
 for probe in vdm-ime vdm-audio; do
@@ -43,6 +43,8 @@ for probe in vdm-ime vdm-audio; do
   if [[ "$probe" == vdm-ime ]]; then
     grep -Fq 'localImeVisibleWithPhoneOff=true' "$report" || rc=1
     grep -Fq 'textEnteredAndSingleBackKeepsField=true' "$report" || rc=1
+    grep -Fq 'imeRejectsPrimaryForeignAndWrongToken=true' "$report" || rc=1
+    grep -Fq 'imeRejectsReleasedChild=true' "$report" || rc=1
     for name in qa-vdm-ime-visible.png qa-vdm-ime-hidden.png; do
       if adb shell run-as com.headswap.desk test -f "files/$name"; then
         adb exec-out run-as com.headswap.desk cat "files/$name" > "$out/$name"
@@ -65,4 +67,4 @@ PY
   fi
 done
 test "$rc" -eq 0
-echo 'SIGNED_API37_IME_AND_AUDIO=PASS'
+echo 'API37_VDM_OWNER_IME_AND_AUDIO=PASS'
