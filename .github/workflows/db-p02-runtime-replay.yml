@@ -1,7 +1,7 @@
-name: DB-P02 external resource observation
+name: DB-P02 observer overhead control pair
 on:
   push:
-    branches: [audit/db-p02-resource-observation]
+    branches: [audit/db-p02-observer-overhead]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
@@ -9,7 +9,7 @@ permissions:
 jobs:
   replay:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,40 +48,40 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
           echo KVM > replay-evidence/acceleration.txt
-      - name: Replay baseline split and reconnect assertions
+      - name: Fresh API36 control replay
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
           target: google_apis
           arch: x86_64
           channel: canary
+          force-avd-creation: true
           disable-linux-hw-accel: false
           emulator-boot-timeout: 600
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/observe-replay-resources.py
-      - name: Inventory observed diagnostic marker scopes
-        if: always()
-        run: |
-          mkdir -p replay-evidence
-          python3 - <<'PY'
-          from pathlib import Path
-          import re, collections, json
-          p=Path('runtime-evidence/logcat.txt')
-          counts=collections.Counter()
-          if p.is_file():
-              for line in p.open(errors='replace'):
-                  m=re.search(r'\bDB [A-Z]+ v1 scope=([a-z_]+)\b',line)
-                  if m: counts[m.group(1)]+=1
-          data={'scope':'presence inventory, not metric correctness or proof of unobserved events','counts':dict(counts),'log_present':p.is_file()}
-          Path('replay-evidence/marker-inventory.json').write_text(json.dumps(data,indent=2)+'\n')
-          print(json.dumps(data))
-          PY
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/compare-observer-overhead.py control
+      - name: Fresh API36 observed replay
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          force-avd-creation: true
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/compare-observer-overhead.py observed
+      - name: Report preliminary same-runner pair
+        run: python3 tools/qa/compare-observer-overhead.py compare
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-resource-observation
+          name: db-p02-observer-overhead
           path: |
             replay-evidence/
+            overhead-evidence/
             runtime-evidence/
           if-no-files-found: warn
