@@ -1,0 +1,110 @@
+name: DB-P02 Android 13 through 16 compatibility matrix
+on:
+  push:
+    branches: [audit/db-p02-api33-36-compatibility]
+    paths: ['.github/workflows/db-p02-legacy-compatibility.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact candidate source
+        run: |
+          set -euo pipefail
+          base=0a3b2a89b3b3367a6b5786a50c1e0d4e1c32a5bd
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml'
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile one common candidate and test APK
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install --channel=3 'platforms;android-37.0'
+          (cd android && ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest)
+          mkdir -p matrix-apks
+          cp android/app/build/outputs/apk/debug/app-debug.apk matrix-apks/host.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk matrix-apks/test.apk
+          (cd matrix-apks && sha256sum host.apk test.apk > SHA256SUMS.txt)
+          cat matrix-apks/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-p02-legacy-matrix-apks
+          path: matrix-apks/
+          if-no-files-found: error
+  runtime:
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        api: [33, 34, 35, 36]
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p02-legacy-matrix-apks
+          path: matrix-apks
+      - name: Verify shared APK bytes and acceleration
+        run: |
+          set -euo pipefail
+          (cd matrix-apks && sha256sum -c SHA256SUMS.txt)
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          mkdir -p matrix-evidence
+          cp matrix-apks/SHA256SUMS.txt matrix-evidence/
+      - name: Execute independent legacy regression probes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: |
+            set -eu
+            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "${{ matrix.api }}"
+            adb shell getprop ro.build.fingerprint > matrix-evidence/fingerprint.txt
+            adb install matrix-apks/host.apk
+            adb install -t matrix-apks/test.apk
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell wm dismiss-keyguard
+            rc=0
+            for probe in first-run offline-ime density hardware-input audio display-isolation; do
+              report="matrix-evidence/$probe.txt"
+              timeout -k 5s 150s adb shell am instrument -w -r -e probe "$probe" com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe > "$report" 2>&1 || rc=1
+              cat "$report"
+              grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' "$report" || rc=1
+              if grep -Eq '^INSTRUMENTATION_(RESULT: (error|cleanupError|shortMsg)=|FAILED|ABORTED)' "$report"; then rc=1; fi
+              case "$probe" in
+                first-run) grep -Fq 'INSTRUMENTATION_RESULT: migration=' "$report" || rc=1 ;;
+                offline-ime) grep -Fq 'INSTRUMENTATION_RESULT: child2=' "$report" || rc=1 ;;
+                density) grep -Fq 'primaryUnchanged=true' "$report" || rc=1 ;;
+                hardware-input) grep -Fq 'rotaryAndOkOnFocusedChild=true' "$report" || rc=1 ;;
+                audio) for usage in 1 4 12 16; do grep -Fq "INSTRUMENTATION_RESULT: usage_$usage=" "$report" || rc=1; done ;;
+                display-isolation) grep -Fq 'INSTRUMENTATION_RESULT: independent=' "$report" || rc=1 ;;
+              esac
+            done
+            test "$rc" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p02-legacy-api${{ matrix.api }}-evidence
+          path: matrix-evidence/
+          if-no-files-found: warn
