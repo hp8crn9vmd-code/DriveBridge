@@ -1,0 +1,10 @@
+# DB-P01 distribution readiness review
+
+GPLv3 sections 1, 5 and 6(d) require attention to corresponding source and network distribution. Primary reference: https://www.gnu.org/licenses/gpl-3.0.html and https://www.gnu.org/licenses/gpl-faq.html. This engineering checklist is not legal approval.
+
+- Host and Launcher are GPLv3; preserve project licenses, upstream authorship and change notices. SPAKE2-Java 1.1.1 also declares GPLv3; obtain the pinned upstream source snapshot.
+- Provide corresponding source for the actual distributed APK, including relevant source, interface files, build/install scripts and required non-system linked components; a source tag or checksum alone is insufficient proof of complete coverage.
+- Current host build needs shared SDK, tools/drivedeck-companion/shared and tools/logdiag_rules.json outside android/. Archive the complete repository rather than just android/. Launcher needs profile-sdk and Gradle wrapper. Existing release workflows verify certificates and build APKs but do not explicitly package and check complete corresponding source. Preserve release signing keys outside snapshots; do not assume keys are required for every distribution situation. Review installation-information obligations if applicable.
+- Existing preview distribution is historical, and the historical production workflow has a companion verification path. Do not republish any third-party proprietary companion as part of this work.
+- The audit workflow creates three exact source snapshots only, verifies all archive blobs against pinned Git trees, rejects known secret filenames and unexpected tree types, and records explicit gaps. This is not a comprehensive secret scanner, does not rebuild from snapshots, and does not establish source-to-binary equivalence or complete corresponding source.
+- Before release, require final commit/API pair, signed APK checksums and upgrade test, corresponding-source and third-party notice review, reproducible build instructions with exact settings, publicly accessible source alongside binaries as applicable, and owner approval. No official release or phase closure here.

@@ -1,0 +1,42 @@
+name: DB-P01 candidate source distribution snapshots
+on:
+  push:
+    branches: [audit/db-p01-source-distribution]
+    paths: ['.github/workflows/db-p01-source-distribution.yml']
+permissions:
+  contents: read
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge
+          ref: 554f9091a10cc552dab7c0fa14cfdc4081f0ab1e
+          path: pinned-host
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 888996c0793be66f737dcdff7d99f19b5a7001c7
+          path: pinned-launcher
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Flyfish233/spake2-java
+          ref: 809ad7aa731f475c07763b1ad2c165ae192dfb5f
+          path: pinned-spake2
+          persist-credentials: false
+      - name: Verify exact source snapshots
+        run: |
+          python3 -m py_compile tools/qa/source-snapshots.py
+          python3 tools/qa/source-snapshots.py pinned-host pinned-launcher pinned-spake2 source-evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-p01-source-snapshot-evidence
+          path: source-evidence/
+          if-no-files-found: error
