@@ -16,7 +16,8 @@ public final class MixToneActivity extends Activity {
         int usage = getIntent().getIntExtra("usage", AudioAttributes.USAGE_MEDIA);
         int rate = 48000;
         short[] tone = new short[rate / 10];
-        int frequency = usage == AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE ? 1500 : 1000;
+        int frequency = getIntent().getIntExtra("tone_hz", usage == AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE ? 1500 : 1000);
+        if (frequency != 1000 && frequency != 1250 && frequency != 1500 && frequency != 2000) throw new IllegalArgumentException("Unsupported QA frequency");
         for (int i = 0; i < tone.length; i++) tone[i] = (short)(12000 * Math.sin(2 * Math.PI * i * frequency / rate));
         track = new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder().setUsage(usage).build())
             .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
