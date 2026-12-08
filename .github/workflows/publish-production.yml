@@ -1,4 +1,4 @@
-name: Build and verify signed DriveBridge 0.6.22 review candidate
+name: DriveBridge 0.6.22 signed review and upgrade verification
 on:
   push:
     branches: [release-candidate/0.6.22]
