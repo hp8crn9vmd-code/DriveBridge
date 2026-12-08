@@ -1053,7 +1053,7 @@ class BridgeService : Service() {
             }
         } else {
             hostReservationReused = true
-            AppLog.i("DEX: live source attached to new connection")
+            AppLog.i("DEX: existing host reservation attached to new connection; video readiness pending")
         }
         // Preserve CarLife pacing, repeated static frames and the established H.264 encoder.
         h.core.transcodeEnabled = true
