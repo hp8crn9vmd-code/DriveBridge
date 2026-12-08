@@ -1571,7 +1571,8 @@ class CarLifeSession(
 
     // ---------------- timer ----------------
 
-    private var lastStatsAt = 0L
+    // First statistics window is relative to this session, not device boot.
+    private var lastStatsAt = t0
     private var lastStatsFrames = 0L
 
     // No empty keepalives during active video: encoder supplies frames (repeat-previous-frame-after 100 ms).
