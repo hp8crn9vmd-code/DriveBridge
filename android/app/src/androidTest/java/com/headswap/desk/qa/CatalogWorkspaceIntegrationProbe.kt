@@ -112,6 +112,40 @@ internal object CatalogWorkspaceIntegrationProbe {
                 val fraction=pixels.fixtureColorFraction(true)
                 confirmed(ui).any { it in 250..550 } && fraction>.15 && fraction<before-.07 && sameTask()
             }
+            // The first drag above counts as operation 1. Alternate between
+            // two distinct layouts using real parent-surface divider gestures.
+            // Require a newly emitted confirmation, unchanged app/launcher task
+            // and display identities, and retained touched color for every drag.
+            val resizeMs=mutableListOf<Long>()
+            var completed=1
+            try {
+                while(completed<100){
+                    val history=confirmed(ui)
+                    val previous=history.last()
+                    val oldFraction=pixels.fixtureColorFraction(true)
+                    val handle=checkNotNull(controls(ui,"divider"))
+                    val direction=if(previous<550) 180f else -180f
+                    val start=SystemClock.elapsedRealtime()
+                    gesture(handle.first,handle.second,handle.first+direction,handle.second)
+                    await(25000,"Resize ${completed+1} confirmation, identity and state"){
+                        val now=confirmed(ui)
+                        val fraction=pixels.fixtureColorFraction(true)
+                        now.size>history.size && kotlin.math.abs(now.last()-previous)>=50 &&
+                            fraction>.15 && kotlin.math.abs(fraction-oldFraction)>.035 && sameTask()
+                    }
+                    resizeMs.add(SystemClock.elapsedRealtime()-start)
+                    completed++
+                    result.putInt("catalogResizeOperations",completed)
+                    check(initial.display in DelegatedInputGateway.ownedDisplayIds() &&
+                        launcher.display in DelegatedInputGateway.ownedDisplayIds())
+                    if(completed%10==0) android.util.Log.i("DriveBridgeResizeQA","completed=$completed")
+                }
+            } finally {
+                result.putInt("catalogResizeOperations",completed)
+                result.putString("catalogResizeFollowupMs",resizeMs.joinToString(","))
+            }
+            check(completed==100 && resizeMs.size==99)
+            result.putBoolean("catalogResize100IdentityStateRetained",true)
             val after=pixels.fixtureColorFraction(true)
             pixels.save(File(scene.context.filesDir,"qa-catalog-resized.png"))
             val secondPoint=checkNotNull(pixels.fixtureTouchPoint(true))

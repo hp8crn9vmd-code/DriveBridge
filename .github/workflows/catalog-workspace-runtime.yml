@@ -1,7 +1,8 @@
-name: Catalog workspace resize runtime integration
+name: DB-P02 catalog one hundred real resize operations
 on:
   push:
-    branches: [feature/catalog-workspace]
+    branches: [audit/db-p02-catalog-resize-100]
+    paths: ['.github/workflows/catalog-workspace-runtime.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
@@ -22,6 +24,11 @@ jobs:
           ref: 52fe124da5460a3efe5faa5cd9d788d88685f27b
           path: independent-launcher
           persist-credentials: false
+      - name: Verify exact source scope and dependency metadata
+        run: |
+          set -euo pipefail
+          git diff --quiet b736f0d3d7c420f40b0d8e2f8df6ee02655d16f2 HEAD -- . ':(exclude).github/workflows/catalog-workspace-runtime.yml' ':(exclude)tools/qa/catalog-integration.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CatalogWorkspaceIntegrationProbe.kt'
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
       - name: Verify exact SDK match
         run: |
           diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
@@ -43,10 +50,12 @@ jobs:
         run: bash -n tools/qa/catalog-integration.sh
       - name: Build host and instrumentation APK
         working-directory: android
-        run: ./gradlew --no-daemon -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
+        run: ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest
       - name: Build independent Launcher
         working-directory: independent-launcher
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug
+      - name: Record exact APK hashes
+        run: sha256sum android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk independent-launcher/app/build/outputs/apk/debug/app-debug.apk android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk > runtime-evidence/apk-sha256.txt
       - name: Prepare emulator evidence
         id: acceleration
         run: |

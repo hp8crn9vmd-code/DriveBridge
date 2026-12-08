@@ -136,10 +136,12 @@ host_uid=$(adb shell pm list packages -U com.headswap.desk | tr -d '\r' | sed -n
 test -n "$host_apk" && test -n "$host_uid"
 adb shell "CLASSPATH=$host_apk app_process / com.headswap.desk.dex.ShellPanelHelper $host_uid $panel_token ime" >/dev/null 2>&1 &
 helper_pid=$!
-timeout 360s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe catalog-workspace-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
+timeout 1800s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe catalog-workspace-integration com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tee runtime-evidence/instrumentation.txt
 grep -Eq '^INSTRUMENTATION_CODE: -1[[:space:]]*$' runtime-evidence/instrumentation.txt
 for assertion in catalogRealParentTouch catalogStateRetainedAfterResize catalogSameTaskAndDisplay; do
   grep -q "$assertion=true" runtime-evidence/instrumentation.txt
 done
+grep -q 'catalogResizeOperations=100' runtime-evidence/instrumentation.txt
+grep -q 'catalogResize100IdentityStateRetained=true' runtime-evidence/instrumentation.txt
 grep -q 'catalogStabilitySamples=20' runtime-evidence/instrumentation.txt
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt
