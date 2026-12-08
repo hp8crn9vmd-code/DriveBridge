@@ -1,0 +1,50 @@
+name: DB-P01 pin reviewed-consistency metadata candidate
+on:
+  push:
+    branches: [audit/db-p01-metadata-candidate]
+    paths: ['.github/workflows/db-p01-pin-metadata.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: db-p01-pin-metadata-candidate
+  cancel-in-progress: false
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-strict-paired-evidence
+          run-id: 47905255680
+          github-token: ${{ github.token }}
+          path: previous-evidence
+      - name: Recreate exact candidate and validate
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/audit/db-p01-metadata-candidate
+          grep -Fx '85691bd2561162abb8bb7123cadcb982f8e5fce9' previous-evidence/host-sha.txt
+          grep -Fx '3cda859d65038176aad6747e3aa6dd3013bd307d' previous-evidence/launcher-sha.txt
+          printf '%s\n' '848ee813ec501143597fd27928a1de2f88369d3fb317d79308a8393821d76663  previous-evidence/host-verification-metadata.xml' '9c292754deab5aeaa09af2f48b9a46533b385274b7c3e3b83c703b2dfbdcc97c  previous-evidence/launcher-verification-metadata.xml' '16855bfec22a083b7c213d1e0ae9cd9a6b0fa931fe462349d1d6e0fdcbc412e8  previous-evidence/published-consistency-report.json' | sha256sum -c -
+          mkdir -p docs/engineering/candidates
+          test ! -e android/gradle/verification-metadata.xml
+          test ! -e docs/engineering/candidates/launcher-verification-metadata.xml
+          test ! -e docs/engineering/candidates/reviewed-consistency-report.json
+          python3 tools/qa/extend-reviewed-launcher-metadata.py previous-evidence/host-verification-metadata.xml previous-evidence/launcher-verification-metadata.xml previous-evidence/published-consistency-report.json docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          install -m 644 previous-evidence/host-verification-metadata.xml android/gradle/verification-metadata.xml
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+      - name: Commit exact bytes only on isolated candidate branch
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          test "$(git diff --cached --name-only | wc -l)" -eq 3
+          git commit -m 'DB-P01: pin exact metadata bytes on audit candidate only [skip ci]'
+          git push origin "HEAD:$GITHUB_REF"
