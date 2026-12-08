@@ -20,6 +20,21 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+/** One terminal notification per transport start, shared by reader and writer.
+ * Explicit close suppresses new notifications; an already claimed notification
+ * may race with close, so the session must also keep its idempotent teardown. */
+internal class StreamTerminalNotification(
+    private val isClosed: () -> Boolean,
+    private val notify: (String) -> Unit,
+) {
+    private val reported = AtomicBoolean(false)
+
+    fun report(reason: String) {
+        if (isClosed() || !reported.compareAndSet(false, true) || isClosed()) return
+        notify(reason)
+    }
+}
+
 /**
  * Single byte stream with outer header [chan u32][len u32]: USB AOA and debug TCP.
  * Read and write code moved from CarLifeSession without behavioral changes: one FIFO queue for all channels,
@@ -86,8 +101,10 @@ class StreamTransport(
         onClosed: (reason: String) -> Unit,
     ) {
         lastRxMs = clock()
-        writer = Thread({ writeLoop(onWritten, onClosed) }, "cl-writer").also { it.start() }
-        reader = Thread({ readLoop(sink, onClosed) }, "cl-reader").also { it.start() }
+        // Both workers share one terminal notification; the session owns cleanup.
+        val terminal = StreamTerminalNotification(closed::get, onClosed)
+        writer = Thread({ writeLoop(onWritten, terminal::report) }, "cl-writer").also { it.start() }
+        reader = Thread({ readLoop(sink, terminal::report) }, "cl-reader").also { it.start() }
     }
 
     override fun send(chan: Int, inner: ByteArray) = enqueue(chan, inner, Long.MAX_VALUE)
