@@ -82,4 +82,43 @@ class HondaDesktopMusicSourceTest {
         assertEquals(0, f.gateReopens())
         assertFalse(f.peer.keys.contains(126))
     }
+
+    @Test fun repeatedHondaSourceSwitchesDoNotLeakMediaOrForcePlayback() {
+        val f = Fixture()
+        f.pcm()
+        repeat(20) { cycle ->
+            assertTrue(f.core.musicActive)
+            assertFalse(f.core.onCarlifeMusicControl(0))
+            val stopped = f.link.audio.size
+            repeat(3) { f.pcm() }
+            assertEquals(stopped, f.link.audio.size)
+            assertFalse(f.core.onCarlifeMusicControl(1))
+            assertFalse(f.core.onCarlifeMusicControl(1))
+            assertEquals(cycle + 1, f.gateReopens())
+            assertEquals(stopped, f.link.audio.size)
+            f.pcm()
+            assertTrue(f.core.musicActive)
+            assertTrue(f.link.audio.drop(stopped).any { it.type == CarlifeAudio.MEDIA_INIT })
+            assertTrue(f.link.audio.drop(stopped).any { it.type == CarlifeAudio.MEDIA_DATA })
+            assertFalse(f.peer.keys.contains(126))
+        }
+    }
+
+    @Test fun absentOrUnknownMusicStatusCannotReleaseHondaSourcePause() {
+        val f = Fixture()
+        f.pcm()
+        assertFalse(f.core.onCarlifeMusicControl(0))
+        val stopped = f.link.audio.size
+        for (status in listOf(null, -1, 2, Int.MAX_VALUE)) {
+            assertFalse(f.core.onCarlifeMusicControl(status))
+            f.pcm()
+            assertEquals(stopped, f.link.audio.size)
+            assertEquals(0, f.gateReopens())
+        }
+        assertFalse(f.core.onCarlifeMusicControl(1))
+        f.pcm()
+        assertTrue(f.core.musicActive)
+        assertEquals(1, f.gateReopens())
+        assertFalse(f.peer.keys.contains(126))
+    }
 }
