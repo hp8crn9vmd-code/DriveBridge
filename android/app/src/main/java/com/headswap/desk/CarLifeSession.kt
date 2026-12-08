@@ -1,5 +1,8 @@
 package com.headswap.desk
 
+import com.headswap.desk.diag.SessionMilestones
+import com.headswap.desk.diag.SessionMilestones.Event as SessionEvent
+
 import android.os.Build
 import android.os.SystemClock
 import android.graphics.Rect
@@ -143,6 +146,7 @@ class CarLifeSession(
     private val desktopVideoDelivery = DesktopVideoDelivery()
     private val videoWriteObservation = com.headswap.desk.diag.VideoWriteObservation()
     private val audioWriteObservation = com.headswap.desk.diag.AudioWriteObservation(t0)
+    private val sessionMilestones = SessionMilestones(t0, SystemClock::elapsedRealtime)
     private var lastVideoObservationAt = t0
 
     /** No enqueue/capture counter can substitute for successful transport writes. */
@@ -242,6 +246,7 @@ class CarLifeSession(
                 "ceilingKbps" to bitratePolicy.ceilingBps / 1000, "mode" to mode.label, "transcode" to bridge.transcodeEnabled)
         }
         CarLifeState.status = "connected, waiting for HU_PROTOCOL_VERSION"
+        sessionMilestones.record(SessionEvent.TRANSPORT_START_INVOKED)
         transport.start(::dispatch, ::logTx) { reason -> close(reason, transportLost = transport.outputEndpointLost) }
         sched.scheduleWithFixedDelay({ tick() }, 1, 1, TimeUnit.SECONDS)
         sched.scheduleWithFixedDelay({ pauseHeartbeat() }, PAUSE_HEARTBEAT_MS, PAUSE_HEARTBEAT_MS, TimeUnit.MILLISECONDS)
@@ -395,6 +400,7 @@ class CarLifeSession(
         desktopVideoDelivery.close()
         videoWriteObservation.close()
         logAudioWrites(audioWriteObservation.close(SystemClock.elapsedRealtime()), terminal = true)
+        logSessionMilestones(sessionMilestones.close(), terminal = true, endpointLost = transportLost)
         DesktopConnectionState.detach(desktopVideoDelivery)
         desktopAudioOutputLease.close()
         AppLog.i("session: closing, reason: $reason")
@@ -484,16 +490,19 @@ class CarLifeSession(
             Msg.HU_PROTOCOL_VERSION -> {
                 val reply = protocolHandshake.accept(m)
                 if (reply == null) {
+                    sessionMilestones.record(SessionEvent.PROTOCOL_REJECTED)
                     AppLog.i("== HU_PROTOCOL_VERSION invalid or differs from accepted version $huVersion; ignoring")
                     return
                 }
                 if (reply.repeated) {
+                    sessionMilestones.record(SessionEvent.PROTOCOL_REPEATED)
                     // Software reconnect can leave AOA open. Replay our greeting, preserving
                     // the active display/encoder; the following START requests a fresh IDR.
                     AppLog.i("== REPEATED HU_PROTOCOL_VERSION $huVersion: resending startup batch without restarting desktop")
                     for (c in reply.commands) sendCmd(c.type, c.body)
                     return
                 }
+                sessionMilestones.record(SessionEvent.PROTOCOL_ACCEPTED)
                 huVersion = "${reply.major}.${reply.minor}"
                 CarLifeState.protocol = "HU sends version $huVersion"
                 AppLog.i("== HU PROTOCOL VERSION: major=${reply.major} minor=${reply.minor}")
@@ -610,6 +619,7 @@ class CarLifeSession(
             Msg.HU_AUTHEN_RESULT -> {
                 val f = PbReader.parse(m.body)
                 val ok = f?.let { PbReader.int(it, 1) }
+                sessionMilestones.record(if (ok == null || m.truncated) SessionEvent.AUTH_RESULT_UNPARSED else SessionEvent.AUTH_RESULT_PARSED)
                 huAuthResult = "authenResult=$ok"
                 AppLog.i("== HU_AUTHEN_RESULT: $ok")
                 CarLifeState.auth += " -> HU_AUTHEN_RESULT=$ok"
@@ -617,6 +627,7 @@ class CarLifeSession(
             Msg.VIDEO_ENCODER_INIT -> onVideoInit(m)
             Msg.VIDEO_ENCODER_START -> onVideoStart()
             Msg.VIDEO_ENCODER_PAUSE -> {
+                sessionMilestones.record(SessionEvent.VIDEO_PAUSE)
                 paused = true
                 desktopAv.reset(false)
                 desktopVideoDelivery.pause()
@@ -838,6 +849,7 @@ class CarLifeSession(
 
     /** START: AA gate resets; placeholder (if active) starts with SPS+PPS+IDR. */
     @Synchronized private fun onVideoStart() {
+        sessionMilestones.record(SessionEvent.VIDEO_START)
         if (!carlifeStarted || paused) desktopAv.reset(true)
         paused = false
         val videoStartMs = SystemClock.elapsedRealtime()
@@ -1451,8 +1463,11 @@ class CarLifeSession(
             val m = Wire.parseData(inner) ?: return
             val completedMs = SystemClock.elapsedRealtime()
             desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, completedMs)
-            if (chan == Ch.VIDEO && m.type == Msg.VIDEO_DATA)
+            if (chan == Ch.VIDEO && m.type == Msg.VIDEO_DATA) {
                 videoWriteObservation.completed(m.data.size, completedMs)
+                if (m.data.isNotEmpty() && !m.truncated && m.declaredLen == inner.size - 12)
+                    sessionMilestones.videoWritten()
+            }
             if (chan != Ch.VIDEO) { // Bridge audio: always INIT/STOP, first DATA packets and every 200th.
                 audioWriteObservation.completed(chan, m.type, m.declaredLen, inner.size - 12, completedMs)
                 audioTx++
@@ -1478,6 +1493,16 @@ class CarLifeSession(
                 AppLog.msg("TX", chan, inner.size, m.type, m.declaredLen, "nal=$nals", inner, ui = vFrames <= 5)
             }
         }
+    }
+
+    private fun logSessionMilestones(snapshot: SessionMilestones.Snapshot?, terminal: Boolean, endpointLost: Boolean? = null) {
+        if (snapshot == null) return
+        val milestones = snapshot.milestones.joinToString(" ") {
+            "${it.event.name}Count=${it.count} ${it.event.name}FirstMs=${it.firstOffsetMs ?: "unavailable"}"
+        }
+        AppLog.i("DB SESSION v1 scope=local_session_milestones terminal=$terminal " +
+            "elapsedMs=${snapshot.elapsedMs ?: "unavailable"} endpointLost=${endpointLost ?: "unavailable"} " +
+            "invalidClockSamples=${snapshot.invalidClockSamples} $milestones", false)
     }
 
     private fun logAudioWrites(snapshot: com.headswap.desk.diag.AudioWriteObservation.Snapshot?, terminal: Boolean) {
@@ -1631,6 +1656,7 @@ class CarLifeSession(
         }
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
+            logSessionMilestones(sessionMilestones.snapshot(), terminal = false)
             logAudioWrites(audioWriteObservation.snapshot(SystemClock.elapsedRealtime()), terminal = false)
             if (cfg.desktopVideo != null) {
                 val pcm = desktopAv.audioSnapshot()
