@@ -4,6 +4,7 @@ on:
     branches: [research/virtual-wayondroid]
     paths:
       - '.github/workflows/virtual-x86-boot.yml'
+      - 'tools/virtual-lab/boot-x86-lab.py'
   workflow_dispatch:
 permissions:
   contents: read
