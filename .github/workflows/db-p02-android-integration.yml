@@ -1,10 +1,12 @@
-name: DB-P02 Honda audio source-switch regression
+name: DB-P02 Honda audio and USB startup race regression
 on:
   push:
     branches: [audit/db-p02-field-log]
     paths:
       - '.github/workflows/db-p02-android-integration.yml'
       - 'android/app/src/test/java/com/headswap/desk/aa/HondaDesktopMusicSourceTest.kt'
+      - 'android/app/src/main/java/com/headswap/desk/CarLifeSession.kt'
+      - 'android/app/src/test/java/com/headswap/desk/SessionStartupTasksTest.kt'
 permissions:
   contents: read
 jobs:
