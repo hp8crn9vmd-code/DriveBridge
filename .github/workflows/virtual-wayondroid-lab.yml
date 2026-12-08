@@ -1,0 +1,70 @@
+name: Virtual engine source-build lab
+on:
+  push:
+    branches: [research/virtual-wayondroid]
+    paths:
+      - '.github/workflows/virtual-wayondroid-lab.yml'
+  workflow_dispatch:
+
+# Untrusted third-party build: no repository writes, signing keys, accounts or shared caches.
+permissions: {}
+
+jobs:
+  upstream-build:
+    if: github.ref == 'refs/heads/research/virtual-wayondroid'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      UPSTREAM_SHA: 99f64b19a62500f03ee3b82175fe06ebcf54299c
+      GRADLE_USER_HOME: ${{ runner.temp }}/virtual-lab-gradle
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Fetch exact public source without credentials
+        run: |
+          set -euo pipefail
+          git init upstream
+          git -C upstream remote add origin https://github.com/yoro1836/wayondroid.git
+          git -C upstream fetch --depth=1 origin "$UPSTREAM_SHA"
+          git -C upstream checkout --detach FETCH_HEAD
+          test "$(git -C upstream rev-parse HEAD)" = "$UPSTREAM_SHA"
+          test -s upstream/LICENSE
+          git -C upstream ls-tree -r HEAD > upstream-tree.txt
+          git -C upstream archive --format=tar.gz -o "$PWD/wayondroid-source.tar.gz" HEAD
+      - name: Build independent upstream debug APK
+        working-directory: upstream
+        env:
+          ANDROID_SDK_NATIVE: 'true'
+        run: |
+          set -euo pipefail
+          chmod +x gradlew scripts/ci/setup-android-sdk.sh
+          scripts/ci/setup-android-sdk.sh
+          ./gradlew --no-daemon :app:assembleDebug
+      - name: Record APK identity and native engine inventory
+        run: |
+          set -euo pipefail
+          mkdir -p lab-output
+          apk=upstream/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          cp "$apk" lab-output/Wayondroid-upstream-lab.apk
+          cp upstream/LICENSE upstream-tree.txt wayondroid-source.tar.gz lab-output/
+          printf '%s\n' "$UPSTREAM_SHA" > lab-output/UPSTREAM-COMMIT.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
+          "$signer" verify --verbose --print-certs "$apk" > lab-output/APK-SIGNATURE.txt
+          "$aapt" dump badging "$apk" > lab-output/APK-METADATA.txt
+          unzip -Z1 "$apk" | grep '^lib/' > lab-output/NATIVE-LIBRARIES.txt
+          grep -F 'lib/arm64-v8a/libtawcroot.so' lab-output/NATIVE-LIBRARIES.txt
+          grep -F 'lib/arm64-v8a/libbinderd.so' lab-output/NATIVE-LIBRARIES.txt
+          (cd lab-output && sha256sum *.apk *.tar.gz *.txt LICENSE > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wayondroid-isolated-source-build-LAB
+          path: lab-output/
+          if-no-files-found: error
+          retention-days: 7
