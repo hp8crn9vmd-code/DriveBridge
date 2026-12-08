@@ -1,7 +1,7 @@
-name: DB-P02 pinned APK runtime replay
+name: DB-P02 runtime evidence gate replay
 on:
   push:
-    branches: [audit/db-p02-runtime-replay]
+    branches: [audit/db-p02-runtime-evidence-gate]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
@@ -70,7 +70,7 @@ jobs:
           counts=collections.Counter()
           if p.is_file():
               for line in p.open(errors='replace'):
-                  m=re.search(r'\bDB (?:SESSION|VIDEO|AUDIO|APP) v1 scope=([a-z_]+)\b',line)
+                  m=re.search(r'\bDB [A-Z]+ v1 scope=([a-z_]+)\b',line)
                   if m: counts[m.group(1)]+=1
           data={'scope':'presence inventory, not metric correctness or proof of unobserved events','counts':dict(counts),'log_present':p.is_file()}
           Path('replay-evidence/marker-inventory.json').write_text(json.dumps(data,indent=2)+'\n')
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-runtime-replay-evidence
+          name: db-p02-runtime-evidence-gate
           path: |
             replay-evidence/
             runtime-evidence/
