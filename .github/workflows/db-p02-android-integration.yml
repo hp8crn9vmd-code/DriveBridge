@@ -1,4 +1,4 @@
-name: DB-P02 release-base integration verification
+name: DB-P02 release-base integration verification (0.6.21 review)
 on:
   push:
     branches: [audit/db-p02-release-integration]
@@ -23,13 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
       - name: Verify exact reviewed metadata and wrapper
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p audit-evidence
           git rev-parse HEAD > audit-evidence/host-sha.txt
+          git diff --quiet 256c8aca6d54b5e5c5662aa8722fcadb2e0de720 HEAD -- android/app/build.gradle.kts .github/workflows/publish-production.yml tools/verify-signed-upgrade.sh docs/CHANGES-0.6.21.md
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee audit-evidence/metadata-gate.txt
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
