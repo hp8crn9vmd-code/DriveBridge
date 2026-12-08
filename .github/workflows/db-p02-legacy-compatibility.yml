@@ -1,13 +1,52 @@
-name: DB-P02 Android 13 through 16 exact APK runtime retry
+name: DB-P02 legacy activated and offline capability probes
 on:
   push:
-    branches: [audit/db-p02-api33-36-compatibility]
+    branches: [audit/db-p02-legacy-activated-probes]
     paths: ['.github/workflows/db-p02-legacy-compatibility.yml']
 permissions:
   contents: read
-  actions: read
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact candidate source
+        run: |
+          set -euo pipefail
+          base=b49c8c9e62ad914a0a9f5475f8ea857af91875d5
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/FirstRunProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmProbeHost.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/OfflineImeProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java'
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile one common candidate and test APK
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install --channel=3 'platforms;android-37.0'
+          (cd android && ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest)
+          mkdir -p matrix-apks
+          cp android/app/build/outputs/apk/debug/app-debug.apk matrix-apks/host.apk
+          cp android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk matrix-apks/test.apk
+          (cd matrix-apks && sha256sum host.apk test.apk > SHA256SUMS.txt)
+          cat matrix-apks/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: db-p02-legacy-matrix-apks
+          path: matrix-apks/
+          if-no-files-found: error
   runtime:
+    needs: build
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -22,8 +61,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: db-p02-legacy-matrix-apks
-          run-id: 48070792257
-          github-token: ${{ github.token }}
           path: matrix-apks
       - name: Verify shared APK bytes and acceleration
         run: |
