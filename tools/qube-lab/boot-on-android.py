@@ -95,6 +95,13 @@ def main():
         raise RuntimeError("Host permission dialog still open")
     # All-files access is upstream's documented requirement for this
     # account-free disposable lab only. Use Android's visible consent UI.
+    # Actual first-run screenshot and UI dump showed a second modal.
+    if find("QubeVM 7.1.6",seconds=15,optional=True):
+        if find("Check for Updates on Startup",seconds=4,optional=True):
+            tap("Check for Updates on Startup")
+        tap("OK")
+        record("QUBE_WELCOME_DISMISSED")
+        capture("welcome-dismissed")
     if find("Write Access",seconds=12,optional=True):
         tap("Allow")
         # Verify settings page belongs to QubeVM before touching any switch.
