@@ -84,6 +84,17 @@ internal object ShellPanelClient {
     fun verifiesDisplayOwner(displayId: Int): Boolean =
         imeRequest(RemotePanelWire.VERIFY_DISPLAY_OWNER, displayId) == RemotePanelWire.OK
 
+    /** No caller-selected owner, command text, or cached proof. */
+    fun verifiesVdmDisplay(displayId: Int, group: Int): Boolean {
+        if (displayId <= 0 || group <= 0 || !isConnected) return false
+        val target = (displayId.toLong() shl 32) or group.toLong()
+        val current = connection ?: return false
+        return try {
+            command(RemotePanelWire.VERIFY_VDM_DISPLAY, target) == RemotePanelWire.OK &&
+                connection === current && current.alive
+        } catch (_: Exception) { false }
+    }
+
     fun enableLocalIme(displayId: Int): Boolean = imeRequest(RemotePanelWire.LOCAL_IME, displayId) == RemotePanelWire.OK
     fun imeVisible(displayId: Int): Boolean? = when (imeRequest(RemotePanelWire.IME_VISIBLE, displayId)) {
         RemotePanelWire.OK -> true
@@ -197,7 +208,7 @@ internal object ShellPanelClient {
             val reply = ack.poll(responseMs, TimeUnit.MILLISECONDS)
                 ?: throw IOException("Panel service response timed out")
             check(reply == RemotePanelWire.OK || reply == RemotePanelWire.UNAVAILABLE &&
-                op in setOf(RemotePanelWire.PREPARE, RemotePanelWire.LOCAL_IME, RemotePanelWire.IME_VISIBLE, RemotePanelWire.VERIFY_DISPLAY_OWNER) ||
+                op in setOf(RemotePanelWire.PREPARE, RemotePanelWire.LOCAL_IME, RemotePanelWire.IME_VISIBLE, RemotePanelWire.VERIFY_DISPLAY_OWNER, RemotePanelWire.VERIFY_VDM_DISPLAY) ||
                 op == RemotePanelWire.IME_VISIBLE && reply == RemotePanelWire.HIDDEN) { "Panel service rejected the operation" }
             return reply
         }
