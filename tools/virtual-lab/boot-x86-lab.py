@@ -64,6 +64,28 @@ def capture_evidence(stage):
             (folder / (stage + ".png")).write_bytes(screenshot)
     except (OSError, subprocess.SubprocessError):
         pass
+    # Capture only bounded diagnostic output from an account-free disposable emulator.
+    try:
+        raw = adb("logcat", "-d", "-b", "main", "-b", "system", "-b", "events", "-b", "crash", "-t", "4000", timeout=30)
+        selected = [line for line in raw.splitlines() if re.search(r"lmkd|lowmemorykiller|low memory|phantom.process|PhantomProcess|am_kill|am_proc_died|oom_kill|out of memory|vine_helper|tawcroot|binderd|com\\.hexadecinull\\.vineos|SIGKILL", line, re.I)]
+        (folder / (stage + "-host-events.txt")).write_text("\n".join(selected[-180:]) + "\n")
+        for line in selected[-12:]:
+            print("HOST_DIAG: " + line[:350], flush=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        mem = adb("shell", "cat", "/proc/meminfo")
+        (folder / (stage + "-meminfo.txt")).write_text(mem + "\n")
+        for line in mem.splitlines():
+            if line.startswith(("MemTotal:", "MemAvailable:", "SwapFree:")):
+                print("HOST_MEMORY: " + line, flush=True)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        exits = adb("shell", "dumpsys", "activity", "exit-info", PKG, timeout=20)
+        (folder / (stage + "-exit-info.txt")).write_text(exits[-16384:] + "\n")
+    except (OSError, subprocess.SubprocessError):
+        pass
     try:
         # Restrict collection to the upstream app's single lab instance and fixed diagnostic files.
         dirs = adb("shell", "run-as", PKG, "ls", "-1", "files/instances").splitlines()
@@ -110,6 +132,8 @@ def main():
     # accessible play button, not ambiguous name coordinates.
     tap("Start Waydroid x86 LAB",seconds=210)
     record("GUEST_LAUNCH_REQUESTED")
+    # Android first-use immersive tutorial obscured the actual engine failure.
+    tap("Got it", seconds=12, optional=True)
     capture_evidence("launch")
     # Debug app's own files only; use the exact boot marker documented by upstream.
     deadline = time.monotonic()+420
@@ -132,6 +156,8 @@ def main():
             if any(x.startswith("Could not start ") for x in labels):
                 capture_evidence("engine-error")
                 report["engine_ui_error"] = True
+                report["engine_error_labels"] = [x[:240] for x in labels if x.startswith(("Could not start ", "The rootless engine stopped", "Android stopped", "Preparing the rootfs failed"))]
+                print("ENGINE_UI_ERROR: " + json.dumps(report["engine_error_labels"]), flush=True)
                 raise RuntimeError("Upstream engine reports launch failure; inspect captured error screenshot and guest logs")
         if time.monotonic() >= next_evidence:
             next_evidence = time.monotonic() + 60
