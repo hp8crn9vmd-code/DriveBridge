@@ -1,7 +1,7 @@
-name: DB-P02 runtime evidence gate replay
+name: DB-P02 external resource observation
 on:
   push:
-    branches: [audit/db-p02-runtime-evidence-gate]
+    branches: [audit/db-p02-resource-observation]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
@@ -40,6 +40,7 @@ jobs:
           install -D -m 644 launcher-evidence/launcher-debug.apk independent-launcher/app/build/outputs/apk/debug/app-debug.apk
           printf '%s\n' 'a24971bb9db05abe20e05a6b07fd18fe09777b103fe2aa5c8c2e9c343779c300  android/app/build/outputs/apk/debug/app-debug.apk' '733ccbd110276f4bf4829b1c3488a5e1383ae59956c1bbb38ec56afddce47b2e  android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk' 'fc6de5403a573193f99d4e7e40ed698cdc9b5ae0260c80eda378c6da8aa51df0  android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk' 'cf257591539efa65f1a56fa8c3263fd7e1b081eb3f0632a79cd90b7e6af4b146  independent-launcher/app/build/outputs/apk/debug/app-debug.apk' | sha256sum -c - | tee replay-evidence/apk-hash-checks.txt
           bash -n tools/qa/launcher-integration.sh
+          python3 tools/qa/observe-replay-resources.py --selftest
           printf '%s\n' 'API36 existing split/reconnect fixture replay; independent Launcher from EV-020; no APK build or production release; no physical vehicle or benchmark claim.' > replay-evidence/scope.txt
       - name: Require hardware emulator acceleration
         run: |
@@ -58,7 +59,7 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
-          script: WORKSPACE_QA_EDGE=2 bash tools/qa/launcher-integration.sh
+          script: WORKSPACE_QA_EDGE=2 python3 tools/qa/observe-replay-resources.py
       - name: Inventory observed diagnostic marker scopes
         if: always()
         run: |
@@ -79,7 +80,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-runtime-evidence-gate
+          name: db-p02-resource-observation
           path: |
             replay-evidence/
             runtime-evidence/
