@@ -102,7 +102,7 @@ def main():
         tap("OK")
         record("QUBE_WELCOME_DISMISSED")
         capture("welcome-dismissed")
-    if find("Write Access",seconds=12,optional=True):
+    if find("Write Access",seconds=90,optional=True):
         tap("Allow")
         # Verify settings page belongs to QubeVM before touching any switch.
         if not find("QubeVM",seconds=12,optional=True):
@@ -117,7 +117,7 @@ def main():
                 break
         else:raise RuntimeError("Storage consent control not found")
     capture("after-permissions")
-    tap("id:machineval")
+    tap("id:machineval",seconds=60)
     tap("New")
     tap("class:EditText")
     adb("shell","input","text","DriveBridge-LAB")
@@ -150,6 +150,7 @@ def main():
         tap("Show roots",seconds=10,optional=True)
         tap("Downloads")
         tap(ISO)
+    capture("media-selected")
     record("GUEST_CDROM_SELECTED")
     tap("id:networkheaderl",scroll=True)
     tap("id:netcfgval")
