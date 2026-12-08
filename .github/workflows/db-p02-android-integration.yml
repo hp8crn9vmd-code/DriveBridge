@@ -1,4 +1,4 @@
-name: DB-P02 field recovery readiness observation
+name: DB-P02 Honda desktop audio source return
 on:
   push:
     branches: [audit/db-p02-field-log]
