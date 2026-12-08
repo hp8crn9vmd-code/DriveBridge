@@ -1,11 +1,12 @@
-name: Build and verify signed DriveBridge 0.6.21 review candidate
+name: Build and verify signed DriveBridge 0.6.22 review candidate
 on:
   push:
-    branches: [release-candidate/0.6.21]
+    branches: [release-candidate/0.6.22]
     paths: ['.github/workflows/publish-production.yml']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: drivebridge-production-release
   cancel-in-progress: false
@@ -17,6 +18,34 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Require exact combined API37 runtime success before signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/release-candidate/0.6.22
+          base=e2e414c20ed636eed58351b642404c981ed00b26
+          git merge-base --is-ancestor "$base" HEAD
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/publish-production.yml' ':(exclude)android/app/build.gradle.kts' ':(exclude)tools/verify-signed-upgrade.sh' ':(exclude)docs/CHANGES-0.6.22.md'
+          git show "$base:android/app/build.gradle.kts" | sed 's/versionCode = 64/versionCode = 65/;s/versionName = "0.6.21"/versionName = "0.6.22"/' | diff - android/app/build.gradle.kts
+          git show "$base:tools/verify-signed-upgrade.sh" | sed 's/versionCode=64 /versionCode=65 /;s/versionName=0.6.21/versionName=0.6.22/' | diff - tools/verify-signed-upgrade.sh
+          gh api "repos/$GH_REPO/actions/runs/48058500257" > combined-runtime-run.json
+          gh api "repos/$GH_REPO/actions/runs/48058500257/jobs" > combined-runtime-jobs.json
+          python3 - <<'PY'
+          import json
+          run=json.load(open('combined-runtime-run.json'))
+          assert run['head_sha']=='e2e414c20ed636eed58351b642404c981ed00b26'
+          assert run['workflow_id']==444965387 and run['head_branch']=='audit/db-p02-release-integration'
+          assert run['status']=='completed' and run['conclusion']=='success'
+          jobs=json.load(open('combined-runtime-jobs.json'))['jobs']
+          assert len(jobs)==1 and jobs[0]['name']=='replay' and jobs[0]['conclusion']=='success'
+          steps={s['name']:s['conclusion'] for s in jobs[0]['steps']}
+          for name in ('Strict debug and instrumentation build with unit tests','Record exact diagnostic APK hashes and test totals','Validate authenticated display proof and secure-lock latency on API37.0'):
+              assert steps.get(name)=='success', name
+          PY
       - name: Check production signing configuration
         env:
           KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
@@ -79,32 +108,32 @@ jobs:
           keytool -list -keystore "$KEY_DIR/drivebridge-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
           (cd android && ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease -Pdrivebridge.activationCompatibility=true)
           mkdir -p release-assets
-          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.21.apk
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.22.apk
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.21.apk > release-assets/APK-SIGNATURE.txt
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.22.apk > release-assets/APK-SIGNATURE.txt
           if grep -qi 'CN=Android Debug' release-assets/APK-SIGNATURE.txt; then
             echo "::error::Debug certificate rejected"
             exit 1
           fi
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
-          "$AAPT" dump badging release-assets/DriveBridge-0.6.21.apk > release-assets/APK-METADATA.txt
-          grep -F "package: name='com.headswap.desk' versionCode='64' versionName='0.6.21'" release-assets/APK-METADATA.txt
+          "$AAPT" dump badging release-assets/DriveBridge-0.6.22.apk > release-assets/APK-METADATA.txt
+          grep -F "package: name='com.headswap.desk' versionCode='65' versionName='0.6.22'" release-assets/APK-METADATA.txt
           if ! grep -q '^application-debuggable' release-assets/APK-METADATA.txt; then
             echo "::error::Activation-compatible release must support Android run-as"
             exit 1
           fi
           printf '%s\n' 'Production certificate; android:debuggable=true for authorized local activation. Trusted ADB hosts only.' > release-assets/ACTIVATION-BUILD-POLICY.txt
-          cp language-inventory.json INSTALL.md release-assets/
+          cp language-inventory.json INSTALL.md combined-runtime-run.json combined-runtime-jobs.json release-assets/
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.20/DriveBridge-0.6.20.apk
           echo "a57b00a6e9a7ade94935c93583866a9e840990b0c58092f97d8e0b673dd1db9c  $RUNNER_TEMP/previous.apk" | sha256sum -c
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-signature.txt"
           diff <(grep "certificate SHA-256 digest:" "$RUNNER_TEMP/previous-signature.txt") <(grep "certificate SHA-256 digest:" release-assets/APK-SIGNATURE.txt)
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
           mkdir -p "$RUNNER_TEMP/verified-companion"
-          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.21.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
+          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.22.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
           cat release-assets/COMPANION-VERIFICATION.json
           cp tools/drivedeck-companion/resign_verified.py release-assets/
-          cp docs/CHANGES-0.6.21.md release-assets/RELEASE_NOTES.md
+          cp docs/CHANGES-0.6.22.md release-assets/RELEASE_NOTES.md
           cp docs/FUNCTIONAL-LOCALIZATION-REVIEW.md release-assets/
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET, json, os
@@ -118,14 +147,14 @@ jobs:
                   for k in totals: totals[k]+=int(root.get(k,'0'))
               assert totals['tests']>0 and totals['failures']==0 and totals['errors']==0, (name,totals)
               modules[name]=totals
-          totals=dict(modules=modules,commit=os.environ['GITHUB_SHA'],baseCommit='c9a6b7a5d9d36fe9f27a49911476986a6975984c',signing='production release',activationCompatibility=True,debuggable=True,dependencyVerification='strict',status='REVIEW_CANDIDATE')
+          totals=dict(modules=modules,commit=os.environ['GITHUB_SHA'],baseCommit='e2e414c20ed636eed58351b642404c981ed00b26',combinedRuntimeRun=48058500257,signing='production release',activationCompatibility=True,debuggable=True,dependencyVerification='strict',status='REVIEW_CANDIDATE')
           pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals,indent=2)+'\n')
           print(json.dumps(totals))
           PY
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: DriveBridge-0.6.21-release
+          name: DriveBridge-0.6.22-release
           path: release-assets/
           if-no-files-found: error
   activation-runtime:
@@ -140,7 +169,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: DriveBridge-0.6.21-release
+          name: DriveBridge-0.6.22-release
           path: release-assets
       - name: Verify release artifacts and previous APK
         run: |
@@ -167,11 +196,11 @@ jobs:
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
           disable-animations: true
-          script: bash -o pipefail -c 'bash tools/verify-signed-upgrade.sh "$RUNNER_TEMP/previous.apk" release-assets/DriveBridge-0.6.21.apk | tee signed-upgrade.txt'
+          script: bash -o pipefail -c 'bash tools/verify-signed-upgrade.sh "$RUNNER_TEMP/previous.apk" release-assets/DriveBridge-0.6.22.apk | tee signed-upgrade.txt'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: DriveBridge-0.6.21-upgrade-evidence
+          name: DriveBridge-0.6.22-upgrade-evidence
           path: signed-upgrade.txt
           if-no-files-found: warn
   draft-review-release:
@@ -183,11 +212,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: DriveBridge-0.6.21-release
+          name: DriveBridge-0.6.22-release
           path: release-assets
       - uses: actions/download-artifact@v4
         with:
-          name: DriveBridge-0.6.21-upgrade-evidence
+          name: DriveBridge-0.6.22-upgrade-evidence
           path: upgrade-evidence
       - name: Create draft release only after signed build and upgrade pass
         env:
@@ -199,8 +228,8 @@ jobs:
           (cd release-assets && sha256sum -c SHA256SUMS.txt)
           grep -Fx 'SIGNED_UPGRADE_UID_PRIVATE_DATA_AND_SETUP=PASS' upgrade-evidence/signed-upgrade.txt
           python3 -c 'import json,os; assert json.load(open("release-assets/verification.json"))["commit"]==os.environ["GITHUB_SHA"]'
-          if gh release view v0.6.21 >/dev/null 2>&1; then
+          if gh release view v0.6.22 >/dev/null 2>&1; then
             echo 'Existing release; refusing overwrite'
             exit 1
           fi
-          gh release create v0.6.21 release-assets/* upgrade-evidence/signed-upgrade.txt --target "$GITHUB_SHA" --title 'DriveBridge 0.6.21 — DB-P02 review candidate' --notes-file release-assets/RELEASE_NOTES.md --draft --prerelease
+          gh release create v0.6.22 release-assets/* upgrade-evidence/signed-upgrade.txt --target "$GITHUB_SHA" --title 'DriveBridge 0.6.22 — DB-P02 review candidate' --notes-file release-assets/RELEASE_NOTES.md --draft --prerelease
