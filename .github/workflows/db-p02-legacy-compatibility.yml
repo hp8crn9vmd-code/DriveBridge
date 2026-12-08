@@ -1,4 +1,4 @@
-name: DB-P02 legacy onboarding and activated capability replay
+name: DB-P02 legacy functional keyboard and regression matrix
 on:
   push:
     branches: [audit/db-p02-legacy-activated-probes]
@@ -19,7 +19,7 @@ jobs:
           set -euo pipefail
           base=b49c8c9e62ad914a0a9f5475f8ea857af91875d5
           git merge-base --is-ancestor "$base" HEAD
-          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/FirstRunProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmProbeHost.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/OfflineImeProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java'
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/db-p02-legacy-compatibility.yml' ':(exclude)tools/qa/db-p02-legacy-matrix.sh' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/FirstRunProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmProbeHost.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/OfflineImeProbe.kt' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/CompatibilityProbe.java' ':(exclude)android/app/src/androidTest/java/com/headswap/desk/qa/VdmFunctionalProbe.kt'
           python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
           echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
           grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
