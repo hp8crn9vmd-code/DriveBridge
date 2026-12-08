@@ -1623,6 +1623,14 @@ class CarLifeSession(
                     "payloadBitsPerSecond=${stats.payloadBitsPerSecond ?: "unavailable"} " +
                     "invalidTimestamps=${stats.invalidTimestamps}", false)
             }
+            if (cfg.desktopVideo != null) desktopAv.wireSnapshot()?.let { stats ->
+                AppLog.i("DB VIDEO v1 scope=completed_timestamped_desktop_video_writes " +
+                    "epochElapsedUs=${stats.elapsedUs} completed=${stats.completed} staleCompleted=${stats.staleCompleted} " +
+                    "writesPerSecond=${stats.writesPerSecond ?: "unavailable"} validAges=${stats.validAges} " +
+                    "meanPresentationToWriteUs=${stats.meanPresentationToWriteUs ?: "unavailable"} " +
+                    "maxPresentationToWriteUs=${stats.maxPresentationToWriteUs ?: "unavailable"} " +
+                    "invalidClock=${stats.invalidClock} invalidAge=${stats.invalidAge}", false)
+            }
         }
         if (now - lastStatsAt >= 5000 && (vFrames > 0 || vBeats > 0)) {
             if (cfg.desktopVideo != null) AppLog.i("DESKTOP AV: videoWriteMs=${transport.videoWriteAgeMs} " +

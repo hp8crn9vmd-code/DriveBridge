@@ -30,6 +30,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     private var lag = 0L
     private var expiredVideo = 0L
     private var skippedAudio = 0L
+    private val wireObservation = DesktopWireObservation()
     // Allow ordinary codec/transport latency plus jitter. A fixed cutoff measured from
     // capture would repeatedly break a healthy reference chain on slower encoders.
     private val videoBudget get() = (maxOf(AUDIO_SLACK, 2 * period) + lag).coerceAtMost(MAX_FRAME_AGE)
@@ -40,6 +41,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     @Synchronized fun reset(active: Boolean) {
         epoch++; seq = 0; retired = 0; lastPicture = null; decoding = false; needKey = false
         projecting = active; lag = 0; clearAudio()
+        wireObservation.reset(active && !closed, if (active && !closed) nowUs() else 0L)
     }
     @Synchronized fun close() { closed = true; reset(false) }
     @Synchronized fun clearAudio() { audio.clear(); audioBytes = 0 }
@@ -54,6 +56,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         if (key) needKey = false
         return object : VideoWrite {
             private var accepted: Boolean? = null
+            private var completionObserved = false
             override fun begin(): Boolean = synchronized(this@DesktopAvTimeline) {
                 accepted?.let { return@synchronized it }
                 if (generation != epoch || closed) false else {
@@ -69,7 +72,12 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                     val now = nowUs()
                     // A blocked, already-started write cannot be cancelled. Do not use a multi-
                     // second outlier as a new playback delay; recover at a fresh reference frame.
-                    if (now - pts > admissionBudget(key)) { decoding = false; needKey = true; expiredVideo++ }
+                    val stale = now - pts > admissionBudget(key)
+                    if (!completionObserved) {
+                        completionObserved = true
+                        wireObservation.record(pts, now, stale)
+                    }
+                    if (stale) { decoding = false; needKey = true; expiredVideo++ }
                     else {
                         val sample = (now - pts).coerceAtLeast(0)
                         lag = if (lastPicture == null || sample > lag) sample else (7 * lag + sample) / 8
@@ -112,6 +120,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
             emit(first.chan, first.bytes, (remaining + 999) / 1000)
         }
     }
+    @Synchronized fun wireSnapshot(): DesktopWireObservation.Snapshot? = wireObservation.snapshot(nowUs())
+
     @Synchronized fun diagnostics() = "captureToWireMs=${lag / 1000} receiverTrimMs=${trim / 1000} staleVideo=$expiredVideo stalePcm=$skippedAudio pendingPcmBytes=$audioBytes"
     companion object {
         private const val MAX_FRAME_AGE = 500_000L
