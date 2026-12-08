@@ -95,13 +95,20 @@ def main():
         raise RuntimeError("Host permission dialog still open")
     # All-files access is upstream's documented requirement for this
     # account-free disposable lab only. Use Android's visible consent UI.
-    for label in ("OK, I understand","OK, I Understand","I understand","OK I understand","OK","Ok, I understand"):
-        if tap(label,seconds=3,optional=True):break
-    for label in ("Allow access to manage all files","Allow access to all files","id:switch_widget"):
-        if tap(label,seconds=4,optional=True):
-            adb("shell","input","keyevent","4")
-            time.sleep(2)
-            break
+    if find("Write Access",seconds=12,optional=True):
+        tap("Allow")
+        # Verify settings page belongs to QubeVM before touching any switch.
+        if not find("QubeVM",seconds=12,optional=True):
+            raise RuntimeError("QubeVM storage permission page not identified")
+        for label in ("Allow access to manage all files","Allow access to all files","id:switch_widget"):
+            control=find(label,seconds=4,optional=True)
+            if control:
+                if control[0].get("checked")!="true":
+                    tap(label)
+                adb("shell","input","keyevent","4")
+                time.sleep(2)
+                break
+        else:raise RuntimeError("Storage consent control not found")
     capture("after-permissions")
     tap("id:machineval")
     tap("New")
