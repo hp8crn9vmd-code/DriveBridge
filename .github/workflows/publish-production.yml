@@ -173,7 +173,8 @@ jobs:
         with:
           name: DriveBridge-0.6.21-upgrade-evidence
           path: signed-upgrade.txt
-          if-no-files-found: warn  draft-review-release:
+          if-no-files-found: warn
+  draft-review-release:
     needs: [build, activation-runtime]
     runs-on: ubuntu-latest
     timeout-minutes: 10
