@@ -16,7 +16,6 @@ jobs:
     timeout-minutes: 35
     env:
       UPSTREAM_SHA: 99f64b19a62500f03ee3b82175fe06ebcf54299c
-      GRADLE_USER_HOME: ${{ runner.temp }}/virtual-lab-gradle
     steps:
       - uses: actions/setup-java@v4
         with:
@@ -42,6 +41,7 @@ jobs:
           ANDROID_SDK_NATIVE: 'true'
         run: |
           set -euo pipefail
+          export GRADLE_USER_HOME="$RUNNER_TEMP/virtual-lab-gradle"
           chmod +x gradlew scripts/ci/setup-android-sdk.sh
           scripts/ci/setup-android-sdk.sh
           ./gradlew --no-daemon :app:assembleDebug
