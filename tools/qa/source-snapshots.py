@@ -41,12 +41,20 @@ def snapshot(spec, repo, output):
             raise ValueError('Unreviewed tree entry: '+role+'/'+path)
         if path in tracked:
             raise ValueError('Duplicate tree path')
-        tracked[path] = oid
+        tracked[path] = (oid, mode)
     if len(tracked) != expected or not set(REQUIRED[role]) <= tracked.keys():
         raise ValueError('Missing expected source/build files: '+role)
     name = role+'-'+commit+'.zip'
     target = output/name
-    subprocess.run(['git','-C',str(repo),'archive','--format=zip','--output='+str(target.resolve()),commit], check=True,timeout=90)
+    # git archive may apply attributes such as eol/export-subst. Read raw objects instead.
+    with zipfile.ZipFile(target, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+        for path, (oid, mode) in sorted(tracked.items()):
+            raw = git(repo, 'cat-file', 'blob', oid)
+            info = zipfile.ZipInfo(path, date_time=(1980,1,1,0,0,0))
+            info.create_system = 3
+            info.external_attr = int(mode,8) << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, raw)
     with zipfile.ZipFile(target) as z:
         files = [i for i in z.infolist() if not i.is_dir()]
         if len(files) != len(tracked) or set(i.filename for i in files) != set(tracked) or z.testzip() is not None:
@@ -54,7 +62,7 @@ def snapshot(spec, repo, output):
         for i in files:
             raw = z.read(i)
             oid = hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()
-            if oid != tracked[i.filename]:
+            if oid != tracked[i.filename][0] or (i.external_attr >> 16) != int(tracked[i.filename][1],8):
                 raise ValueError('Archived blob mismatch: '+i.filename)
     print('PASS',role,len(tracked),'exact archived blobs',flush=True)
     return {'role':role,'repository':origin,'commit':commit,'file':name,'bytes':target.stat().st_size,'sha256':sha256(target.read_bytes()),'verified_git_blobs':len(tracked)}

@@ -34,6 +34,7 @@ jobs:
       - name: Verify exact source snapshots
         run: |
           python3 -m py_compile tools/qa/source-snapshots.py
+          # Archive from raw Git blob bytes, not attribute-filtered checkout content.
           python3 tools/qa/source-snapshots.py pinned-host pinned-launcher pinned-spake2 source-evidence
       - uses: actions/upload-artifact@v4
         with:
