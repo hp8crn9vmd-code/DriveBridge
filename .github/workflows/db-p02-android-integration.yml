@@ -1,4 +1,4 @@
-name: DB-P02 field log statistics correction
+name: DB-P02 field touch repeat observation
 on:
   push:
     branches: [audit/db-p02-field-log]
