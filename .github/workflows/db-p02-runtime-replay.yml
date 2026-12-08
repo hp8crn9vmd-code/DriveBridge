@@ -1,13 +1,13 @@
-name: DB-P02 signed 0.6.22 API37 pinned signer verification
+name: DB-P02 signed 0.6.22 API37 IME and audio
 on:
   push:
-    branches: [audit/db-p02-signed-api37]
+    branches: [audit/db-p02-signed-ime-audio]
     paths: ['.github/workflows/db-p02-runtime-replay.yml']
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: db-p02-signed-api37
+  group: db-p02-signed-ime-audio
   cancel-in-progress: false
 jobs:
   replay:
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-api37
+          test "$GITHUB_REF" = refs/heads/audit/db-p02-signed-ime-audio
           mkdir -p replay-evidence
           base=9c1e52bb74f528867cba013e885ee170ec171159
           git merge-base --is-ancestor "$base" HEAD
@@ -108,7 +108,7 @@ jobs:
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Execute exact signed APK on API37.0
+      - name: Execute signed APK local IME and audio on API37.0
         shell: bash
         env:
           DB_QA_HOST_APK: pinned-release/DriveBridge-0.6.22.apk
@@ -123,7 +123,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: db-p02-signed-api37-evidence
+          name: db-p02-signed-ime-audio-evidence
           path: |
             replay-evidence/
             latency-evidence/
