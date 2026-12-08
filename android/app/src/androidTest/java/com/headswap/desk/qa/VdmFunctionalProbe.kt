@@ -26,7 +26,9 @@ internal object VdmFunctionalProbe {
         var ui: UiAutomation? = null
         var scene: Scene? = null
         try {
-            check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT >= 37)
+            check(Build.HARDWARE in listOf("ranchu", "goldfish"))
+            check(Build.VERSION.SDK_INT >= 33 && (!audio || Build.VERSION.SDK_INT >= 37))
+            val legacyIme = Build.VERSION.SDK_INT < 37
             val automation = test.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
             ui = automation
             automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
@@ -34,8 +36,9 @@ internal object VdmFunctionalProbe {
                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL,
                 ShellDisplayIme.PERMISSION, "android.permission.DUMP", "android.permission.WAKE_LOCK",
                 "android.permission.CAPTURE_AUDIO_OUTPUT", "android.permission.MODIFY_AUDIO_ROUTING")
-            val active = Scene(test, automation).also { scene = it }
-            active.start()
+            val active = Scene(test, automation, legacyIme = legacyIme).also { scene = it }
+            active.start(threeChildren = legacyIme)
+            result.putInt("sdk", Build.VERSION.SDK_INT)
             if (audio) verifyAudio(active, result) else verifyIme(active, result)
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
@@ -67,16 +70,17 @@ internal object VdmFunctionalProbe {
             val state = scene.fixture()
             state.contains("display=$child ") && Regex("width=([1-9][0-9]*)").containsMatchIn(state) &&
                 shell(scene.ui, "dumpsys input").lineSequence().any {
-                    it.contains(VdmImeFixture::class.java.name) && it.contains("displayId=$child") && !it.contains("NOT_VISIBLE")
+                    it.contains(VdmImeFixture::class.java.name) && Regex("\\bdisplayId=$child\\b").containsMatchIn(it) && !it.contains("NOT_VISIBLE")
                 }
         }
         // Distinguish an unavailable observer (-1) from a genuinely visible IME (1).
+        check(DelegatedInputGateway.imeRoutesReady()) { "Keyboard route not confirmed" }
         val initialVisibility = scene.gateway.childImeVisibility(child, token)
         result.putInt("initialGatewayImeVisibility", initialVisibility)
         result.putBoolean("initialFixtureImeVisible", scene.fixture().contains("ime=true"))
         result.putBoolean("activationImeAvailable", ShellDisplayIme.availableInActivation(scene.context))
         if (initialVisibility != 0) {
-            val direct = runCatching { ShellDisplayIme.isVisible(child, 2000) }
+            val direct = runCatching { ShellDisplayIme.isVisible(child, if (Build.VERSION.SDK_INT >= 37) 2000 else Process.myUid()) }
             result.putString("directImeObservation", direct.fold(
                 { it.toString() },
                 { e -> generateSequence(e) { it.cause }.take(4).joinToString(" -> ") { it.javaClass.simpleName } }
@@ -171,7 +175,7 @@ internal object VdmFunctionalProbe {
         result.putBoolean("phoneRemainsOffDuringPlayback", true)
     }
 
-    internal class Scene(val test: Instrumentation, val ui: UiAutomation) : AutoCloseable {
+    internal class Scene(val test: Instrumentation, val ui: UiAutomation, private val legacyIme: Boolean = false) : AutoCloseable {
         val context = test.targetContext
         val fixturePackage = test.context.packageName
         val displays = context.getSystemService(DisplayManager::class.java)
@@ -237,6 +241,11 @@ internal object VdmFunctionalProbe {
             val display = checkNotNull(displays.getDisplay(id))
             if (Build.VERSION.SDK_INT >= 37) {
                 check(gateway.verifiedVdmGroup(id) == group && VdmHostLink.ownsDisplay(id))
+            } else if (legacyIme) {
+                // Legacy helper verifies the actual registered owner. Group readback may be
+                // unavailable; the IME test independently requires phone OFF and child ON.
+                check(id in DelegatedInputGateway.ownedDisplayIds() && ShellPanelClient.verifiesDisplayOwner(id))
+                check(DesktopDisplayIsolation.independent(display))
             } else {
                 // LOCAL owns independent groups per display; only VDM guarantees one family group.
                 check(DesktopDisplayIsolation.confirmedIndependence(display) == true)
