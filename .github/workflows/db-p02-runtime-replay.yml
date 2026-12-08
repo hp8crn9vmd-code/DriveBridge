@@ -1,4 +1,4 @@
-name: DB-P02 exact signed 0.6.22 API37 runtime
+name: DB-P02 signed 0.6.22 API37 pinned signer verification
 on:
   push:
     branches: [audit/db-p02-signed-api37]
@@ -86,7 +86,22 @@ jobs:
           "$signer" verify --print-certs pinned-release/DriveBridge-0.6.22.apk > replay-evidence/host-signature.txt
           "$signer" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$RUNNER_TEMP/signed-qa-fixture.apk" android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           "$signer" verify --print-certs "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-signature.txt
-          diff <(grep 'certificate SHA-256 digest:' replay-evidence/host-signature.txt) <(grep 'certificate SHA-256 digest:' replay-evidence/fixture-signature.txt)
+          # Compare certificate bytes, not the scheme-specific label printed by apksigner.
+          python3 - <<'PY'
+          import pathlib, re
+          expected='8868f62e6b5a9a6de7702a512c014fb9a0678773770d868f59f097346259db27'
+          for name in ('host','fixture'):
+              report=pathlib.Path(f'replay-evidence/{name}-signature.txt').read_text()
+              lines=[line for line in report.splitlines() if 'certificate SHA-256 digest:' in line]
+              assert lines, f'{name}: missing verified certificate digest'
+              digests=set()
+              for line in lines:
+                  match=re.fullmatch(r'.*?certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*',line)
+                  assert match, f'{name}: malformed certificate digest'
+                  digests.add(match.group(1).lower())
+              assert digests=={expected}, f'{name}: unexpected signer certificate set'
+          print('PINNED_HOST_AND_FIXTURE_CERTIFICATE_SHA256=PASS')
+          PY
           sha256sum "$RUNNER_TEMP/signed-qa-fixture.apk" > replay-evidence/fixture-hash.txt
       - name: Require KVM
         run: |
