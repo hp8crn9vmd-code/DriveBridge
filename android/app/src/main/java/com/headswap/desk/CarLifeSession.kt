@@ -1615,6 +1615,14 @@ class CarLifeSession(
         }
         if (now - lastVideoObservationAt >= 5000) {
             lastVideoObservationAt = now
+            if (cfg.desktopVideo != null) {
+                val pcm = desktopAv.audioSnapshot()
+                AppLog.i("DB AUDIO v1 scope=desktop_pcm_timeline " +
+                    "submitted=${pcm.submitted} rejectedLate=${pcm.rejectedLate} rejectedOversize=${pcm.rejectedOversize} " +
+                    "admitted=${pcm.admitted} evictedBudget=${pcm.evictedBudget} expiredPending=${pcm.expiredPending} " +
+                    "cleared=${pcm.cleared} handoffAttempts=${pcm.handoffAttempts} handoffInnerBytes=${pcm.handoffInnerBytes} " +
+                    "pendingPackets=${pcm.pendingPackets} pendingInnerBytes=${pcm.pendingInnerBytes}", false)
+            }
             val queueBytes = transport.queuedVideoBytes
             val queuePackets = transport.queuedVideoFrames
             val drainSample = transport.videoDrainSample

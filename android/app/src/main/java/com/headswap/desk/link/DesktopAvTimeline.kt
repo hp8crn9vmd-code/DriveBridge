@@ -31,6 +31,24 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     private var expiredVideo = 0L
     private var skippedAudio = 0L
     private val wireObservation = DesktopWireObservation()
+    private var pcmSubmitted = 0L
+    private var pcmRejectedLate = 0L
+    private var pcmRejectedOversize = 0L
+    private var pcmAdmitted = 0L
+    private var pcmEvictedBudget = 0L
+    private var pcmExpiredPending = 0L
+    private var pcmCleared = 0L
+    private var pcmHandoffAttempts = 0L
+    private var pcmHandoffInnerBytes = 0L
+
+    data class AudioSnapshot(val submitted: Long, val rejectedLate: Long, val rejectedOversize: Long,
+        val admitted: Long, val evictedBudget: Long, val expiredPending: Long, val cleared: Long,
+        val handoffAttempts: Long, val handoffInnerBytes: Long, val pendingPackets: Int, val pendingInnerBytes: Int)
+
+    /** Cumulative timeline counters, not transport writes or receiver playback. */
+    @Synchronized fun audioSnapshot() = AudioSnapshot(pcmSubmitted, pcmRejectedLate, pcmRejectedOversize,
+        pcmAdmitted, pcmEvictedBudget, pcmExpiredPending, pcmCleared, pcmHandoffAttempts,
+        pcmHandoffInnerBytes, audio.size, audioBytes)
     // Allow ordinary codec/transport latency plus jitter. A fixed cutoff measured from
     // capture would repeatedly break a healthy reference chain on slower encoders.
     private val videoBudget get() = (maxOf(AUDIO_SLACK, 2 * period) + lag).coerceAtMost(MAX_FRAME_AGE)
@@ -44,7 +62,10 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         wireObservation.reset(active && !closed, if (active && !closed) nowUs() else 0L)
     }
     @Synchronized fun close() { closed = true; reset(false) }
-    @Synchronized fun clearAudio() { audio.clear(); audioBytes = 0 }
+    @Synchronized fun clearAudio() {
+        pcmCleared += audio.size.toLong()
+        audio.clear(); audioBytes = 0
+    }
 
     @Synchronized fun frame(pts: Long, key: Boolean, fps: Int): VideoWrite? {
         if (closed || !projecting) return null
@@ -91,24 +112,30 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
 
     @Synchronized fun pcm(channel: Int, inner: ByteArray, pts: Long): Boolean {
         if (closed) return false
+        pcmSubmitted++
         val now = nowUs()
         val correction = adjustmentMs().coerceIn(0, ReceiverAudioCalibration.MAX_MS) * 1000L
         if (correction != trim) { clearAudio(); trim = correction }
         val budgetBytes = MAX_BYTES + trim * 224 / 1000 // 48 kHz stereo 16-bit, plus packet headers
         val budgetCount = MAX_PACKETS + trim / 500
-        if (now - pts >= AUDIO_SLACK + lag + trim || inner.size > budgetBytes) { skippedAudio++; return false }
-        while (audio.isNotEmpty() && (audioBytes + inner.size > budgetBytes || audio.size >= budgetCount)) drop()
+        if (now - pts >= AUDIO_SLACK + lag + trim) { pcmRejectedLate++; skippedAudio++; return false }
+        if (inner.size > budgetBytes) { pcmRejectedOversize++; skippedAudio++; return false }
+        while (audio.isNotEmpty() && (audioBytes + inner.size > budgetBytes || audio.size >= budgetCount)) drop(expired = false)
         audio.addLast(Pcm(pts, channel, inner)); audioBytes += inner.size
+        pcmAdmitted++
         flush(now)
         return true
     }
 
-    private fun drop() { audioBytes -= audio.removeFirst().bytes.size; skippedAudio++ }
+    private fun drop(expired: Boolean) {
+        audioBytes -= audio.removeFirst().bytes.size; skippedAudio++
+        if (expired) pcmExpiredPending++ else pcmEvictedBudget++
+    }
     private fun flush(now: Long) {
         while (audio.isNotEmpty()) {
             val first = audio.first()
             val remaining = first.pts + lag + trim + AUDIO_SLACK - now
-            if (remaining <= 0) { drop(); continue }
+            if (remaining <= 0) { drop(expired = true); continue }
             // If an actual video write is behind or the reference chain broke, do not let an
             // independent audio socket run ahead. A still image with no outstanding writes
             // continues music at its ordinary cadence, as does AUDIO-only / VIDEO_PAUSE.
@@ -117,6 +144,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                 first.pts > (lastPicture?.plus(period) ?: Long.MIN_VALUE)) break
             if (first.pts + lag + trim > now) break
             audio.removeFirst(); audioBytes -= first.bytes.size
+            pcmHandoffAttempts++
+            pcmHandoffInnerBytes += first.bytes.size.toLong()
             emit(first.chan, first.bytes, (remaining + 999) / 1000)
         }
     }
