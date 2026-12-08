@@ -7,6 +7,8 @@ import android.os.ParcelFileDescriptor
 import android.os.Process
 import com.headswap.desk.dex.VdmHostBootstrapPolicy
 import com.headswap.desk.dex.VdmHostLink
+import com.headswap.desk.dex.ShellPanelClient
+import com.headswap.desk.dex.ShellPanelHelper
 import java.util.UUID
 
 /** Same authenticated production bootstrap for each API37 runtime regression; no UI permission bypass. */
@@ -18,6 +20,7 @@ internal object VdmProbeHost {
         check(VdmHostBootstrapPolicy.validApk(apk) && apk.none(Char::isWhitespace))
         val token = UUID.randomUUID().toString().replace("-", "")
         VdmHostLink.beginActivation(token)
+        var helperPipe: ParcelFileDescriptor? = null
         try {
             val request = checkNotNull(VdmHostLink.requestLaunch())
             // UiAutomation uses argv rather than a shell; env supplies CLASSPATH explicitly.
@@ -28,8 +31,24 @@ internal object VdmProbeHost {
             check(output.lineSequence().any { it.trim() == "HEADSWAP_VDM_READY" } && VdmHostLink.isReady) {
                 "Production VDM bootstrap did not acknowledge readiness"
             }
-            return AutoCloseable { VdmHostLink.endActivation() }
+            // Launch the same independently authenticated read-only/IME helper used by
+            // production activation. Keep its pipe open until the activation is retired.
+            check(!ShellPanelClient.isConnected)
+            val helper = "/system/bin/env CLASSPATH=$apk /system/bin/app_process / " +
+                "${ShellPanelHelper::class.java.name} ${Process.myUid()} $token ime"
+            helperPipe = ui.executeShellCommand(helper)
+            ShellPanelClient.connect(token)
+            check(ShellPanelClient.isConnected)
+            return AutoCloseable {
+                try { ShellPanelClient.close() }
+                finally {
+                    try { helperPipe?.close() }
+                    finally { VdmHostLink.endActivation() }
+                }
+            }
         } catch (error: Throwable) {
+            runCatching { ShellPanelClient.close() }
+            runCatching { helperPipe?.close() }
             VdmHostLink.endActivation()
             throw error
         }
