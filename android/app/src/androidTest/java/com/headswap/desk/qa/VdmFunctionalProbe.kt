@@ -1,7 +1,6 @@
 package com.headswap.desk.qa
 
 import android.app.Activity
-import android.app.ActivityManager
 import android.app.Instrumentation
 import android.app.UiAutomation
 import android.content.*
@@ -71,7 +70,19 @@ internal object VdmFunctionalProbe {
                     it.contains(VdmImeFixture::class.java.name) && it.contains("displayId=$child") && !it.contains("NOT_VISIBLE")
                 }
         }
-        check(scene.gateway.childImeVisibility(child, token) == 0)
+        // Distinguish an unavailable observer (-1) from a genuinely visible IME (1).
+        val initialVisibility = scene.gateway.childImeVisibility(child, token)
+        result.putInt("initialGatewayImeVisibility", initialVisibility)
+        result.putBoolean("initialFixtureImeVisible", scene.fixture().contains("ime=true"))
+        result.putBoolean("activationImeAvailable", ShellDisplayIme.availableInActivation(scene.context))
+        if (initialVisibility != 0) {
+            val direct = runCatching { ShellDisplayIme.isVisible(child, 2000) }
+            result.putString("directImeObservation", direct.fold(
+                { it.toString() },
+                { e -> generateSequence(e) { it.cause }.take(4).joinToString(" -> ") { it.javaClass.simpleName } }
+            ))
+        }
+        check(initialVisibility == 0) { "Initial gateway IME visibility=$initialVisibility" }
         shell(scene.ui, "input keyevent KEYCODE_SLEEP")
         await { scene.displays.getDisplay(0).state == Display.STATE_OFF }
         check(scene.displays.getDisplay(child).state == Display.STATE_ON)
@@ -224,10 +235,13 @@ internal object VdmFunctionalProbe {
             }
             return token to id
         }
-        @Suppress("DEPRECATION") fun onDisplay(id: Int, name: String): Boolean =
-            context.getSystemService(ActivityManager::class.java).getRunningTasks(100).any {
-                val display = it.javaClass.getField("displayId").getInt(it)
-                display == id && it.topActivity?.className == name
+        // The fixture must have a visible input window on the exact child display.
+        // API37 hides TaskInfo.displayId from this app process; use the same independent
+        // system observation already required for the IME and raw input fixtures.
+        fun onDisplay(id: Int, name: String): Boolean =
+            shell(ui, "dumpsys input").lineSequence().any {
+                it.contains(name) && Regex("\\bdisplayId=$id\\b").containsMatchIn(it) &&
+                    !it.contains("NOT_VISIBLE")
             }
         fun fixture(): String = shell(ui, "run-as $fixturePackage cat files/vdm-ime.txt")
         override fun close() {
