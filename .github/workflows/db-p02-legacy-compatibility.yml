@@ -1,4 +1,4 @@
-name: DB-P02 legacy IME phone-on versus phone-off diagnosis
+name: DB-P02 legacy IME compositor and text-entry replay
 on:
   push:
     branches: [audit/db-p02-legacy-ime-power-diagnostic]
