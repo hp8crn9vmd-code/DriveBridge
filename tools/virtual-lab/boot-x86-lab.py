@@ -54,6 +54,36 @@ def tap(label, seconds=40, optional=False, swipe=False):
     if optional: return False
     raise RuntimeError("Required unique enabled UI label not observed: "+label)
 
+def capture_evidence(stage):
+    # Called only after the script has confirmed a disposable account-free emulator.
+    folder = Path("boot-evidence")
+    folder.mkdir(exist_ok=True)
+    try:
+        screenshot = subprocess.run(["adb", "exec-out", "screencap", "-p"], check=True, capture_output=True, timeout=20).stdout
+        if screenshot.startswith(b"\x89PNG\r\n\x1a\n") and len(screenshot) < 16*1024*1024:
+            (folder / (stage + ".png")).write_bytes(screenshot)
+    except (OSError, subprocess.SubprocessError):
+        pass
+    try:
+        # Restrict collection to the upstream app's single lab instance and fixed diagnostic files.
+        dirs = adb("shell", "run-as", PKG, "ls", "-1", "files/instances").splitlines()
+        ids = [d for d in dirs if re.fullmatch(r"[0-9a-fA-F-]{36}", d)]
+        if len(ids) != 1:
+            report["diagnostic_instance_count"] = len(ids)
+            return
+        base = "files/instances/" + ids[0] + "/rootless"
+        report["diagnostic_instance_count"] = 1
+        for name in ("prepare.log", "init.log", "binderd.log", "vine_wl.log", "vine_pulse.log", "vine_kumquat.log"):
+            try:
+                log = adb("shell", "run-as", PKG, "tail", "-c", "32768", base + "/logs/" + name, timeout=15)
+                (folder / (stage + "-" + name)).write_text(log.replace(ids[0], "<instance>") + "\n")
+                print("GUEST_LOG_PRESENT: " + name, flush=True)
+            except subprocess.SubprocessError:
+                pass
+        report["instance_rootless_directory_exists"] = subprocess.run(["adb","shell","run-as",PKG,"test","-d",base],timeout=10).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        pass
+
 def main():
     assert adb("shell","getprop","ro.kernel.qemu") == "1"
     assert adb("shell","getprop","ro.product.cpu.abi") == "x86_64"
@@ -80,15 +110,28 @@ def main():
     # accessible play button, not ambiguous name coordinates.
     tap("Start Waydroid x86 LAB",seconds=210)
     record("GUEST_LAUNCH_REQUESTED")
+    capture_evidence("launch")
     # Debug app's own files only; use the exact boot marker documented by upstream.
     deadline = time.monotonic()+420
+    next_ui = 0
     while time.monotonic()<deadline:
         marker = adb("shell","run-as",PKG,"find","files","-maxdepth","10","-type","f","-name","boot_completed")
         paths = [p for p in marker.splitlines() if p.endswith("/rootless/run/boot_completed")]
         if len(paths)==1:
             report["outcome"]="UPSTREAM_GUEST_BOOT_MARKER_OBSERVED"
+            capture_evidence("boot-marker")
             record("GUEST_BOOT_MARKER_OBSERVED")
             return
+        if time.monotonic() >= next_ui:
+            next_ui = time.monotonic() + 30
+            try:
+                labels = [n.get("text", "") for n in nodes()]
+            except (subprocess.SubprocessError, ET.ParseError):
+                labels = []
+            if any(x.startswith("Could not start ") for x in labels):
+                capture_evidence("engine-error")
+                report["engine_ui_error"] = True
+                raise RuntimeError("Upstream engine reports launch failure; inspect captured error screenshot and guest logs")
         time.sleep(5)
     raise RuntimeError("No unique guest boot marker within 420 seconds")
 
@@ -96,7 +139,9 @@ try:
     main()
 except Exception as exc:
     report["error"] = str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
-    # Only fixed labels and status counts, never full UI text or device identifiers.
+    if "DISPOSABLE_X86_EMULATOR_VERIFIED" in report["steps"]:
+        capture_evidence("failure")
+    # Only fixed labels and status counts in the JSON; screenshots/logs are limited to the disposable test.
     try:
         report["visible_known_labels"] = sorted({label for node in nodes() for label in (node.get("text"), node.get("content-desc")) if label in {"Instances", "ROMs", "New Instance", "Create Instance", "Start Waydroid x86 LAB", "Stop Waydroid x86 LAB", "Launch", "Stopped", "Running", "Booting…", "Error", "Back to instances", "Stop instance"}})
     except Exception:
