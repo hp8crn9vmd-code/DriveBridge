@@ -16,6 +16,12 @@ IMAGES = (
     ("vendor.img", "vendor/waydroid_arm64_only/lineage-20.0-20260927-MAINLINE-waydroid_arm64_only-vendor.zip/download",
      77357342, "bd502c53ada5019e0fad3beb6feb248ce45c9ea500870f4725e0d12624baef0a"),
 )
+X86_IMAGES = (
+    ("system.img", "system/lineage/waydroid_x86_64/lineage-20.0-20260927-VANILLA-waydroid_x86_64-system.zip/download",
+     847449341, "053552725bf4ae25e2d3f7e6f1947203294aa9d73dc17fe1f3abe646e5d3bd8a"),
+    ("vendor.img", "vendor/waydroid_x86_64/lineage-20.0-20260927-MAINLINE-waydroid_x86_64-vendor.zip/download",
+     189818687, "d911b8353f6c807b94790b1c41c67e863a9f3dcd1cf3ec0232351398235afd7a"),
+)
 BLOCK = 1024 * 1024
 MAX_IMAGE_BYTES = 8 * 1024**3
 
@@ -49,7 +55,9 @@ def extract_exact(archive, name, target):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument("--architecture", choices=("arm64-v8a", "x86_64"), default="arm64-v8a")
     args = parser.parse_args()
+    images = IMAGES if args.architecture == "arm64-v8a" else X86_IMAGES
     out = args.output.resolve()
     if out.suffix != ".vrom" or out.exists():
         parser.error("Output must be a new .vrom file")
@@ -60,17 +68,17 @@ def main():
     with tempfile.TemporaryDirectory(prefix="drivebridge-vrom-", dir=out.parent) as tmp:
         work = pathlib.Path(tmp)
         hashes = {}
-        for name, path, size, sha in IMAGES:
+        for name, path, size, sha in images:
             print("Downloading and verifying " + name, flush=True)
             archive = work / (name + ".zip")
             checked_download(BASE + path, archive, size, sha)
             hashes[name] = extract_exact(archive, name, work / name)
             archive.unlink()
         manifest = {
-            "kind": "waydroid", "displayName": "Waydroid LineageOS 20 VANILLA LAB",
+            "kind": "waydroid", "displayName": "Waydroid LineageOS 20 VANILLA LAB" if args.architecture == "arm64-v8a" else "Waydroid x86 LAB",
             "androidVersion": "13", "apiLevel": 33,
-            "description": "Official paired 2026-09-27 ARM64-only images; no Google apps",
-            "supportedAbis": ["arm64-v8a"], "sha256": hashes,
+            "description": "Official paired 2026-09-27 " + args.architecture + " images; no Google apps",
+            "supportedAbis": [args.architecture], "sha256": hashes,
         }
         packed = work / "guest.vrom"
         with zipfile.ZipFile(packed, "w", zipfile.ZIP_STORED, allowZip64=True) as zf:
