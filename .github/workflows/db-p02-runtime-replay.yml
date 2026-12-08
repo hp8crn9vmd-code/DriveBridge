@@ -1,8 +1,12 @@
-name: DB-P02 API37 authenticated independent display proof
+name: DB-P02 API37 independent display proof validation
 on:
   push:
     branches: [audit/db-p02-vdm-latency]
-    paths: ['.github/workflows/db-p02-runtime-replay.yml']
+    paths:
+      - '.github/workflows/db-p02-runtime-replay.yml'
+      - 'android/app/src/main/java/com/headswap/desk/dex/VdmDisplayProof.kt'
+      - 'android/app/src/test/java/com/headswap/desk/dex/VdmDisplayProofTest.kt'
+  workflow_dispatch:
 permissions:
   contents: read
   actions: read
@@ -19,6 +23,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+          cache-cleanup: on-success
       - name: Verify reviewed dependency metadata and wrapper
         shell: bash
         run: |
@@ -38,7 +45,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../replay-evidence/gradle.log
+          ./gradlew --no-daemon --no-build-cache --rerun-tasks --dependency-verification strict :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest 2>&1 | tee ../replay-evidence/gradle.log
       - name: Record exact diagnostic APK hashes and test totals
         shell: bash
         run: |
