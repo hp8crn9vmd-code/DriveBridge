@@ -76,8 +76,9 @@ def main():
     tap("Waydroid x86 LAB",seconds=180)
     tap("Create Instance")
     tap("Create Instance",seconds=90,swipe=True)
-    tap("Waydroid x86 LAB",seconds=150)
-    tap("Launch",seconds=40)
+    # Home card repeats the instance name as its ROM label; use its distinct
+    # accessible play button, not ambiguous name coordinates.
+    tap("Start Waydroid x86 LAB",seconds=210)
     record("GUEST_LAUNCH_REQUESTED")
     # Debug app's own files only; use the exact boot marker documented by upstream.
     deadline = time.monotonic()+420
@@ -95,5 +96,10 @@ try:
     main()
 except Exception as exc:
     report["error"] = str(exc) if isinstance(exc,RuntimeError) else type(exc).__name__
+    # Only fixed labels and status counts, never full UI text or device identifiers.
+    try:
+        report["visible_known_labels"] = sorted({label for node in nodes() for label in (node.get("text"), node.get("content-desc")) if label in {"Instances", "ROMs", "New Instance", "Create Instance", "Start Waydroid x86 LAB", "Stop Waydroid x86 LAB", "Launch", "Stopped", "Running", "Booting…", "Error", "Back to instances", "Stop instance"}})
+    except Exception:
+        report["visible_known_labels"] = []
     record("STOPPED_WITHOUT_BOOT_EVIDENCE")
     sys.exit(1)
