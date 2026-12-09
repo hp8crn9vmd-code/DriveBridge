@@ -15,6 +15,11 @@ donors = {
 guest_preset = sys.argv[5] if len(sys.argv) > 5 else ("arm64" if abi == "arm64-v8a" else "android13")
 assert guest_preset in ("arm64", "android13")
 assert abi == "x86_64" or guest_preset == "arm64"
+resource_profile = sys.argv[6] if len(sys.argv) > 6 else "baseline"
+assert resource_profile in ("baseline", "nested-diagnostic")
+assert resource_profile == "baseline" or (abi == "x86_64" and guest_preset == "arm64")
+guest_ram = 4096 if resource_profile == "nested-diagnostic" else 2048
+guest_cpus = 4 if resource_profile == "nested-diagnostic" else 2
 EXPECTED = donors[abi]
 with apk.open("rb") as stream:
     assert hashlib.file_digest(stream, "sha256").hexdigest() == EXPECTED
@@ -27,7 +32,17 @@ if abi == "x86_64" and guest_preset == "arm64":
     s = preset_dest.read_text()
     old = '"arm64-v8a".equals(Build.SUPPORTED_ABIS[0])'
     assert s.count(old) == 1
-    preset_dest.write_text(s.replace(old, '"x86_64".equals(Build.SUPPORTED_ABIS[0])'))
+    s = s.replace(old, '"x86_64".equals(Build.SUPPORTED_ABIS[0])')
+    if resource_profile == "nested-diagnostic":
+        for old, new in (
+            ("machine.setMemory(2048);", "machine.setMemory(4096);"),
+            ("machine.setCpuNum(2);", "machine.setCpuNum(4);"),
+            ("saved.getMemory() != 2048", "saved.getMemory() != 4096 || saved.getCpuNum() != 4"),
+        ):
+            assert s.count(old) == 1
+            s = s.replace(old, new, 1)
+    preset_dest.write_text(s)
+    print("NESTED_LAB_RESOURCE_PROFILE", resource_profile, guest_ram, guest_cpus, flush=True)
 
 activity = java / "main/QubeActivity.java"
 s = activity.read_text()
@@ -79,6 +94,7 @@ if guest_preset == "arm64":
     s = s.replace("Prepare Android 13 LAB", "Prepare Android 17 ARM64 LAB")
     b = b.replace("Prepare complete Android 13", "Prepare Android 17 ARM64")
     b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import two verified ARM64 disks into private storage and create a 2048 MB offline research VM. Requires the pinned files in Download/DriveBridge-Android17-ARM64.")
+    b = b.replace("2048 MB offline research VM", f"{guest_ram} MB offline research VM ({guest_cpus} CPUs)")
     b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks and saved VM settings.")
 activity.write_text(s.replace(a, b, 1))
 # ARM64 lab-specific launch arguments, leaving other VMs and x86 unchanged.
@@ -95,7 +111,7 @@ if guest_preset == "arm64":
     assert s.count(a) == 1
     s = s.replace(a, b, 1)
     a = '            paramsList.add(machineOpt.toString());'
-    b = '            paramsList.add(machineOpt.toString() + (isDriveBridgeArm64Lab() ? ",gic-version=3,highmem=off" : ""));'
+    b = '            paramsList.add(machineOpt.toString() + (isDriveBridgeArm64Lab() ? ",gic-version=3,highmem=" + (getMachine().getMemory() > 3072 ? "on" : "off") : ""));'
     assert s.count(a) == 1
     s = s.replace(a, b, 1)
     a = '            String cache = QubeSettingsManager.getDiskCache(QubeApplication.getInstance());'

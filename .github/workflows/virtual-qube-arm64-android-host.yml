@@ -43,7 +43,7 @@ jobs:
       - name: Prepare actual source frontend and compile APK
         run: |
           set -euo pipefail
-          python3 tools/qube-lab/prepare-source-frontend.py upstream "$RUNNER_TEMP/qube-original.apk" tools/qube-lab/source/arm64/DriveBridgeLabPreset.java x86_64 arm64
+          python3 tools/qube-lab/prepare-source-frontend.py upstream "$RUNNER_TEMP/qube-original.apk" tools/qube-lab/source/arm64/DriveBridgeLabPreset.java x86_64 arm64 nested-diagnostic
           git -C upstream diff --check
           cd upstream
           chmod +x gradlew
@@ -85,6 +85,10 @@ jobs:
           git -C upstream diff > frontend-output/frontend.patch
           cp tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
           grep -F "captureDbGuestEvidence(generation);" upstream/qube-android-lib/src/main/java/com/max2idea/android/qube/main/QubeQGEActivity.java
+          cp upstream/qube-android-lib/src/main/java/com/max2idea/android/qube/machine/DriveBridgeLabPreset.java frontend-output/compiled-preset.java
+          grep -F "machine.setMemory(4096);" frontend-output/compiled-preset.java
+          grep -F "machine.setCpuNum(4);" frontend-output/compiled-preset.java
+          printf '%s\n' 'nested-diagnostic: 4096 MiB, 4 vCPUs, 2D, TCG; phone baseline unchanged' > frontend-output/resource-profile.txt
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
           (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
       - name: Verify and extract pinned Android 17 guest image

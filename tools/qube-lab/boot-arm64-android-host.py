@@ -183,6 +183,7 @@ def main():
         time.sleep(3)
     # Preserve only the named guest UART, not the host's general private files.
     # The APK is debug-only and the host is an authorized disposable emulator.
+    report["resource_profile"] = "nested-diagnostic-4096MiB-4vCPU"
     report["guest_serial_samples"] = []
     report["frame_hashes"] = []
     started=time.monotonic()
