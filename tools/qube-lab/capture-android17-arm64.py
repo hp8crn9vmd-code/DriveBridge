@@ -317,8 +317,29 @@ with (out/"qemu.log").open("wb") as log:
                                     before.save(out/"arm64-before-start.png")
                                     report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"after_frames":[]}
                                     save()
-                                    subprocess.run(["xdotool","windowfocus",win],check=True,timeout=5)
-                                    subprocess.run(["xdotool","mousemove","--window",win,"1130","687","click","1"],check=True,timeout=5)
+                                    # Direct absolute guest input, independent of SDL/X11 focus.
+                                    # Start remains guarded by the two reviewed pixel hashes.
+                                    mice=qmp("query-mice")
+                                    report["welcome_input"]["qmp_mice"]=mice
+                                    current_mice=[m for m in mice if m.get("current") and m.get("absolute")]
+                                    if len(current_mice)!=1:
+                                        raise RuntimeError("No unique active absolute guest pointer")
+                                    def absolute_axis(pixel,extent):
+                                        if not 0<=pixel<extent:raise ValueError("Input outside guest screen")
+                                        return round(pixel*32767/(extent-1))
+                                    x,y=absolute_axis(1130,1280),absolute_axis(687,800)
+                                    qmp("input-send-event",{"events":[
+                                        {"type":"abs","data":{"axis":"x","value":x}},
+                                        {"type":"abs","data":{"axis":"y","value":y}}]})
+                                    time.sleep(0.15)
+                                    qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":True}}]})
+                                    try:time.sleep(0.15)
+                                    finally:qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":False}}]})
+                                    report["welcome_input"]["transport"]="qmp-absolute"
+                                    report["welcome_input"]["guest_pixel"]=[1130,687]
+                                    report["welcome_input"]["normalized_pointer"]=[x,y]
+                                    save()
+                                    print("ARM64_QMP_ABSOLUTE_INPUT_ACKNOWLEDGED",flush=True)
                                     report["welcome_input"]["status"]="input_sent_visual_review_required"
                                     print("ARM64_GUEST_WELCOME_START_CLICK_SENT",flush=True)
                                     for delay in (3,10,30):
