@@ -157,6 +157,7 @@ public final class GuestPhoneLabActivity extends Activity {
         private final BufferedReader input;
         private final BufferedWriter output;
         private int id;
+        private boolean guestShutdownEvent;
         Qmp(LocalSocket s)throws Exception{
             socket=s;
             s.setSoTimeout(15000);
@@ -167,7 +168,13 @@ public final class GuestPhoneLabActivity extends Activity {
         private JSONObject receive()throws Exception{
             String line=input.readLine();
             require(line!=null && line.length()<=65536,"Invalid QMP response");
-            return new JSONObject(line);
+            JSONObject message=new JSONObject(line);
+            if("SHUTDOWN".equals(message.optString("event"))){
+                JSONObject data=message.optJSONObject("data");
+                if(data!=null && data.optBoolean("guest") &&
+                    "guest-shutdown".equals(data.optString("reason"))) guestShutdownEvent=true;
+            }
+            return message;
         }
         Object command(String name)throws Exception{return command(name,null);}
         Object command(String name,JSONObject arguments)throws Exception{
@@ -230,6 +237,38 @@ public final class GuestPhoneLabActivity extends Activity {
             command("input-send-event",new JSONObject().put("events",
                     new JSONArray().put(new JSONObject().put("type","btn").put("data",data))));
         }
+        /**
+         * Prefer a guest power request. The guest may ignore it; in that case
+         * a bounded fallback only stops QEMU, and must not be reported as an
+         * orderly Android shutdown. All commands stay on the session thread.
+         */
+        String finish(IBinder worker,boolean guestStarted)throws Exception{
+            if(!worker.isBinderAlive())return guestShutdownEvent?"GUEST_SHUTDOWN_EVENT":"WORKER_EXIT_WITHOUT_GUEST_SHUTDOWN_EVENT";
+            if(guestStarted){
+                try{
+                    command("system_powerdown");
+                    long until=SystemClock.elapsedRealtime()+30000L;
+                    while(!guestShutdownEvent && worker.isBinderAlive() &&
+                            SystemClock.elapsedRealtime()<until){
+                        JSONObject state=object("query-status");
+                        if("shutdown".equals(state.optString("status")))break;
+                        SystemClock.sleep(1000);
+                    }
+                }catch(Exception ignored){
+                    // An exiting QEMU may close its socket before the final
+                    // command reply. Native return is checked independently.
+                }
+            }
+            if(guestShutdownEvent)return "GUEST_SHUTDOWN_EVENT";
+            if(!worker.isBinderAlive())return "WORKER_EXIT_WITHOUT_GUEST_SHUTDOWN_EVENT";
+            try{
+                command("quit");
+                return guestStarted?"POWERDOWN_NOT_CONFIRMED_NATIVE_QUIT":"PRELAUNCH_NATIVE_QUIT";
+            }catch(Exception failure){
+                // Do not claim the fallback succeeded if the reply was lost.
+                return guestShutdownEvent?"GUEST_SHUTDOWN_EVENT":"NATIVE_STOP_ACK_NOT_OBSERVED";
+            }
+        }
         @Override public void close()throws IOException{socket.close();}
     }
     private String observe(Context app)throws Exception{
@@ -283,8 +322,10 @@ public final class GuestPhoneLabActivity extends Activity {
                 }catch(IOException e){candidate.close();SystemClock.sleep(300);}
             }
             require(connected!=null,"Native control endpoint did not become ready");
+            String stopMode="STOP_NOT_REQUESTED";
             try(LocalSocket closeSocket=connected; Qmp qmp=new Qmp(closeSocket)){
                 qmp.command("qmp_capabilities");
+                boolean guestStarted=false;
                 try{
                     JSONObject v=qmp.object("query-version").getJSONObject("qemu");
                     require(v.getInt("major")==11 && v.getInt("minor")==1 && v.getInt("micro")==3,"Unexpected QEMU version");
@@ -294,6 +335,7 @@ public final class GuestPhoneLabActivity extends Activity {
                         ((JSONArray)qmp.command("query-cpus-fast")).length()==2,"Guest resource readback mismatch");
                     if(!stop.get()){
                         qmp.command("cont");
+                        guestStarted=true;
                         require(qmp.object("query-status").getBoolean("running"),"Guest did not enter running state");
                         say("Native VM running (2 GiB / 2 vCPUs). Preview only; Android boot not verified.");
                         int generation=0;
@@ -327,14 +369,26 @@ public final class GuestPhoneLabActivity extends Activity {
                         }
                     }
                 }finally{
-                    if(binder.isBinderAlive())qmp.command("quit");
+                    inputReady.set(false);
+                    pendingTap.set(null);
+                    say("Requesting guest shutdown before native cleanup…");
+                    stopMode=qmp.finish(binder,guestStarted);
+                    try{
+                        java.nio.file.Files.writeString(new File(runtime,"phone-stop-evidence.json").toPath(),
+                            new JSONObject().put("stopMode",stopMode)
+                                .put("guestShutdownEventObserved","GUEST_SHUTDOWN_EVENT".equals(stopMode))
+                                .put("androidAppDataPersistenceVerified",false).toString()+"\n",
+                            java.nio.file.StandardOpenOption.CREATE_NEW);
+                    }catch(Exception evidenceFailure){
+                        android.util.Log.w("GuestPhoneLab","Cannot record shutdown evidence",evidenceFailure);
+                    }
                 }
             }
             require(died.await(180,TimeUnit.SECONDS),"Native checkpoint timeout");
             require(java.nio.file.Files.readString(new File(runtime,"native-clean-return.txt").toPath()).equals("VM shutdown\n") &&
                 java.nio.file.Files.readString(journal.toPath()).startsWith("DRIVEBRIDGE_ARM64_STORAGE_V1\nNATIVE_RETURN\n"),
                 "Native return/checkpoint not established");
-            return "Native engine stopped; storage checkpoint recorded. Android shutdown and app data persistence are not verified.";
+            return "Native checkpoint recorded. "+stopMode+". Android app data persistence is not verified.";
         }finally{app.unbindService(connection);}
     }
 }
