@@ -73,6 +73,7 @@ with (out/"qemu.log").open("wb") as log:
             report["theme_test"]={"status":"not_attempted"}
             report["finish_setup_test"]={"status":"not_attempted"}
             report["home_gesture_test"]={"status":"not_attempted"}
+            report["desktop_settings_test"]={"status":"not_attempted","desktop_match":False}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -526,6 +527,40 @@ with (out/"qemu.log").open("wb") as log:
                                 report["home_gesture_test"]["after_frames"].append({"file":filename,"regions_changed":tutorial_hashes(observed)!=expected})
                                 save()
                         save()
+                # Five independently reviewed desktop screenshots from artifact
+                # 16270603485 match these regions. Exclude the changing clock.
+                if (report["home_gesture_test"]["status"]=="input_sent_visual_review_required" and
+                    report["desktop_settings_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geometry=(out/"window-geometry.txt").read_text()
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def desktop_hashes(im):
+                            return tuple(hashlib.sha256(im.crop(rect).tobytes()).hexdigest() for rect in
+                                         ((60,43,118,113),(500,663,900,719),(300,180,520,350)))
+                        def desktop_frame():
+                            return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        expected=("1a4cbd364c0fd423a67bc1bbf834acec1736864c5ff96592d4f590b64da0d2a5",
+                                  "4b7ec66e81e5c6c7893d7932c18c96c3628fc149944f17eca072b69f86df04ba",
+                                  "8b0c02593b659a9947f228dedda1351b1a9dd0dcb421dc9ebd290ad4e8c708e9")
+                        current=desktop_frame()
+                        report["desktop_settings_test"]["last_candidate"]=list(desktop_hashes(current))
+                        if desktop_hashes(current)==expected:
+                            current.save(out/"desktop-verified-before-settings.png")
+                            report["desktop_settings_test"]={"status":"desktop_matched","desktop_match":True,"frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            # Actual Settings gear center: (858, 692) in reviewed 1280x720 frame.
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"858","692","click","1"],check=True,timeout=5)
+                            report["desktop_settings_test"]["status"]="input_sent_visual_review_required"
+                            print("FULL_GUEST_DESKTOP_SETTINGS_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20,60):
+                                time.sleep(seconds)
+                                observed=desktop_frame()
+                                filename=f"after-desktop-settings-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["desktop_settings_test"]["after_frames"].append({"file":filename,"regions_changed":desktop_hashes(observed)!=expected})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -557,6 +592,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Finish setup page transition not observed")
             if report["home_gesture_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["home_gesture_test"].get("after_frames",[])):
                 raise RuntimeError("Reviewed home gesture transition not observed")
+            if report["desktop_settings_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["desktop_settings_test"].get("after_frames",[])):
+                raise RuntimeError("Reviewed desktop Settings input transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
