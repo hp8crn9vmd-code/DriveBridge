@@ -1,0 +1,51 @@
+name: Android 17 guest bitmap to production video encoder
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-guest-bitmap-runtime.yml'
+      - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestBitmapSurfaceWriter.kt'
+      - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestBitmapSurfaceProbe.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build actual DriveBridge debug and instrumentation APKs
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Prepare emulator
+        run: |
+          mkdir -p guest-bitmap-evidence
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          channel: stable
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/qube-lab/test-guest-bitmap-runtime.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guest-bitmap-runtime-evidence
+          path: guest-bitmap-evidence/
+          if-no-files-found: warn

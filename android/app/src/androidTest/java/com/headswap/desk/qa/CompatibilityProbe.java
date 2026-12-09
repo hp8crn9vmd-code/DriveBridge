@@ -37,6 +37,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("vdm-gates".equals(probe)) { VirtualDeviceGateProbe.run(this); return; }
         if ("av-playout".equals(probe)) { AvPlayoutProbe.run(this); return; }
         if ("surface-timing".equals(probe)) { SurfaceTimingProbe.run(this); return; }
+        if ("guest-bitmap-surface".equals(probe)) { GuestBitmapSurfaceProbe.run(this); return; }
         if ("wireless-opt-out".equals(probe)) { WirelessOptOutProbe.run(this); return; }
         if ("branding".equals(probe)) { BrandingProbe.run(this); return; }
         if ("media-artwork".equals(probe)) { MediaArtworkProbe.run(this); return; }
