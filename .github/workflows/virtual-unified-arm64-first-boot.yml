@@ -57,6 +57,7 @@ jobs:
             sleep "$((60 * attempt))"
           done
           exit 1
+      # Full rerun after verified private-storage initialization fix (4a2da15).
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
