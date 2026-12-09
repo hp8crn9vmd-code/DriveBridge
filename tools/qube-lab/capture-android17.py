@@ -67,6 +67,7 @@ with (out/"qemu.log").open("wb") as log:
             report["datetime_test"]={"status":"not_attempted"}
             report["restore_test"]={"status":"not_attempted"}
             report["location_test"]={"status":"not_attempted"}
+            report["features_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -306,6 +307,50 @@ with (out/"qemu.log").open("wb") as log:
                                 report["location_test"]["after_frames"].append({"file":filename,"regions_changed":location_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Exact screenshot fingerprints from after-location-20s.png,
+                # verified independently in artifact 16257788014.
+                if (report["location_test"]["status"]=="input_sent_visual_review_required" and
+                    report["features_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geom=out/"window-geometry.txt"
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def shot():
+                            return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        def features_hashes(im):
+                            return (hashlib.sha256(im.crop((42,119,360,172)).tobytes()).hexdigest(),
+                                    hashlib.sha256(im.crop((665,650,1260,719)).tobytes()).hexdigest())
+                        current=shot()
+                        candidate=features_hashes(current)
+                        option=hashlib.sha256(current.crop((665,100,1260,300)).tobytes()).hexdigest()
+                        report["features_test"]["last_candidate"]=list(candidate)+[option]
+                        if candidate==("18bc098ee06db114bea87defcde05dcbda0664f2f3d8e24e80669c3144196f2c",
+                                       "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532") and option=="ce0a0d80065cdeb64ec0489d62cfe52c7446cb20908f7961716dfe459a5117ba":
+                            current.save(out/"before-features.png")
+                            report["features_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            # Opt out of optional diagnostic uploads in this account-free LAB.
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"1190","180","click","1"],check=True,timeout=5)
+                            time.sleep(2)
+                            changed=shot()
+                            changed.save(out/"features-after-opt-out.png")
+                            new_option=hashlib.sha256(changed.crop((665,100,1260,300)).tobytes()).hexdigest()
+                            report["features_test"]["toggle_region_changed"]=new_option!=option
+                            if features_hashes(changed)!=candidate or new_option==option:
+                                raise RuntimeError("Unexpected features page state after diagnostic opt-out input")
+                            print("GUEST_DIAGNOSTICS_OPT_OUT_INPUT_SENT_REVIEW_REQUIRED",flush=True)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            report["features_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_FEATURES_NEXT_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=shot()
+                                filename=f"after-features-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["features_test"]["after_frames"].append({"file":filename,"regions_changed":features_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -325,6 +370,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Restore skip transition not observed")
             if report["location_test"]["status"]=="not_attempted" or not any(f["regions_changed"] for f in report["location_test"].get("after_frames",[])):
                 raise RuntimeError("Location page transition not observed")
+            if report["features_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["features_test"].get("after_frames",[])):
+                raise RuntimeError("Features page transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
