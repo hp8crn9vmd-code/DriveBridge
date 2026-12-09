@@ -6,6 +6,14 @@ on:
       - '.github/workflows/virtual-android17-baseline.yml'
       - 'tools/qube-lab/capture-android17.py'
   workflow_dispatch:
+    inputs:
+      boot_media:
+        description: Disposable LAB boot medium
+        type: choice
+        options:
+          - writable-usb
+          - readonly-iso
+        default: writable-usb
 permissions:
   contents: read
 jobs:
@@ -14,6 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
+      BOOT_MEDIA: ${{ inputs.boot_media || 'writable-usb' }}
       ISO_NAME: lineage-pc-microg-20261208-1001.iso
       ISO_SHA256: fee8b5e457c646f7b6f2f0c8cfe3463f3fae733f8f9056ae86ca90acbe5b17a3
     steps:
@@ -54,13 +63,18 @@ jobs:
       - name: Prepare Linux host virtualization tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-gui ovmf xvfb xauth python3-pil libgl1-mesa-dri xorriso xdotool x11-utils
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-system-gui ovmf xvfb xauth python3-pil libgl1-mesa-dri xorriso xdotool x11-utils fdisk dosfstools mtools
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           test -r /dev/kvm && test -w /dev/kvm
           qemu-system-x86_64 --version > android17-evidence/qemu-version.txt
-      - name: Record actual guest setup screen and test verified Start action
+      - name: Prepare and verify disposable writable virtual USB
+        if: env.BOOT_MEDIA == 'writable-usb'
+        run: |
+          set -euo pipefail
+          python3 tools/qube-lab/prepare-x86-writable-media.py "$RUNNER_TEMP/$ISO_NAME" "$RUNNER_TEMP/db-writable-lab.img" android17-evidence/writable-media
+      - name: Record actual guest setup, desktop and Settings from selected boot medium
         run: |
           set -euo pipefail
           xorriso -indev "$RUNNER_TEMP/$ISO_NAME" -report_el_torito plain > android17-evidence/iso-boot.txt 2>&1
@@ -69,7 +83,21 @@ jobs:
           test -r "$code" && test -r "$vars"
           cp "$vars" "$RUNNER_TEMP/OVMF_VARS.fd"
           python3 -m py_compile tools/qube-lab/capture-android17.py
-          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17.py "$RUNNER_TEMP/$ISO_NAME" "$code" "$RUNNER_TEMP/OVMF_VARS.fd"
+          media="$RUNNER_TEMP/$ISO_NAME"
+          export DB_X86_WRITABLE_LAB=0
+          if test "$BOOT_MEDIA" = writable-usb; then
+            media="$RUNNER_TEMP/db-writable-lab.img"
+            export DB_X86_WRITABLE_LAB=1
+          fi
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17.py "$media" "$code" "$RUNNER_TEMP/OVMF_VARS.fd"
+      - name: Inspect writable guest volume after shutdown
+        if: always() && env.BOOT_MEDIA == 'writable-usb'
+        run: |
+          set -euo pipefail
+          disk="$RUNNER_TEMP/db-writable-lab.img"
+          if test -f "$disk"; then
+            mdir -i "$disk@@1048576" -/ ::/ > android17-evidence/post-boot-fat-tree.txt 2>&1
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

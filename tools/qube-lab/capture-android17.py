@@ -11,6 +11,12 @@ import time
 
 iso=pathlib.Path(sys.argv[1]).resolve()
 out=pathlib.Path("android17-evidence").resolve()
+writable=os.environ.get("DB_X86_WRITABLE_LAB")=="1"
+if writable:
+    if not iso.is_file() or iso.suffix!=".img" or iso.stat().st_size!=8*1024**3:
+        raise RuntimeError("Expected prepared 8 GiB regular LAB image")
+    if iso.parent!=pathlib.Path(os.environ["RUNNER_TEMP"]).resolve():
+        raise RuntimeError("Writable media must be disposable runner-local image")
 out.mkdir(exist_ok=True)
 work=pathlib.Path(os.environ["RUNNER_TEMP"])/"android17-vm"
 work.mkdir(exist_ok=True)
@@ -25,12 +31,16 @@ cmd=["qemu-system-x86_64","-enable-kvm","-cpu","host","-smp","4","-m","6144",
      "-device","qemu-xhci","-device","usb-tablet","-device","usb-kbd",
      "-nic","none","-drive",f"if=pflash,format=raw,readonly=on,file={sys.argv[2]}",
      "-drive",f"if=pflash,format=raw,file={sys.argv[3]}",
-     "-drive",f"file={iso},media=cdrom,readonly=on","-boot","d",
+     * (["-drive",f"if=none,id=dbpersist,format=raw,file={iso},cache=writeback",
+         "-device","usb-storage,drive=dbpersist,bootindex=1"] if writable else
+        ["-drive",f"file={iso},media=cdrom,readonly=on","-boot","d"]),
      "-qmp",f"unix:{sock},server=on,wait=off","-serial",f"file:{out/'serial.log'}",
      "-monitor","none","-no-reboot"]
 report={"scope":"Linux x86_64 KVM guest baseline only; not nested Android host or ARM64 proof",
         "guest_claim":"Android 17 by upstream; runtime SDK not yet independently verified",
-        "memory_mib":6144,"vcpus":4,"network":"none","frames":[],"boot_verified":False}
+        "memory_mib":6144,"vcpus":4,"network":"none","frames":[],"boot_verified":False,
+        "boot_media":"verified-writable-usb" if writable else "immutable-readonly-iso",
+        "persistence_verified":False,"production_eligible":False}
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -601,6 +611,23 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Reviewed home gesture transition not observed")
             if report["desktop_settings_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["desktop_settings_test"].get("after_frames",[])):
                 raise RuntimeError("Reviewed desktop Settings input transition not observed")
+            if writable:
+                # Request orderly ACPI poweroff after the normal UI test. Never
+                # classify SIGTERM or forced reset as a clean guest shutdown.
+                report["guest_shutdown"]={"requested":True,"confirmed":False}
+                save()
+                qmp("system_powerdown")
+                try:
+                    proc.wait(timeout=90)
+                    report["guest_shutdown"]["confirmed"]=(proc.returncode==0)
+                    report["guest_shutdown"]["exit_code"]=proc.returncode
+                except subprocess.TimeoutExpired:
+                    report["guest_shutdown"]["error"]="ACPI poweroff did not exit within 90 seconds"
+                save()
+                if not report["guest_shutdown"]["confirmed"]:
+                    raise RuntimeError("Writable guest clean shutdown not confirmed")
+                print("WRITABLE_GUEST_POWERDOWN_CONFIRMED_REBOOT_STILL_REQUIRED",flush=True)
+
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
