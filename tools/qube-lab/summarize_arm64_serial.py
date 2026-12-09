@@ -40,6 +40,22 @@ def summarize(log):
             restarts.append({"old_pid":death["pid"],"new_pid":later["pid"],
                              "killed_seconds":death["seconds"],"new_start_seconds":later["seconds"],
                              "restart_delay_seconds":round(later["seconds"]-death["seconds"],6)})
+    # Correlate actual watchdog CPU backtraces and later Zygote deaths,
+    # not SELinux audit mentions. A time association is not a causal proof.
+    traces=process_events(r"\bPID: (\d+) Comm: watchdog\b")
+    correlations=[]
+    for death in killed:
+        preceding=[t for t in traces if 0<=death["seconds"]-t["seconds"]<=15]
+        if preceding:
+            trace=max(preceding,key=lambda t:t["seconds"])
+            correlations.append({"zygote_pid":death["pid"],"watchdog_pid":trace["pid"],
+                "watchdog_seconds":trace["seconds"],"death_seconds":death["seconds"],
+                "delay_seconds":round(death["seconds"]-trace["seconds"],6)})
+    from collections import Counter
+    lazy_failures=Counter()
+    for line in lines:
+        match=re.search(r"Tried to start aidl service (.*?) as a lazy service, but was unable",line)
+        if match:lazy_failures[match.group(1)]+=1
     trace_only=events(r"\bComm: watchdog\b")
     denials=events(r"avc:.*denied.*comm=\"watchdog\"")
     if len(restarts)>=2:
@@ -61,6 +77,10 @@ def summarize(log):
         "system_server_exit_events":exits,
         "watchdog_access_denial_count":len(denials),
         "watchdog_kernel_trace_count":len(trace_only),
+        "watchdog_trace_before_zygote_death":correlations,
+        "watchdog_correlation_window_seconds":15,
+        "lazy_aidl_service_start_failure_counts":dict(lazy_failures),
+        "causal_qualification":"Watchdog traces preceding SIGKILL and unavailable services are observations, not a verified blocked thread or root cause.",
         "cause_verified":False,
         "boot_completed_action_seconds":completed,
         "zygote_sigkill_seconds":kills,
@@ -99,6 +119,28 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(d["system_server_exit_events"],[{"pid":2207,"seconds":940.711240}])
         self.assertFalse(d["cause_verified"])
         self.assertFalse(d["stable_boot_verified"])
+    def test_run6_watchdog_correlation(self):
+        # Exact PID/time pairs observed in run 48348149275.
+        log="\n".join([
+            "[ 216.677329][ T752] CPU: 2 UID: 1000 PID: 752 Comm: watchdog Not tainted",
+            "[ 217.929092][ T1] init: Service 'zygote' (pid 518) received SIGKILL",
+            "[ 350.290322][ T1237] CPU: 2 UID: 1000 PID: 1237 Comm: watchdog Not tainted",
+            "[ 352.729084][ T1] init: Service 'zygote' (pid 1139) received SIGKILL",
+            "[ 781.119919][ T1729] CPU: 3 UID: 1000 PID: 1729 Comm: watchdog Not tainted",
+            "[ 787.031936][ T1] init: Service 'zygote' (pid 1561) received SIGKILL",
+            "servicemanager: Tried to start aidl service activity as a lazy service, but was unable.",
+            "servicemanager: Tried to start aidl service activity as a lazy service, but was unable.",
+        ])
+        d=summarize(log)
+        self.assertEqual([x["delay_seconds"] for x in d["watchdog_trace_before_zygote_death"]],
+                         [1.251763,2.438762,5.912017])
+        self.assertEqual(d["lazy_aidl_service_start_failure_counts"],{"activity":2})
+        self.assertFalse(d["cause_verified"])
+    def test_no_correlation_for_distant_trace_or_audit(self):
+        d=summarize("[ 10.0] CPU: 0 UID: 1000 PID: 1 Comm: watchdog\n"
+                    "[ 29.5] avc: denied comm=\"watchdog\"\n"
+                    "[ 30.0] init: Service 'zygote' (pid 12) received SIGKILL")
+        self.assertEqual(d["watchdog_trace_before_zygote_death"],[])
     def test_denial_not_watchdog_kill(self):
         d=summarize('[ 190.533922][ T225] type=1400 audit: avc: denied { read } for comm="watchdog"')
         self.assertEqual(d["watchdog_access_denial_count"],1)
