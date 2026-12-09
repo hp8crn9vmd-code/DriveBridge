@@ -19,6 +19,8 @@ curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 \
     https://github.com/rhn-1k/QubeVM/releases/download/7.1.6/qube-q11.1.3-android-arm64-v8a-release.apk
 echo "37c633b161182e7c600f8401f74429ef6914abb6bef293ab67fb9d72916cb727  $work/qube.apk" | sha256sum -c -
 python3 tools/qube-lab/stage-native-load-lab.py "$work/qube.apk" "$work/qube-source" android/app "$evidence" arm64-v8a
+# Explicit opt-in is compiled only into this manual, disposable phone LAB build.
+printf 'foreground-only ARM64 debug LAB\n' > android/app/src/debug/assets/allow-phone-arm64-lab
 cd android
 for attempt in 1 2 3; do
     log="$evidence/gradle-attempt-$attempt.log"
@@ -42,6 +44,8 @@ apk,out=map(pathlib.Path,sys.argv[1:])
 roms=json.loads((out/"rom-inventory.json").read_text())["roms"]
 with zipfile.ZipFile(apk) as z:
     members=z.namelist()
+    if members.count("assets/allow-phone-arm64-lab")!=1:
+        raise RuntimeError("Missing explicit phone LAB opt-in asset")
     actual={n.split("/")[1] for n in members if n.startswith("lib/") and n.endswith(".so")}
     if actual!={"arm64-v8a"}:
         raise RuntimeError("Unexpected APK ABI set: "+str(actual))
@@ -67,7 +71,7 @@ with zipfile.ZipFile(apk) as z:
     "firmware_assets_verified":len(firmware),"user_import_runtime_verified":False,
     "phone_runtime_verified":False,"stable_guest_boot_verified":False,
     "distribution_authorized":False,
-    "note":"Debug-only build. Native worker remains emulator-gated; no combined APK upload."
+    "note":"Debug-only explicit foreground ARM64 phone LAB gate; no phone execution or combined APK upload in CI."
 },indent=2)+"\n")
 PY
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Android SDK required}}"
