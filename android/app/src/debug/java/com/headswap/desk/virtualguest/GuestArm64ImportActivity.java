@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class GuestArm64ImportActivity extends Activity {
     private static final int PICK_IMAGE=714;
     private final AtomicBoolean cancelled=new AtomicBoolean();
-    private Button select,cancel;
+    private Button select,cancel,open;
     private TextView status;
     private ProgressBar progress;
     private boolean importing;
@@ -40,6 +40,11 @@ public final class GuestArm64ImportActivity extends Activity {
         cancel.setText("Cancel import");
         cancel.setVisibility(View.GONE);
         root.addView(cancel);
+        open=new Button(this);
+        open.setText("Open Android VM LAB");
+        open.setEnabled(false);
+        root.addView(open);
+        open.setOnClickListener(v->startActivity(new Intent(this,GuestPhoneLabActivity.class)));
         setContentView(root);
         refresh();
         select.setOnClickListener(v->{
@@ -68,13 +73,20 @@ public final class GuestArm64ImportActivity extends Activity {
         return java.nio.file.Files.exists(new File(getFilesDir(),"arm64-first-boot").toPath(),
                 java.nio.file.LinkOption.NOFOLLOW_LINKS);
     }
+    private boolean phoneLabEnabled() {
+        try{return Build.VERSION.SDK_INT==37 && android.os.Process.is64Bit() &&
+                java.util.Arrays.asList(getAssets().list("")).contains("allow-phone-arm64-lab");}
+        catch(Exception e){return false;}
+    }
+    @Override protected void onResume(){super.onResume();if(!importing)refresh();}
     private void refresh() {
         boolean ready=supported();
         boolean existing=exists();
         select.setEnabled(ready&&!existing&&!importing);
+        open.setEnabled(ready&&existing&&!importing&&phoneLabEnabled());
         status.setText(!ready?"ARM64 LAB package with verified firmware required."
-                :existing?"Guest storage already exists. Import cannot overwrite it."
-                :"Choose the original pinned LineageOS 24 ARM64 UTM ZIP. At least 5 GiB of free space is required. Import only; native phone execution is not yet enabled.");
+                :existing?"Guest storage already exists. Open the experimental VM LAB if enabled."
+                :"Choose the original pinned LineageOS 24 ARM64 UTM ZIP. At least 5 GiB of free space is required. Import preserves verified files; only explicit LAB builds permit foreground phone execution.");
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -99,7 +111,7 @@ public final class GuestArm64ImportActivity extends Activity {
                     progress.setProgress((int)(1000L*done/total));
                 }));
                 success=true;
-                message="Verified guest storage committed. Native phone boot remains disabled in this LAB build.";
+                message="Verified guest storage committed. Open the VM LAB if enabled.";
             }catch(Exception failure){
                 message=cancelled.get()?"Import cancelled. No existing guest overwritten."
                         :"Import failed: "+String.valueOf(failure.getMessage());
@@ -111,6 +123,7 @@ public final class GuestArm64ImportActivity extends Activity {
                 importing=false;
                 cancel.setVisibility(View.GONE);
                 select.setEnabled(supported()&&!exists());
+                open.setEnabled(complete&&supported()&&exists()&&phoneLabEnabled());
                 progress.setProgress(complete?1000:0);
                 status.setText(text);
             });
