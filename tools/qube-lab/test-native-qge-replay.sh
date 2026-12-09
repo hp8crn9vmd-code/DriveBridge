@@ -17,3 +17,5 @@ grep -F 'INSTRUMENTATION_RESULT: binderParcel=PASS 13/13' qge-replay-evidence/in
 if grep -F 'INSTRUMENTATION_RESULT: error=' qge-replay-evidence/instrumentation.txt; then exit 1; fi
 adb exec-out run-as com.headswap.desk cat files/qge-replay.h264 > qge-replay-evidence/qge-replay.h264
 /usr/bin/python3 tools/qube-lab/verify-native-qge-replay.py native-qge-input qge-replay-evidence qge-replay-evidence/qge-replay.h264
+adb exec-out run-as com.headswap.desk cat files/qge-carlife.h264 > qge-replay-evidence/qge-carlife.h264
+/usr/bin/python3 tools/qube-lab/verify-native-qge-replay.py native-qge-input qge-replay-evidence/carlife-wire qge-replay-evidence/qge-carlife.h264

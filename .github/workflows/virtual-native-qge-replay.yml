@@ -7,6 +7,7 @@ on:
       - 'tools/qube-lab/verify-native-qge-replay.py'
       - 'tools/qube-lab/test-native-qge-replay.sh'
       - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestQgeReplayProbe.kt'
+      - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestCarLifeReplay.kt'
       - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestFramebufferPump.kt'
       - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestQgeBinderSource.kt'
       - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestFrameHeader.java'

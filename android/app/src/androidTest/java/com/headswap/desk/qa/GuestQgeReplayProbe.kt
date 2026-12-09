@@ -21,16 +21,19 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object GuestQgeReplayProbe {
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
+        val frames = mutableListOf<Bitmap>()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT == 37)
             result.putString("binderParcel", GuestQgeParcelChecks.run())
             val input = File(test.targetContext.filesDir, "qge-replay")
-            val frames = (0..2).map { index ->
+            for (index in 0..2) {
                 val file = File(input, "input-$index.png")
                 check(file.isFile && file.length() in 1..20_000_000)
-                checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
+                val frame = checkNotNull(BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
-                })).also { check(it.width == 1280 && it.height == 800 && it.config == Bitmap.Config.ARGB_8888) }
+                }))
+                frames.add(frame)
+                check(frame.width == 1280 && frame.height == 800 && frame.config == Bitmap.Config.ARGB_8888)
             }
             val stream = ByteArrayOutputStream()
             val lock = Any()
@@ -101,17 +104,19 @@ internal object GuestQgeReplayProbe {
                 }
             } finally {
                 codec.stop()
-                frames.forEach { it.recycle() }
             }
             check(configs.get() > 0 && count.get() >= 3 && errors.get()==null)
             val bytes = synchronized(lock) { stream.toByteArray() }
             File(test.targetContext.filesDir,"qge-replay.h264").writeBytes(bytes)
             result.putInt("encodedFrames",count.get())
             result.putInt("encodedBytes",bytes.size)
+            val packets = GuestCarLifeReplay.run(frames, File(test.targetContext.filesDir, "qge-carlife.h264"))
+            result.putInt("carLifeVideoPackets", packets)
             result.putString("outcome","QGE_REPLAY_ENCODED_REQUIRES_INDEPENDENT_DECODE")
         } catch (failure: Throwable) {
             result.putString("error",android.util.Log.getStackTraceString(failure))
         } finally {
+            frames.forEach { it.recycle() }
             test.finish(if (result.containsKey("error")) Activity.RESULT_CANCELED else Activity.RESULT_OK,result)
         }
     }
