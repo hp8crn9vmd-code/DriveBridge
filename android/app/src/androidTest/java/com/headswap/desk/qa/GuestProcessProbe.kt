@@ -184,9 +184,44 @@ internal object GuestProcessProbe {
                     check(evidence.mkdir())
                     val digests=linkedSetOf<String>()
                     var captured=0
+                    // Run 8 emitted a real boot-completed init action at guest
+                    // 1079.73s, less than two minutes before our old fixed cutoff.
+                    // Observe ten further minutes after the first such action,
+                    // never equating it with the launcher or stable Android.
+                    // The baseline's 20-minute contract remains unchanged.
+                    val serial=java.io.File(context.filesDir,"arm64-first-boot/guest-uart.log")
+                    var serialOffset=0L
+                    var incompleteLine=""
+                    var firstBootSample=-1
+                    var lastSample=40
+                    var i=0
+                    val observationStart=SystemClock.elapsedRealtime()
+                    fun inspectBootAction(sample:Int) {
+                        if(!diagnostic || firstBootSample>=0 || !serial.isFile)return
+                        java.io.RandomAccessFile(serial,"r").use { file ->
+                            check(file.length()>=serialOffset) { "Guest UART unexpectedly truncated" }
+                            file.seek(serialOffset)
+                            // Bound each read and retain an incomplete trailing line.
+                            val count=minOf(file.length()-serialOffset,1024L*1024).toInt()
+                            if(count==0)return
+                            val data=ByteArray(count)
+                            file.readFully(data)
+                            serialOffset+=count
+                            val lines=(incompleteLine+String(data,Charsets.UTF_8)).split('\n')
+                            incompleteLine=lines.last().takeLast(4096)
+                            if(lines.dropLast(1).any { line ->
+                                Regex("^\\[\\s*\\d+(?:\\.\\d+)?\\].*init: processing action \\(sys\\.boot_completed=1\\) from ").containsMatchIn(line)
+                            }) {
+                                firstBootSample=sample
+                                lastSample=minOf(70,maxOf(40,sample+20))
+                                result.putInt("firstBootActionSample",sample)
+                                result.putInt("plannedLastSample",lastSample)
+                                result.putLong("bootActionObservedAtHostMs",SystemClock.elapsedRealtime()-observationStart)
+                            }
+                        }
+                    }
                     try {
-                        // 20 minutes maximum; save bounded guest frames, not phone screenshots.
-                        for(i in 0..40) {
+                        while(i<=lastSample) {
                             check(binder.isBinderAlive)
                             val state=command("query-status")
                             check(state.getBoolean("running")) { state.toString() }
@@ -206,8 +241,14 @@ internal object GuestProcessProbe {
                                 }
                             }
                             result.putInt("distinctGuestFrames",captured)
-                            if(i<40)SystemClock.sleep(30000)
+                            inspectBootAction(i)
+                            result.putInt("lastObservedSample",i)
+                            result.putLong("observationElapsedMs",SystemClock.elapsedRealtime()-observationStart)
+                            if(firstBootSample>=0)result.putInt("postBootActionSamples",i-firstBootSample)
+                            if(i<lastSample)SystemClock.sleep(30000)
+                            i++
                         }
+                        result.putString("bootActionObservedDuringCapture",(firstBootSample>=0).toString())
                         check(captured>=2) { "No changing native guest framebuffer" }
                     } finally {
                         // This is a disposable first-boot observation, not a clean
