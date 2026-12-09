@@ -51,25 +51,31 @@ public final class GuestArm64FirstBoot {
     }
     /** Run only before the first launch, on a private directory owned exclusively by the VM worker. */
     public static String[] verifiedArguments(Path privateFiles,Path privateCache) throws Exception {
+        return verifiedArguments(privateFiles,privateCache,false);
+    }
+    static String[] verifiedArguments(Path privateFiles,Path privateCache,boolean diagnostic) throws Exception {
         Path files=directory(privateFiles);
         Path cache=directory(privateCache);
         if(files.equals(cache) || files.startsWith(cache) || cache.startsWith(files))
             throw new IOException("Separate data and runtime directories required");
         for(int i=0;i<NAMES.length;i++)verify(files,NAMES[i],LENGTHS[i],DIGESTS[i]);
-        return arguments(files,cache);
+        return arguments(files,cache,files.resolve("guest-uart.log"),diagnostic);
     }
     // Only the immutable firmware is compared to its original digest on resume.
     static void verifyImmutableFirmware(Path files) throws Exception {
         verify(files,NAMES[2],LENGTHS[2],DIGESTS[2]);
     }
     static String[] resumeArguments(Path files,Path cache) throws IOException {
-        return arguments(files,cache,cache.resolve("guest-uart.log"));
+        return arguments(files,cache,cache.resolve("guest-uart.log"),false);
     }
     // Kept package-private: tests exercise argument construction without faking pinned input hashes.
     static String[] arguments(Path files,Path cache) throws IOException {
-        return arguments(files,cache,files.resolve("guest-uart.log"));
+        return arguments(files,cache,files.resolve("guest-uart.log"),false);
     }
-    private static String[] arguments(Path files,Path cache,Path serial) throws IOException {
+    static String[] diagnosticArguments(Path files,Path cache) throws IOException {
+        return arguments(files,cache,files.resolve("guest-uart.log"),true);
+    }
+    private static String[] arguments(Path files,Path cache,Path serial,boolean diagnostic) throws IOException {
         directory(files);directory(cache);
         if(files.equals(cache) || files.startsWith(cache) || cache.startsWith(files))
             throw new IOException("Separate data and runtime directories required");
@@ -77,8 +83,8 @@ public final class GuestArm64FirstBoot {
         if(socket.toString().length()>=104 || Files.exists(socket,LinkOption.NOFOLLOW_LINKS)
                 || Files.exists(serial,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Stale or invalid runtime endpoint");
-        return new String[]{LIB,"-machine","virt,gic-version=3,highmem=off",
-            "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp","2","-m","2048",
+        return new String[]{LIB,"-machine",diagnostic?"virt,gic-version=3,highmem=on":"virt,gic-version=3,highmem=off",
+            "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp",diagnostic?"4":"2","-m",diagnostic?"4096":"2048",
             "-nodefaults","-display","qube-qge","-device","virtio-gpu-pci",
             "-device","qemu-xhci","-device","usb-kbd","-device","usb-tablet",
             "-device","virtio-rng-pci","-device","virtio-serial",
