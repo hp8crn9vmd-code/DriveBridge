@@ -223,6 +223,8 @@ with (out/"qemu.log").open("wb") as log:
             receive();qmp("qmp_capabilities")
             from PIL import Image, ImageGrab
             report["capture_errors"]=[]
+            welcome_enabled=os.environ.get("DB_ARM64_WELCOME_INPUT")=="1"
+            report["welcome_input"]={"status":"not_attempted" if welcome_enabled else "disabled"}
             report["observations"]=[]
             report["qemu_machine"]=machine
             report["cpu_model"]=cpu
@@ -268,10 +270,49 @@ with (out/"qemu.log").open("wb") as log:
                 if i in (0,5,15,30,60,samples-1):
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
+                # Normal setup interaction only, on the exact reviewed ARM64 welcome page.
+                if welcome_enabled and report["welcome_input"]["status"]=="not_attempted" and method=="xvfb_qemu_window":
+                    import re
+                    windows=subprocess.run(["xdotool","search","--onlyvisible","--name",
+                        "^QEMU \\(DriveBridge ARM64 Android 17 LAB(-0)?\\)$"],
+                        capture_output=True,text=True,timeout=5).stdout.split()
+                    if len(windows)==1:
+                        win=windows[0]
+                        geometry=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                        fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
+                        if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
+                            x,y,width,height=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
+                            if (width,height)==(1280,800) and x+width<=2560 and y+height<=1440:
+                                def welcome_shot():
+                                    return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((x,y,x+width,y+height))
+                                def welcome_hashes(img):
+                                    return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
+                                                 for r in ((45,665,660,740),(1028,635,1238,741)))
+                                before=welcome_shot()
+                                expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
+                                          "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
+                                if welcome_hashes(before)==expected:
+                                    before.save(out/"arm64-before-start.png")
+                                    report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"after_frames":[]}
+                                    save()
+                                    subprocess.run(["xdotool","windowfocus",win],check=True,timeout=5)
+                                    subprocess.run(["xdotool","mousemove","--window",win,"1130","687","click","1"],check=True,timeout=5)
+                                    report["welcome_input"]["status"]="input_sent_visual_review_required"
+                                    print("ARM64_GUEST_WELCOME_START_CLICK_SENT",flush=True)
+                                    for delay in (3,10,30):
+                                        time.sleep(delay)
+                                        observed=welcome_shot()
+                                        name=f"arm64-after-start-{delay}s.png"
+                                        observed.save(out/name)
+                                        report["welcome_input"]["after_frames"].append({"file":name,"regions_changed":welcome_hashes(observed)!=expected})
+                                        save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
                 save()
+            if welcome_enabled and (report["welcome_input"]["status"]!="input_sent_visual_review_required" or
+                not any(f["regions_changed"] for f in report["welcome_input"].get("after_frames",[]))):
+                raise RuntimeError("Reviewed ARM64 welcome page transition not observed")
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
             report["outcome"]="STATIC_DISPLAY_BOOT_UNVERIFIED" if report["distinct_frames"]<=1 else "CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             print("ARM64_DISTINCT_FRAMES",report["distinct_frames"],flush=True)
