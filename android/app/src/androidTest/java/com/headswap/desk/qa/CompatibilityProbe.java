@@ -41,6 +41,7 @@ public final class CompatibilityProbe extends Instrumentation {
         if ("guest-qge-replay".equals(probe)) { GuestQgeReplayProbe.run(this); return; }
         if ("guest-qge-live".equals(probe)) { GuestQgeLiveProbe.run(this); return; }
         if ("guest-process".equals(probe)) { GuestProcessProbe.run(this); return; }
+        if ("guest-arm64-first-boot".equals(probe)) { GuestProcessProbe.runArm64FirstBoot(this); return; }
         if ("wireless-opt-out".equals(probe)) { WirelessOptOutProbe.run(this); return; }
         if ("branding".equals(probe)) { BrandingProbe.run(this); return; }
         if ("media-artwork".equals(probe)) { MediaArtworkProbe.run(this); return; }
