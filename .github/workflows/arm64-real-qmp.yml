@@ -1,0 +1,25 @@
+name: Real QEMU ARM64 input smoke test
+on:
+  push:
+    branches:
+      - fix/arm64-framework-recovery-evidence
+    paths:
+      - tools/qube-lab/test-arm64-real-qmp.py
+      - tools/qube-lab/capture-android17-arm64.py
+      - .github/workflows/arm64-real-qmp.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-qmp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ARM64 QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-arm
+          qemu-system-aarch64 --version
+      - name: Verify real QMP tablet routing and conflict recovery
+        run: python3 tools/qube-lab/test-arm64-real-qmp.py
