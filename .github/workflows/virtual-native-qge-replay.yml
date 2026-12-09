@@ -1,0 +1,63 @@
+name: Native QGE frames to real DriveBridge H264 replay
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-native-qge-replay.yml'
+      - 'tools/qube-lab/verify-native-qge-replay.py'
+      - 'tools/qube-lab/test-native-qge-replay.sh'
+      - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestQgeReplayProbe.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48264099994
+          artifact-ids: 16266941696
+          path: native-qge-input
+      - name: Verify pinned native frame inputs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg python3-pil
+          /usr/bin/python3 tools/qube-lab/verify-native-qge-replay.py native-qge-input qge-replay-evidence
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build production source and instrumentation
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          channel: stable
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash tools/qube-lab/test-native-qge-replay.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-QGE-production-replay-evidence
+          path: qge-replay-evidence/
+          if-no-files-found: warn
