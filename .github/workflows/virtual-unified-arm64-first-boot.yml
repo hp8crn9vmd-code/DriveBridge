@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/qube-lab/verify-unified-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk guest-native-evidence/inventory.json guest-native-evidence/unified-apk-native-inventory.json
-      # Complete ROM provisioning and preserve all exact-worker diagnostics.
+      # Run 8: verify both private VirtIO console ports and capture Android userspace logs.
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
@@ -72,6 +72,7 @@ jobs:
           python3 tools/qube-lab/prepare-arm64-guest.py "$RUNNER_TEMP/arm64-lineage.zip" "$RUNNER_TEMP/arm64-lineage" guest-arm64-first-boot-evidence
           rm "$RUNNER_TEMP/arm64-lineage.zip"
           python3 -m py_compile tools/qube-lab/test-unified-arm64-first-boot.py
+          python3 tools/qube-lab/summarize_arm64_serial.py --self-test
           mkdir -p "$RUNNER_TEMP/first-boot-contract"
           javac -d "$RUNNER_TEMP/first-boot-contract" android/app/src/main/java/com/headswap/desk/virtualguest/GuestArm64FirstBoot.java android/app/src/main/java/com/headswap/desk/virtualguest/GuestArm64StorageLease.java tools/qube-lab/GuestArm64FirstBootTest.java tools/qube-lab/GuestArm64StorageLeaseTest.java
           java -cp "$RUNNER_TEMP/first-boot-contract" com.headswap.desk.virtualguest.GuestArm64FirstBootTest
