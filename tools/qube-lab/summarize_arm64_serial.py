@@ -87,10 +87,10 @@ class SerialTests(unittest.TestCase):
             "[ 264.381225][ T1] init: Service 'zygote' (pid 495) received SIGKILL",
             "[ 265.607879][ T1] init: ... started service 'zygote' has pid 1095",
             "[ 424.481718][ T1] init: Service 'zygote' (pid 1095) received SIGKILL",
-            "[ 426.000000][ T1] init: ... started service 'zygote' has pid 1522",
+            "[ 425.990559][ T1] init: ... started service 'zygote' has pid 1522",
             "[ 940.711240][ T1] init: Untracked process (pid: 2207 name: (system_server) ppid: 1 pgrp: 2207 state: Z) exited with status 0",
             "[ 947.148262][ T1] init: Service 'zygote' (pid 1522) received SIGKILL",
-            "[ 951.000000][ T1] init: ... started service 'zygote' has pid 2314",
+            "[ 950.436528][ T1] init: ... started service 'zygote' has pid 2233",
         ])
         d=summarize(log)
         self.assertEqual(d["framework_state"],"REPEATED_FRAMEWORK_RESTARTS")
