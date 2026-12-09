@@ -64,8 +64,33 @@ def probe(args):
         return run("adb", "-s", args.serial, *cmd)
     try:
         require(adb("get-state") == "device", "Guest ADB is not authorized or ready")
-        report["guest"] = read_guest(lambda *cmd: adb("shell", *cmd))
-        report["outcome"] = "OBSERVED_IDENTITY_NOT_INDEPENDENTLY_PINNED"
+        report["guest"] = {}
+        report["commands"] = []
+        # Keep each bounded read-only result even if adbd disconnects mid-probe.
+        queries = {
+            "fingerprint": ("getprop","ro.build.fingerprint"),
+            "abi": ("getprop","ro.product.cpu.abi"),
+            "sdk": ("getprop","ro.build.version.sdk"),
+            "release": ("getprop","ro.build.version.release"),
+            "boot": ("getprop","sys.boot_completed"),
+            "provisioned": ("settings","get","global","device_provisioned"),
+            "setup": ("settings","get","secure","user_setup_complete"),
+        }
+        for key, command in queries.items():
+            entry = {"key":key}
+            try:
+                p = subprocess.run(["adb","-s",args.serial,"shell",*command],
+                                   capture_output=True,text=True,timeout=6)
+                entry.update(returncode=p.returncode,stdout=p.stdout.strip()[:500],stderr=p.stderr.strip()[:500])
+                if p.returncode == 0:
+                    report["guest"][key] = p.stdout.strip()
+            except subprocess.TimeoutExpired:
+                entry["error"] = "timeout"
+            report["commands"].append(entry)
+            (out/"report.json").write_text(json.dumps(report,indent=2)+"\\n")
+        report["outcome"] = ("OBSERVED_IDENTITY_NOT_INDEPENDENTLY_PINNED" if len(report["guest"])==len(queries)
+                             else "PARTIAL_ADB_READ_ONLY_OBSERVATION")
+        require(len(report["guest"])==len(queries), "One or more guest read-only commands failed")
         print(json.dumps(report, indent=2))
     except Exception as exc:
         report["error"] = str(exc)[:500]
