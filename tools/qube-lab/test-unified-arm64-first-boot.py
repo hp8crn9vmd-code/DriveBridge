@@ -200,7 +200,7 @@ try:
     with (evidence/"instrumentation.txt").open("wb") as log:
         adb("shell","am","instrument","-w","-r","-e","probe",probe,
             "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,
-            timeout=1800 if profile=="diagnostic" else 2400)
+            timeout=2700 if profile=="diagnostic" else 2400)
     report=(evidence/"instrumentation.txt").read_text(errors="replace")
     print(report,flush=True)
     require("INSTRUMENTATION_RESULT: error=" not in report,"Instrumentation error")
@@ -219,6 +219,14 @@ try:
                 and "INSTRUMENTATION_RESULT: diskReopenStage=COLD_REOPEN_AND_NATIVE_RETURN_VERIFIED" in report,
                 "Checkpointed disk reopen not verified")
     else:
+        # Verify the bounded post-boot observation was actually performed,
+        # rather than merely increasing the instrumentation timeout.
+        observed=re.search(r"^INSTRUMENTATION_RESULT: bootActionObservedDuringCapture=(true|false)$",report,re.M)
+        require(observed is not None,"Missing live boot-action observation result")
+        if observed.group(1)=="true":
+            samples=re.search(r"^INSTRUMENTATION_RESULT: postBootActionSamples=(\d+)$",report,re.M)
+            require(samples is not None and int(samples.group(1))>=20,
+                    "Incomplete ten-minute post-boot observation")
         require("INSTRUMENTATION_RESULT: diskReopenStage=NOT_APPLICABLE_DIAGNOSTIC_FRESH_BOOT" in report,
                 "Diagnostic profile must not reuse baseline checkpoint")
 finally:
