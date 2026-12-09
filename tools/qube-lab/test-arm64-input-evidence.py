@@ -109,6 +109,17 @@ class InputTests(unittest.TestCase):
         self.assertIsNone(match((signature[0],"0"*64)))
         self.assertIsNone(match(tuple(reversed(signature))))
 
+    def test_native_arm64_reviewed_anr_signatures(self):
+        match = load_function("reviewed_anr_match")
+        first = ("f0f349b5d95b01e08bc6878e9740a02f70d224026dc8dfeb18af9bc0c07b271a",
+                 "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002")
+        later = ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+                 "2fd022b1170e6346bb73fd56d558c92ab93bebb12756b44f2bee60b41e180a56")
+        self.assertEqual(match(first), ("system_process", 463, 466))
+        self.assertEqual(match(later), ("system_process", 463, 449))
+        self.assertIsNone(match((first[0], later[1])))
+        self.assertIsNone(match((later[0], first[1])))
+
     def test_run22_isolated_rectangle(self):
         guard=load_function("reviewed_xvfb_rectangle")
         self.assertTrue(guard((2560,1440),(960,480,2240,1280)))

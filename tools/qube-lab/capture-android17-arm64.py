@@ -185,6 +185,12 @@ def reviewed_anr_match(signature):
         # Run 22: artifact 16285775380, identical regions in frames 15,20,30,60,90.
         ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
          "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff"):("system_process",463,449),
+        # Native ARM64 TCG run 48310188316, artifact 16292115704. The
+        # dialog is 16 pixels lower in frame 11; match only the reviewed pairs.
+        ("f0f349b5d95b01e08bc6878e9740a02f70d224026dc8dfeb18af9bc0c07b271a",
+         "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("system_process",463,466),
+        ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+         "2fd022b1170e6346bb73fd56d558c92ab93bebb12756b44f2bee60b41e180a56"):("system_process",463,449),
     }.get(tuple(signature))
 
 def reviewed_xvfb_rectangle(size,bbox):
