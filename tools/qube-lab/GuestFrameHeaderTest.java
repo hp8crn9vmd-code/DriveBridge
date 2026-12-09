@@ -23,7 +23,11 @@ public final class GuestFrameHeaderTest {
         reject("truncated buffer",()->GuestFrameHeader.validate(0,1,1280,800,5120,4095999L));
         reject("oversized buffer",()->GuestFrameHeader.validate(0,1,2048,2048,8192,16777217L));
         reject("overflow attempt",()->GuestFrameHeader.validate(0,1,Integer.MAX_VALUE,Integer.MAX_VALUE,-4,4));
-        System.out.println("GUEST_FRAME_HEADER_TESTS "+n+"/12");
-        if(n!=12)throw new AssertionError(n);
+        GuestFrameHeader.validate(4,4,1,1,4,4,true);
+        pass("explicit current frame");
+        reject("current frame request cannot rewind",()->GuestFrameHeader.validate(4,3,1,1,4,4,true));
+        reject("current frame request rejects zero sequence",()->GuestFrameHeader.validate(0,0,1,1,4,4,true));
+        System.out.println("GUEST_FRAME_HEADER_TESTS "+n+"/15");
+        if(n!=15)throw new AssertionError(n);
     }
 }

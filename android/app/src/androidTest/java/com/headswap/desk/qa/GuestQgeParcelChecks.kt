@@ -19,6 +19,8 @@ internal object GuestQgeParcelChecks {
         val memory = SharedMemory.create("db-qge-parcel-test", image.rowBytes * image.height)
         var status = 1
         var sequence = 1L
+        var width = image.width
+        var height = image.height
         var stride = image.rowBytes
         var trailing = false
         var lastSeen = -1L
@@ -41,8 +43,8 @@ internal object GuestQgeParcelChecks {
             reply.writeInt(status)
             if (status == 1) {
                 reply.writeLong(sequence)
-                reply.writeInt(image.width)
-                reply.writeInt(image.height)
+                reply.writeInt(width)
+                reply.writeInt(height)
                 reply.writeInt(stride)
                 memory.writeToParcel(reply, 0)
             }
@@ -94,10 +96,31 @@ internal object GuestQgeParcelChecks {
                     peer.stride = peer.image.rowBytes
                     peer.trailing = true
                     rejected { source.refresh() } // unexpected parcel bytes
+                    peer.trailing = false
+                    peer.sequence = 1L
+                    bitmap.eraseColor(Color.BLACK)
+                    check(source.refresh(includeCurrent = true) && peer.lastSeen == 0L)
+                    check(source.copyFrame(bitmap) == 1 && bitmap.getPixel(0,0) == Color.CYAN)
+                    pass()
+                    peer.width = 4
+                    peer.height = 8
+                    peer.stride = 16
+                    rejected { source.refresh(includeCurrent = true) } // same sequence, different layout
+                    peer.width = peer.image.width
+                    peer.height = peer.image.height
+                    peer.stride = peer.image.rowBytes
+                    peer.sequence = 2L
+                    check(source.refresh() && peer.lastSeen == 1L && source.copyFrame(bitmap) == 2)
+                    pass()
+                    peer.sequence = 1L
+                    rejected { source.refresh(includeCurrent = true) } // replay cannot rewind
+                    peer.status = 0
+                    check(!source.refresh(includeCurrent = true) && source.copyFrame(bitmap) == 0)
+                    pass()
                 } finally { bitmap.recycle() }
             }
         }
-        check(passed == 8)
-        return "PASS 8/8"
+        check(passed == 13)
+        return "PASS 13/13"
     }
 }

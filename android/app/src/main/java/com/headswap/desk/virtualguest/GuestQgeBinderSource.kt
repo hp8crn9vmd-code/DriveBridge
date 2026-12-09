@@ -52,8 +52,11 @@ internal class GuestQgeBinderSource(private val remote: IBinder) : GuestFramebuf
     private var closed = false
     private fun checkOwner() = check(Thread.currentThread() === owner)
 
-    /** Poll at most at the negotiated cadence. Returns false if no new guest content. */
-    fun refresh(): Boolean {
+    /**
+     * Poll at most at the negotiated cadence. A resumed output may explicitly
+     * request the current frame before its first pull, even on a static screen.
+     */
+    fun refresh(includeCurrent: Boolean = false): Boolean {
         checkOwner()
         check(!closed)
         pending?.close()
@@ -62,7 +65,7 @@ internal class GuestQgeBinderSource(private val remote: IBinder) : GuestFramebuf
         val reply=Parcel.obtain()
         try {
             request.writeInterfaceToken("com.drivebridge.lab.IQgeFrame.v1")
-            request.writeLong(sequence)
+            request.writeLong(if (includeCurrent) 0L else sequence)
             check(remote.transact(IBinder.FIRST_CALL_TRANSACTION,request,reply,0))
             reply.readException()
             if (!GuestFrameHeader.hasFrame(reply.readInt())) {
@@ -75,11 +78,15 @@ internal class GuestQgeBinderSource(private val remote: IBinder) : GuestFramebuf
             val row=reply.readInt()
             val memory=SharedMemory.CREATOR.createFromParcel(reply)
             try {
-                GuestFrameHeader.validate(sequence,next,w,h,row,memory.size.toLong())
+                GuestFrameHeader.validate(sequence,next,w,h,row,memory.size.toLong(),includeCurrent)
                 reply.enforceNoDataAvail()
+                if (next == sequence) {
+                    check(w == width && h == height && row == stride) { "Current frame dimensions changed" }
+                } else {
+                    generation=if(generation==Int.MAX_VALUE)1 else generation+1
+                }
                 pending=memory
                 width=w;height=h;stride=row;sequence=next
-                generation=if(generation==Int.MAX_VALUE)1 else generation+1
                 return true
             } catch(failure: Throwable) {
                 memory.close()
