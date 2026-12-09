@@ -6,6 +6,7 @@ on:
       - 'android/app/src/main/java/com/headswap/desk/virtualguest/**'
       - 'tools/qube-lab/GuestSurfaceCoordinatorTest.java'
       - 'tools/qube-lab/GuestFrameHeaderTest.java'
+      - 'tools/qube-lab/GuestArm64FirstBootTest.java'
       - '.github/workflows/virtual-guest-producer.yml'
   workflow_dispatch:
 permissions:
@@ -28,3 +29,5 @@ jobs:
           javac --release 17 -d "$RUNNER_TEMP/guest-test" android/app/src/main/java/com/headswap/desk/virtualguest/*.java tools/qube-lab/GuestSurfaceCoordinatorTest.java tools/qube-lab/GuestFrameHeaderTest.java
           java -cp "$RUNNER_TEMP/guest-test" com.headswap.desk.virtualguest.GuestSurfaceCoordinatorTest
           java -cp "$RUNNER_TEMP/guest-test" com.headswap.desk.virtualguest.GuestFrameHeaderTest
+          javac --release 17 -cp "$RUNNER_TEMP/guest-test" -d "$RUNNER_TEMP/guest-test" tools/qube-lab/GuestArm64FirstBootTest.java
+          java -cp "$RUNNER_TEMP/guest-test" com.headswap.desk.virtualguest.GuestArm64FirstBootTest

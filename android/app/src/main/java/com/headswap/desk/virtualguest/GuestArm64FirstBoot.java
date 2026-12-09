@@ -1,0 +1,83 @@
+package com.headswap.desk.virtualguest;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.LinkOption;
+import java.io.InputStream;
+import java.io.IOException;
+import java.security.MessageDigest;
+
+/** First-boot ARM64 LAB inputs only. Mutable guest disks must use a separate resume gate. */
+public final class GuestArm64FirstBoot {
+    private GuestArm64FirstBoot() {}
+    private static final String LIB = "libqemu-system-aarch64.so";
+    private static final String[] NAMES={"vda.qcow2","vdb.qcow2","uefi-code.fd","uefi-vars.fd"};
+    private static final long[] LENGTHS={2230714368L,196864L,67108864L,67108864L};
+    private static final String[] DIGESTS={
+        "f65e2a3b878b211d6dacec4a18398cc791d8a411c9a82446c9a61f6f9c3627ef",
+        "de001102cbc8ff7aa8eb6c69d750cf22b94104935a0de6277ec5f24509927745",
+        "87881a90c57a8526e87415d33ccdb5babef9161f7fdad1bbc277e8c7fbf54482",
+        "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"};
+
+    static Path directory(Path root) throws IOException {
+        if(!root.isAbsolute() || !root.normalize().equals(root) ||
+                !root.toRealPath().equals(root) ||
+                !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Expected canonical private LAB directory");
+        if(root.toString().length()>95 || root.toString().contains(",") ||
+                root.toString().contains("\n") || root.toString().contains("\r"))
+            throw new IOException("Unsafe native argument path");
+        return root;
+    }
+    static void verify(Path root,String name,long length,String expected) throws Exception {
+        Path file=root.resolve(name);
+        if(!file.getParent().equals(root) ||
+                !Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) || Files.size(file)!=length)
+            throw new IOException("Invalid first-boot input: "+name);
+        MessageDigest sha=MessageDigest.getInstance("SHA-256");
+        try(InputStream stream=Files.newInputStream(file,LinkOption.NOFOLLOW_LINKS)){
+            byte[] buffer=new byte[1024*1024]; long read=0;
+            for(int n;(n=stream.read(buffer))!=-1;){
+                read+=n;
+                if(read>length)throw new IOException("Input grew during verification");
+                sha.update(buffer,0,n);
+            }
+            if(read!=length)throw new IOException("Truncated input");
+        }
+        // Avoid java.util.HexFormat: Android API support differs from desktop Java.
+        StringBuilder actual=new StringBuilder(64);
+        for(byte b:sha.digest())actual.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+        if(!actual.toString().equals(expected))throw new IOException("Digest mismatch: "+name);
+    }
+    /** Run only before the first launch, on a private directory owned exclusively by the VM worker. */
+    public static String[] verifiedArguments(Path privateFiles,Path privateCache) throws Exception {
+        Path files=directory(privateFiles);
+        Path cache=directory(privateCache);
+        if(files.equals(cache) || files.startsWith(cache) || cache.startsWith(files))
+            throw new IOException("Separate data and runtime directories required");
+        for(int i=0;i<NAMES.length;i++)verify(files,NAMES[i],LENGTHS[i],DIGESTS[i]);
+        return arguments(files,cache);
+    }
+    // Kept package-private: tests exercise argument construction without faking pinned input hashes.
+    static String[] arguments(Path files,Path cache) throws IOException {
+        directory(files);directory(cache);
+        Path socket=cache.resolve("qmp.sock");
+        Path serial=files.resolve("guest-uart.log");
+        if(socket.toString().length()>=104 || Files.exists(socket,LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(serial,LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Stale or invalid runtime endpoint");
+        return new String[]{LIB,"-machine","virt,gic-version=3,highmem=off",
+            "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp","2","-m","2048",
+            "-nodefaults","-display","qube-qge","-device","virtio-gpu-pci",
+            "-device","qemu-xhci","-device","usb-kbd","-device","usb-tablet",
+            "-drive","if=none,format=qcow2,id=dbdisk0,file="+files.resolve(NAMES[0]),
+            "-device","virtio-blk-pci,drive=dbdisk0,bootindex=0",
+            "-drive","if=none,format=qcow2,id=dbdisk1,file="+files.resolve(NAMES[1]),
+            "-device","virtio-blk-pci,drive=dbdisk1,bootindex=1",
+            "-drive","if=pflash,unit=0,format=raw,readonly=on,file="+files.resolve(NAMES[2]),
+            "-drive","if=pflash,unit=1,format=raw,file="+files.resolve(NAMES[3]),
+            "-L",cache+"/","-nic","none","-audiodev","none,id=dbnone",
+            "-qmp","unix:"+socket+",server=on,wait=off","-monitor","none",
+            "-serial","file:"+serial,"-no-reboot"};
+    }
+}
