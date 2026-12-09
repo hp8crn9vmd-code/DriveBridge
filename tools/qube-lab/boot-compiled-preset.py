@@ -102,11 +102,14 @@ def main():
             tap("Do not Show Again")
             record("PINNED_VERSION_PROMPT_DISMISSED")
             continue
-        if find("QubeVM 7.1.6",seconds=3,optional=True):
+        if (find("QubeVM 7.1.6",seconds=3,optional=True) or
+            (find("QubeVM null",seconds=3,optional=True) and
+             any(n.get("text","").startswith("Welcome to Qube Emulator, a port of QEMU for Android devices.") for n in nodes()))):
             if find("Check for Updates on Startup",seconds=3,optional=True):
                 tap("Check for Updates on Startup")
             tap("OK")
             record("QUBE_WELCOME_DISMISSED")
+            capture("welcome-dismissed")
             continue
         if find("Write Access",seconds=3,optional=True):
             tap("Allow")
