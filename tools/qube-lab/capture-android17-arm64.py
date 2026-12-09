@@ -145,6 +145,38 @@ def probe_guest(i):
     report["adb_observations"].append(entry)
     print("GUEST_ADB_OBSERVATION",json.dumps(entry),flush=True)
 
+def input_guest_observation(stage):
+    """Bounded read-only snapshot on the existing isolated, authorized ADB endpoint."""
+    entry={"stage":stage,"status":"unavailable","delivery_verified":False}
+    if not adb_started:
+        entry["reason"]="isolated_adb_not_ready"
+        return entry
+    endpoint=f"127.0.0.1:{probe_port}"
+    try:
+        state=subprocess.run(["adb","-s",endpoint,"get-state"],env=adb_env,
+                             capture_output=True,text=True,timeout=4)
+        if state.returncode!=0 or state.stdout.strip()!="device":
+            entry["reason"]="guest_not_authorized_or_not_ready"
+            return entry
+        # Never enable adbd, accept a key, or send additional Android input.
+        command="dumpsys input; echo DB_ACTIVITY_SNAPSHOT; dumpsys activity activities"
+        result=subprocess.run(["adb","-s",endpoint,"shell",command],env=adb_env,
+                              capture_output=True,text=True,timeout=12)
+        raw=result.stdout
+        filename=f"arm64-input-{stage}.txt"
+        (out/filename).write_text(raw[:262144])
+        entry.update(status="observed" if result.returncode==0 else "command_failed",
+                     returncode=result.returncode,file=filename,
+                     truncated=len(raw)>262144,stderr=result.stderr[:500])
+        # Focus/dispatch state is diagnostic evidence, not proof of a particular event.
+        entry["focus_lines"]=[line.strip()[:500] for line in raw.splitlines()
+            if any(marker in line for marker in ("FocusedApplication","FocusedWindow",
+                "FocusedApplications","FocusedWindows","DispatchEnabled","DispatchFrozen",
+                "topResumedActivity","mResumedActivity"))][:40]
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        entry["reason"]=str(exc)[:300]
+    return entry
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -294,85 +326,130 @@ with (out/"qemu.log").open("wb") as log:
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 # Normal setup interaction only, on the exact reviewed ARM64 welcome page.
-                if welcome_enabled and report["welcome_input"]["status"]=="not_attempted" and method=="xvfb_qemu_window":
-                    import re
-                    windows=subprocess.run(["xdotool","search","--onlyvisible","--name",
-                        "^QEMU \\(DriveBridge ARM64 Android 17 LAB(-0)?\\)$"],
-                        capture_output=True,text=True,timeout=5).stdout.split()
-                    report["welcome_input"]["visible_qemu_windows"]=len(windows)
-                    if len(windows)==1:
-                        win=windows[0]
-                        geometry=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
-                        report["welcome_input"]["last_window_geometry"]=geometry
-                        fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
-                        if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
-                            window_x,window_y,width,height=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
-                            if (width,height)==(1280,800) and window_x+width<=2560 and window_y+height<=1440:
-                                capture_box=(window_x,window_y,window_x+width,window_y+height)
-                                def welcome_shot():
-                                    screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
-                                    if capture_box[0]<0 or capture_box[1]<0 or capture_box[2]>screen.width or capture_box[3]>screen.height:
-                                        raise RuntimeError("Reviewed guest capture rectangle outside host display")
-                                    return screen.crop(capture_box)
-                                def welcome_hashes(img):
-                                    return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
-                                                 for r in ((45,665,660,740),(1028,635,1238,741)))
+                if welcome_enabled and report["welcome_input"]["status"]=="not_attempted":
+                    geometry=None
+                    capture_box=None
+                    welcome_shot=None
+                    width,height=1280,800
+                    if method=="qmp_framebuffer":
+                        # Use the same guest capture source before and after the click.
+                        # Exact dimensions and reviewed region hashes remain mandatory.
+                        with Image.open(png) as frame:
+                            valid_size=frame.size==(width,height)
+                        if valid_size:
+                            capture_box=(0,0,width,height)
+                            def welcome_shot():
+                                shot=out/"welcome-probe.ppm"
+                                try:
+                                    shot.unlink(missing_ok=True)
+                                    qmp("screendump",{"filename":str(shot)})
+                                    with Image.open(shot) as frame:
+                                        if frame.size!=(width,height):
+                                            raise RuntimeError("Guest framebuffer dimensions changed")
+                                        return frame.convert("RGB")
+                                finally:
+                                    shot.unlink(missing_ok=True)
+                    elif method=="xvfb_qemu_window":
+                        windows=subprocess.run(["xdotool","search","--onlyvisible","--name",
+                            r"^QEMU \(DriveBridge ARM64 Android 17 LAB(-0)?\)$"],
+                            capture_output=True,text=True,timeout=5).stdout.split()
+                        report["welcome_input"]["visible_qemu_windows"]=len(windows)
+                        if len(windows)==1:
+                            win=windows[0]
+                            geometry=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                            report["welcome_input"]["last_window_geometry"]=geometry
+                            fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
+                            if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
+                                window_x,window_y,window_w,window_h=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
+                                if (window_w,window_h)==(width,height) and window_x+width<=2560 and window_y+height<=1440:
+                                    capture_box=(window_x,window_y,window_x+width,window_y+height)
+                                    def welcome_shot():
+                                        # Refuse a stale crop if the window moved or resized.
+                                        current=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                                        if current!=geometry:
+                                            raise RuntimeError("Guest window geometry changed")
+                                        screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
+                                        if capture_box[0]<0 or capture_box[1]<0 or capture_box[2]>screen.width or capture_box[3]>screen.height:
+                                            raise RuntimeError("Reviewed guest capture rectangle outside host display")
+                                        return screen.crop(capture_box)
+                    if welcome_shot is not None:
+                        def welcome_hashes(img):
+                            return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
+                                         for r in ((45,665,660,740),(1028,635,1238,741)))
+                        before=welcome_shot()
+                        # Exact System UI ANR dialog from artifact 16268409155, reviewed
+                        # on frames 14,45,90. Acknowledge Wait once; never close System UI
+                        # or treat an ANR as proof of healthy boot.
+                        anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
+                                           for r in ((385,345,670,385),(388,445,525,488)))
+                        if anr_signature==("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
+                                           "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):
+                            report["systemui_anr"]["observed"]=True
+                            if not report["systemui_anr"]["wait_attempted"]:
+                                before.save(out/"systemui-anr-before-wait.png")
+                                report["systemui_anr"]["wait_attempted"]=True
+                                save()
+                                try:
+                                    guarded_absolute_click(463,466,width,height,report["systemui_anr"])
+                                except (RuntimeError,ValueError,OSError,EOFError) as exc:
+                                    report["systemui_anr"]["input_error"]=str(exc)[:500]
+                                    save()
+                                    raise
+                                print("ARM64_SYSTEMUI_ANR_WAIT_SENT",flush=True)
+                                time.sleep(10)
                                 before=welcome_shot()
-                                # Exact System UI ANR dialog from artifact 16268409155, reviewed
-                                # on frames 14,45,90. Acknowledge Wait once; never close System UI
-                                # or treat an ANR as proof of healthy boot.
-                                anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
-                                                   for r in ((385,345,670,385),(388,445,525,488)))
-                                if anr_signature==("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
-                                                   "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):
-                                    report["systemui_anr"]["observed"]=True
-                                    if not report["systemui_anr"]["wait_attempted"]:
-                                        before.save(out/"systemui-anr-before-wait.png")
-                                        report["systemui_anr"]["wait_attempted"]=True
-                                        save()
-                                        try:
-                                            guarded_absolute_click(463,466,width,height,report["systemui_anr"])
-                                        except (RuntimeError,ValueError,OSError,EOFError) as exc:
-                                            report["systemui_anr"]["input_error"]=str(exc)[:500]
-                                            save()
-                                            raise
-                                        print("ARM64_SYSTEMUI_ANR_WAIT_SENT",flush=True)
-                                        time.sleep(10)
-                                        before=welcome_shot()
-                                        before.save(out/"systemui-anr-after-wait.png")
-                                        save()
-                                expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
-                                          "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
-                                if welcome_hashes(before)==expected:
-                                    before.save(out/"arm64-before-start.png")
-                                    report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"after_frames":[]}
-                                    save()
-                                    # Keep screen crop immutable; QMP coordinates are separate.
-                                    report["welcome_input"]["capture_box"]=list(capture_box)
-                                    guarded_absolute_click(1130,687,width,height,report["welcome_input"])
-                                    save()
-                                    print("ARM64_QMP_ABSOLUTE_INPUT_ACKNOWLEDGED",flush=True)
-                                    report["welcome_input"]["status"]="input_sent_visual_review_required"
-                                    print("ARM64_GUEST_WELCOME_START_CLICK_SENT",flush=True)
-                                    click_finished=time.monotonic()
-                                    for delay in (3,10,30):
-                                        time.sleep(max(0,click_finished+delay-time.monotonic()))
-                                        observed=welcome_shot()
-                                        actual_delay=round(time.monotonic()-click_finished,3)
-                                        name=f"arm64-after-start-{delay}s.png"
-                                        observed.save(out/name)
-                                        hashes=welcome_hashes(observed)
-                                        report["welcome_input"]["after_frames"].append({
-                                            "file":name,"target_delay_seconds":delay,"actual_delay_seconds":actual_delay,
-                                            "region_sha256":list(hashes),"regions_changed":hashes!=expected})
-                                        save()
+                                before.save(out/"systemui-anr-after-wait.png")
+                                save()
+                        expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
+                                  "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
+                        if welcome_hashes(before)==expected:
+                            before.save(out/"arm64-before-start.png")
+                            report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"capture_method":method,"after_frames":[]}
+                            save()
+                            # Keep screen crop immutable; QMP coordinates are separate.
+                            report["welcome_input"]["capture_box"]=list(capture_box)
+                            report["welcome_input"]["guest_delivery_verified"]=False
+                            report["welcome_input"]["guest_observations"]=[input_guest_observation("before-start")]
+                            save()
+                            # A slow diagnostic must not cause an unreviewed click.
+                            before=welcome_shot()
+                            if welcome_hashes(before)!=expected:
+                                report["welcome_input"]["status"]="not_attempted"
+                                report["welcome_input"]["guard_invalidated"]=True
+                                save()
+                                continue
+                            before.save(out/"arm64-before-start.png")
+                            guarded_absolute_click(1130,687,width,height,report["welcome_input"])
+                            save()
+                            print("ARM64_QMP_ABSOLUTE_INPUT_ACKNOWLEDGED",flush=True)
+                            report["welcome_input"]["status"]="input_sent_visual_review_required"
+                            print("ARM64_GUEST_WELCOME_START_CLICK_SENT",flush=True)
+                            click_finished=time.monotonic()
+                            for delay in (3,10,30):
+                                time.sleep(max(0,click_finished+delay-time.monotonic()))
+                                observed=welcome_shot()
+                                actual_delay=round(time.monotonic()-click_finished,3)
+                                name=f"arm64-after-start-{delay}s.png"
+                                observed.save(out/name)
+                                hashes=welcome_hashes(observed)
+                                report["welcome_input"]["after_frames"].append({
+                                    "file":name,"target_delay_seconds":delay,"actual_delay_seconds":actual_delay,
+                                    "region_sha256":list(hashes),"regions_changed":hashes!=expected})
+                                save()
+                            report["welcome_input"]["guest_observations"].append(input_guest_observation("after-start"))
+                            report["welcome_input"]["persistent_visual_change_candidate"]=all(
+                                f["regions_changed"] for f in report["welcome_input"]["after_frames"]
+                                if f["target_delay_seconds"] in (10,30))
+                            save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
                 save()
             if welcome_enabled and (report["welcome_input"]["status"]!="input_sent_visual_review_required" or
-                not any(f["regions_changed"] for f in report["welcome_input"].get("after_frames",[]))):
-                raise RuntimeError("Reviewed ARM64 welcome page transition not observed")
+                not report["welcome_input"].get("persistent_visual_change_candidate",False)):
+                raise RuntimeError("Persistent ARM64 welcome visual change candidate not observed")
+            # A changed screenshot can be a dialog or animation; never mark boot
+            # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
             report["outcome"]="STATIC_DISPLAY_BOOT_UNVERIFIED" if report["distinct_frames"]<=1 else "CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             print("ARM64_DISTINCT_FRAMES",report["distinct_frames"],flush=True)

@@ -1,0 +1,22 @@
+name: ARM64 input evidence unit tests
+on:
+  push:
+    branches:
+      - fix/arm64-input-delivery-evidence
+    paths:
+      - tools/qube-lab/capture-android17-arm64.py
+      - tools/qube-lab/test-arm64-input-evidence.py
+      - .github/workflows/arm64-input-evidence-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile capture script and run VM-free regression tests
+        run: |
+          python3 -m py_compile tools/qube-lab/capture-android17-arm64.py
+          python3 tools/qube-lab/test-arm64-input-evidence.py

@@ -1,0 +1,85 @@
+"""Unit tests for the actual ARM64 capture functions, without starting a VM."""
+import ast
+import pathlib
+import types
+import unittest
+from unittest.mock import Mock
+
+SOURCE = pathlib.Path(__file__).with_name("capture-android17-arm64.py")
+TREE = ast.parse(SOURCE.read_text(), filename=str(SOURCE))
+
+def load_function(name, **namespace):
+    matches = [node for node in ast.walk(TREE)
+               if isinstance(node, ast.FunctionDef) and node.name == name]
+    if len(matches) != 1:
+        raise AssertionError("Expected one function: " + name)
+    module = ast.Module(body=matches, type_ignores=[])
+    exec(compile(ast.fix_missing_locations(module), str(SOURCE), "exec"), namespace)
+    return namespace[name]
+
+class InputTests(unittest.TestCase):
+    def setUp(self):
+        self.calls = []
+        self.mice = [{"current": True, "absolute": True}]
+        self.sleep = Mock()
+        def qmp(command, arguments=None):
+            self.calls.append((command, arguments))
+            if command == "query-mice":
+                return self.mice
+            return {}
+        self.click = load_function("guarded_absolute_click", qmp=qmp,
+                                   time=types.SimpleNamespace(sleep=self.sleep))
+
+    def test_normalization_and_event_order(self):
+        evidence = {}
+        self.click(1130, 687, 1280, 800, evidence)
+        self.assertEqual(evidence["normalized_pointer"],
+                         [round(1130*32767/1279), round(687*32767/799)])
+        self.assertEqual(evidence["guest_pixel"], [1130, 687])
+        events = [args["events"] for command, args in self.calls[1:]]
+        self.assertEqual([e["type"] for e in events[0]], ["abs","abs"])
+        self.assertEqual([e[0]["data"]["down"] for e in events[1:]], [True,False])
+        self.assertTrue(evidence["qmp_acknowledged"])
+
+    def test_axis_endpoints(self):
+        for pixel, expected in ((0,0),(1279,32767)):
+            evidence = {}
+            self.click(pixel, 0, 1280, 800, evidence)
+            self.assertEqual(evidence["normalized_pointer"], [expected,0])
+
+    def test_invalid_coordinates_never_send_input(self):
+        for args in ((-1,0,1280,800),(1280,0,1280,800),(0,800,1280,800),(0,0,1,800)):
+            self.calls.clear()
+            with self.assertRaises(ValueError):
+                self.click(*args,{})
+            self.assertEqual([c[0] for c in self.calls], ["query-mice"])
+
+    def test_missing_or_ambiguous_absolute_pointer(self):
+        for mice in ([],[{"current":True,"absolute":False}],
+                     [{"current":False,"absolute":True}],
+                     [{"current":True,"absolute":True}]*2):
+            self.calls.clear()
+            self.mice = mice
+            with self.assertRaises(RuntimeError):
+                self.click(1,1,1280,800,{})
+            self.assertEqual([c[0] for c in self.calls], ["query-mice"])
+
+    def test_release_even_on_interrupted_hold(self):
+        self.sleep.side_effect = [None, RuntimeError("interrupted")]
+        evidence = {}
+        with self.assertRaises(RuntimeError):
+            self.click(1,1,1280,800,evidence)
+        self.assertEqual(self.calls[-1][1]["events"][0]["data"]["down"],False)
+        self.assertFalse(evidence["qmp_acknowledged"])
+
+    def test_guest_observation_without_adb(self):
+        observe = load_function("input_guest_observation", adb_started=False)
+        result = observe("before-start")
+        self.assertEqual(result["reason"],"isolated_adb_not_ready")
+        self.assertFalse(result["delivery_verified"])
+
+    def test_entire_capture_source_compiles(self):
+        compile(TREE, str(SOURCE), "exec")
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
