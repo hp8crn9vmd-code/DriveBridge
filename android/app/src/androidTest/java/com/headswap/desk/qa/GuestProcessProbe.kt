@@ -51,6 +51,53 @@ internal object GuestProcessProbe {
             reply.enforceNoDataAvail()
         } finally {data.recycle();reply.recycle()}
     }
+    private fun verifyNativeLoop(binder:IBinder, context:Context) {
+        val data=Parcel.obtain()
+        val reply=Parcel.obtain()
+        val socketPath=try {
+            data.writeInterfaceToken("com.drivebridge.lab.IGuestProcess.v1")
+            check(binder.transact(IBinder.FIRST_CALL_TRANSACTION+3,data,reply,0))
+            reply.readException()
+            checkNotNull(reply.readString()).also { reply.enforceNoDataAvail() }
+        } finally {data.recycle();reply.recycle()}
+        check(socketPath==java.io.File(context.cacheDir,"native-loop-lab/qmp.sock").absolutePath)
+        val deadline=SystemClock.elapsedRealtime()+20000
+        var socket:android.net.LocalSocket?=null
+        while(SystemClock.elapsedRealtime()<deadline && binder.isBinderAlive) {
+            val attempt=android.net.LocalSocket()
+            try {
+                attempt.connect(android.net.LocalSocketAddress(socketPath,android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                socket=attempt
+                break
+            } catch(_:java.io.IOException) { attempt.close(); SystemClock.sleep(150) }
+        }
+        checkNotNull(socket).use { qmp ->
+            qmp.soTimeout=5000
+            val input=qmp.inputStream.bufferedReader()
+            val output=qmp.outputStream.bufferedWriter()
+            fun receive():org.json.JSONObject=org.json.JSONObject(checkNotNull(input.readLine()))
+            check(receive().has("QMP"))
+            fun command(name:String,id:Int):org.json.JSONObject {
+                output.write(org.json.JSONObject().put("execute",name).put("id",id).toString()+"\n")
+                output.flush()
+                repeat(30) {
+                    val msg=receive()
+                    if(msg.optInt("id",-1)==id) {
+                        check(!msg.has("error")) {msg.toString()}
+                        return msg
+                    }
+                }
+                error("Missing QMP reply")
+            }
+            command("qmp_capabilities",1)
+            val version=command("query-version",2).getJSONObject("return").getJSONObject("qemu")
+            check(version.getInt("major")==11 && version.getInt("minor")==1 && version.getInt("micro")==3)
+            val state=command("query-status",3).getJSONObject("return")
+            check(!state.getBoolean("running") && state.getString("status")=="prelaunch")
+            // A real QMP response proves the native main loop is serving commands.
+            command("quit",4)
+        }
+    }
     @JvmStatic fun run(test:Instrumentation){
         val result=Bundle()
         try{
@@ -74,7 +121,10 @@ internal object GuestProcessProbe {
                 }
                 val died=CountDownLatch(1)
                 binder.linkToDeath({died.countDown()},0)
-                transact(binder,true)
+                if(requireNative) {
+                    verifyNativeLoop(binder,context)
+                    result.putString("nativeLoop","QMP_11_1_3_PRELAUNCH_QUIT_VERIFIED")
+                } else transact(binder,true)
                 check(died.await(15,TimeUnit.SECONDS) && !binder.isBinderAlive)
                 check(Process.myPid()==hostPid && Process.myUid()==hostUid)
             }

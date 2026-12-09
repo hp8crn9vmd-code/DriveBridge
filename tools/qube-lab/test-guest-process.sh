@@ -12,4 +12,5 @@ grep -F 'INSTRUMENTATION_CODE: -1' guest-process-evidence/instrumentation.txt
 if grep -F 'INSTRUMENTATION_RESULT: error=' guest-process-evidence/instrumentation.txt; then exit 1; fi
 if [[ "${DB_REQUIRE_NATIVE_LAB:-0}" == 1 ]]; then
   grep -F 'INSTRUMENTATION_RESULT: nativeLoad=PINNED_NATIVE_LIBRARIES_LOADED_NO_VM' guest-process-evidence/instrumentation.txt
+  grep -F 'INSTRUMENTATION_RESULT: nativeLoop=QMP_11_1_3_PRELAUNCH_QUIT_VERIFIED' guest-process-evidence/instrumentation.txt
 fi

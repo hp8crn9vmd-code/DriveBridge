@@ -35,6 +35,8 @@ target=app/"src/debug/java/com/max2idea/android/qube/jni/QubeGfx.java"
 assert not target.exists()
 target.parent.mkdir(parents=True,exist_ok=True)
 shutil.copyfile(source,target)
+adapter=pathlib.Path(__file__).with_name('source')/'arm64'/'VMExecutor.java'
+shutil.copyfile(adapter,target.with_name('VMExecutor.java'))
 marker=app/"src/androidTest/assets/require-native-lab"
 marker.parent.mkdir(parents=True,exist_ok=True)
 marker.write_text("CI-only native load gate\n")

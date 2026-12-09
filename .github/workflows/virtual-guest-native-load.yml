@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/virtual-guest-native-load.yml'
       - 'tools/qube-lab/stage-native-load-lab.py'
+      - 'tools/qube-lab/source/arm64/VMExecutor.java'
   workflow_dispatch:
 permissions:
   contents: read
