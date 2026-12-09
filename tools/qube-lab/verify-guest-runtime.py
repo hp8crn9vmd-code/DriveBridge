@@ -38,7 +38,7 @@ def component_from(output, pkg=None):
     return component
 
 def resumed(output, pkg):
-    return any(re.search(r"\b" + re.escape(pkg) + r"/[\w.$]+", line) for line in output.splitlines()
+    return any(re.search(r"(?:^|[\s{=])" + re.escape(pkg) + r"/[\w.$]+", line) for line in output.splitlines()
                if re.search(r"\b(?:topResumedActivity|mResumedActivity)\b", line))
 
 def run(*args, timeout=60, binary=False):
@@ -93,7 +93,7 @@ def verify(args):
             (out/(name+".signature.txt")).write_text(signature+"\n")
             files.append((pkg,apk,digest))
         for pkg, apk, digest in files:
-            require(not shell("pm","path",pkg), "Expected clean lab guest: "+pkg)
+            require("package:"+pkg not in shell("pm","list","packages",pkg).splitlines(), "Expected clean lab guest: "+pkg)
             result = adb("install",str(apk),timeout=240)
             require(result.strip().endswith("Success"), "APK installation failed: "+pkg)
             require(shell("pm","path",pkg).startswith("package:"), "Installed package missing")
