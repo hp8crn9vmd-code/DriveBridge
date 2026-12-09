@@ -1,0 +1,75 @@
+name: Unified DriveBridge APK full Android 17 ARM64 first boot LAB
+on:
+  push:
+    branches: [work/unified-arm64-first-boot]
+    paths:
+      - '.github/workflows/virtual-unified-arm64-first-boot.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Stage pinned native inputs only in disposable build directory
+        run: |
+          set -euo pipefail
+          mkdir -p guest-native-evidence
+          git init "$RUNNER_TEMP/qube-source"
+          git -C "$RUNNER_TEMP/qube-source" remote add origin https://github.com/rhn-1k/QubeVM.git
+          git -C "$RUNNER_TEMP/qube-source" fetch --depth=1 origin 7723b0feaab3b24a62b0c2da6959ce02adbd8f86
+          git -C "$RUNNER_TEMP/qube-source" checkout --detach FETCH_HEAD
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/qube.apk" https://github.com/rhn-1k/QubeVM/releases/download/7.1.6/qube-q11.1.3-android-x86_64-release.apk
+          python3 tools/qube-lab/stage-native-load-lab.py "$RUNNER_TEMP/qube.apk" "$RUNNER_TEMP/qube-source" android/app guest-native-evidence
+      - name: Verify complete pinned system inputs
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-utils
+          mkdir -p guest-arm64-first-boot-evidence
+          curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/arm64-lineage.zip" https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip
+          python3 tools/qube-lab/prepare-arm64-guest.py "$RUNNER_TEMP/arm64-lineage.zip" "$RUNNER_TEMP/arm64-lineage" guest-arm64-first-boot-evidence
+          rm "$RUNNER_TEMP/arm64-lineage.zip"
+          python3 -m py_compile tools/qube-lab/test-unified-arm64-first-boot.py
+          mkdir -p "$RUNNER_TEMP/first-boot-contract"
+          javac -d "$RUNNER_TEMP/first-boot-contract" android/app/src/main/java/com/headswap/desk/virtualguest/GuestArm64FirstBoot.java tools/qube-lab/GuestArm64FirstBootTest.java
+          java -cp "$RUNNER_TEMP/first-boot-contract" com.headswap.desk.virtualguest.GuestArm64FirstBootTest
+      - name: Build single debug APK with native worker
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          channel: stable
+          profile: pixel_6
+          ram-size: 8192M
+          disk-size: 20G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: python3 tools/qube-lab/test-unified-arm64-first-boot.py "$RUNNER_TEMP/arm64-lineage" "$RUNNER_TEMP/qube.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unified-arm64-first-boot-runtime-evidence-only
+          path: |
+            guest-native-evidence/
+            guest-arm64-first-boot-evidence/
+          if-no-files-found: warn
