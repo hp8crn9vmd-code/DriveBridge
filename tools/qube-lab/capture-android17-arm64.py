@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture real guest display via QMP; no host files or network exposed to guest."""
+"""Capture real guest display via QMP; optional restricted ADB transport for CI."""
 import json
 import hashlib
 import os
@@ -39,6 +39,7 @@ cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","c
 probe_enabled=os.environ.get("DB_GUEST_ADB_PROBE")=="1"
 adb_env=os.environ.copy()
 adb_started=False
+adb_daemon=None
 probe_port=15555
 server_port=15038
 if probe_enabled:
@@ -63,6 +64,7 @@ report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android ph
         "memory_mib":2048,"vcpus":2,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
 report["network"]="restricted user-mode; loopback-only ADB forward" if probe_enabled else "none"
 report["adb_observations"]=[]
+report["adb_server_status"]="not_requested" if not probe_enabled else "pending"
 def probe_guest(i):
     entry={"frame":i}
     try:
@@ -91,8 +93,38 @@ with (out/"qemu.log").open("wb") as log:
     proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
     try:
         if probe_enabled:
-            subprocess.run(["adb","start-server"],env=adb_env,check=True,timeout=15)
-            adb_started=True
+            # ADB_SERVER_SOCKET selects a remote client endpoint; it does not
+            # start a daemon there. Launch an owned daemon with an explicit
+            # local listening socket and wait for its readiness.
+            server_env=adb_env.copy()
+            server_env.pop("ADB_SERVER_SOCKET",None)
+            try:
+                with (out/"adb-daemon.log").open("wb") as adb_log:
+                    adb_daemon=subprocess.Popen(["adb","-L",f"tcp:127.0.0.1:{server_port}","server","nodaemon"],
+                                               env=server_env,stdout=adb_log,stderr=subprocess.STDOUT)
+                deadline=time.monotonic()+15
+                while time.monotonic()<deadline:
+                    if adb_daemon.poll() is not None:
+                        raise RuntimeError(f"ADB daemon exited {adb_daemon.returncode}")
+                    try:
+                        with socket.create_connection(("127.0.0.1",server_port),timeout=1):
+                            pass
+                        response=subprocess.run(["adb","devices"],env=adb_env,capture_output=True,text=True,timeout=3)
+                        if response.returncode==0 and "List of devices attached" in response.stdout:
+                            adb_started=True
+                            break
+                    except (OSError,subprocess.TimeoutExpired):
+                        pass
+                    time.sleep(0.5)
+                if not adb_started:
+                    raise RuntimeError("ADB daemon did not become ready")
+                report["adb_server_status"]="ready"
+                print("ISOLATED_ADB_DAEMON_READY",flush=True)
+            except (OSError,RuntimeError) as exc:
+                report["adb_server_status"]="unavailable"
+                report["adb_server_error"]=str(exc)[:500]
+                print("ADB_DIAGNOSTIC_UNAVAILABLE_VM_CONTINUES",str(exc),flush=True)
+            save()
         for _ in range(40):
             if proc.poll() is not None: raise RuntimeError(f"QEMU exited {proc.returncode}")
             if sock.exists():break
@@ -159,7 +191,7 @@ with (out/"qemu.log").open("wb") as log:
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
-                if probe_enabled and i in (2,5,10,20,30):
+                if adb_started and i in (2,5,10,20,30):
                     probe_guest(i)
                 save()
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
@@ -171,9 +203,10 @@ with (out/"qemu.log").open("wb") as log:
         report["error"]=str(exc)[:500]
         raise
     finally:
-        if adb_started:
-            try:subprocess.run(["adb","kill-server"],env=adb_env,timeout=10,check=False)
-            except (OSError,subprocess.TimeoutExpired):pass
+        if adb_daemon is not None and adb_daemon.poll() is None:
+            adb_daemon.terminate()
+            try:adb_daemon.wait(timeout=5)
+            except subprocess.TimeoutExpired:adb_daemon.kill();adb_daemon.wait()
         proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
