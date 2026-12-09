@@ -236,13 +236,20 @@ with (out/"qemu.log").open("wb") as log:
                                     hashlib.sha256(im.crop((665,650,1260,719)).tobytes()).hexdigest())
                         candidate=datetime_hashes(current)
                         report["datetime_test"]["last_candidate"]=list(candidate)
-                        if candidate==("7d7d2d4022406373730523d21414ad927e031e0c8e3fb71052c2f704d50cca15",
-                                       "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532"):
+                        # The compact Next button variant was independently inspected
+                        # in artifact 16270824566 (after-offline-skip-20s and guest-12).
+                        variants={
+                            ("7d7d2d4022406373730523d21414ad927e031e0c8e3fb71052c2f704d50cca15",
+                             "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532"):"684",
+                            ("7d7d2d4022406373730523d21414ad927e031e0c8e3fb71052c2f704d50cca15",
+                             "25d5c41a921bc8f1d8a97f5a7044787c51a110fca89e25d038f855aeae539477"):"660",
+                        }
+                        if candidate in variants:
                             current.save(out/"before-datetime.png")
                             report["datetime_test"]={"status":"matched","frame":i,"after_frames":[]}
                             save()
                             subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
-                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954",variants[candidate],"click","1"],check=True,timeout=5)
                             report["datetime_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_DATETIME_NEXT_CLICK_SENT",flush=True)
                             for seconds in (3,10,20):
