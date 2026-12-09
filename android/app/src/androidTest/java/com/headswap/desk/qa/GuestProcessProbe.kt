@@ -163,8 +163,13 @@ internal object GuestProcessProbe {
                     command("qmp_capabilities")
                     val version=command("query-version").getJSONObject("qemu")
                     check(version.getInt("major")==11 && version.getInt("minor")==1 && version.getInt("micro")==3)
+                    val initial=command("query-status")
+                    check(!initial.getBoolean("running") &&
+                            initial.getString("status")=="prelaunch") { initial.toString() }
+                    result.putString("qmpStage","VERIFIED_PAUSED_GUEST")
+                    command("cont")
                     val status=command("query-status")
-                    check(status.getBoolean("running"))
+                    check(status.getBoolean("running")) { status.toString() }
                     result.putString("nativeLoop","FULL_ARM64_GUEST_RUNNING_QMP")
                     val evidence=java.io.File(root,"frames")
                     check(evidence.mkdir())
