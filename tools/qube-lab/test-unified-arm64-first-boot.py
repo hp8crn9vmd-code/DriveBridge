@@ -73,6 +73,7 @@ measured_host_capacity()
 def collect():
     for remote,name in [
         ("files/arm64-first-boot/guest-uart.log","guest-uart.log"),
+        ("cache/arm64-first-boot/worker-capacity.json","worker-capacity.json"),
         ("cache/arm64-first-boot/native-stdio.log","native-stdio.log"),
         ("cache/arm64-first-boot/first-boot-error.txt","first-boot-error.txt"),
         ("cache/arm64-first-boot/native-clean-return.txt","native-clean-return.txt")]:
@@ -108,7 +109,7 @@ def collect():
         resume=re.search(r"^INSTRUMENTATION_RESULT: reopenRuntimeDirectory=(arm64-resume-[0-9a-f-]{12})$",reply,re.MULTILINE)
         resume_pid=re.search(r"^INSTRUMENTATION_RESULT: reopenWorkerPid=([0-9]+)$",reply,re.MULTILINE)
         if resume:
-            for name in ("native-stdio.log","first-boot-error.txt","native-clean-return.txt"):
+            for name in ("native-stdio.log","first-boot-error.txt","native-clean-return.txt","worker-capacity.json"):
                 with (evidence/("reopen-"+name)).open("wb") as out:
                     subprocess.run(["adb","exec-out","run-as",app,"cat",
                                     "cache/"+resume.group(1)+"/"+name],stdout=out,
