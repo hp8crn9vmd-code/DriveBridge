@@ -93,35 +93,46 @@ def main():
     tap("id:permission_allow_button",seconds=15,optional=True)
     if find("id:permission_message",seconds=4,optional=True):
         raise RuntimeError("Host permission dialog still open")
-    # All-files access is upstream's documented requirement for this
-    # account-free disposable lab only. Use Android's visible consent UI.
-    # Actual first-run screenshot and UI dump showed a second modal.
-    if find("QubeVM 7.1.6",seconds=15,optional=True):
-        if find("Check for Updates on Startup",seconds=4,optional=True):
-            tap("Check for Updates on Startup")
-        tap("OK")
-        record("QUBE_WELCOME_DISMISSED")
-        capture("welcome-dismissed")
-    if find("Write Access",seconds=90,optional=True):
-        tap("Allow")
-        # Verify settings page belongs to QubeVM before touching any switch.
-        if not find("QubeVM",seconds=12,optional=True):
-            raise RuntimeError("QubeVM storage permission page not identified")
-        for label in ("Allow access to manage all files","Allow access to all files","id:switch_widget"):
-            control=find(label,seconds=4,optional=True)
-            if control:
-                if control[0].get("checked")!="true":
-                    tap(label)
-                adb("shell","input","keyevent","4")
-                time.sleep(2)
-                break
-        else:raise RuntimeError("Storage consent control not found")
+    # Handle the observed first-run dialogs in any order, without downloading
+    # updates or bypassing Android's consent UI. The compiled build may show
+    # a same-version update prompt before or after firmware initialization.
+    deadline=time.monotonic()+240
+    while time.monotonic()<deadline:
+        if find("New Version: 7.1.6",seconds=3,optional=True):
+            tap("Do not Show Again")
+            record("PINNED_VERSION_PROMPT_DISMISSED")
+            continue
+        if find("QubeVM 7.1.6",seconds=3,optional=True):
+            if find("Check for Updates on Startup",seconds=3,optional=True):
+                tap("Check for Updates on Startup")
+            tap("OK")
+            record("QUBE_WELCOME_DISMISSED")
+            continue
+        if find("Write Access",seconds=3,optional=True):
+            tap("Allow")
+            if not find("QubeVM",seconds=12,optional=True):
+                raise RuntimeError("QubeVM storage permission page not identified")
+            for label in ("Allow access to manage all files","Allow access to all files","id:switch_widget"):
+                control=find(label,seconds=4,optional=True)
+                if control:
+                    if control[0].get("checked")!="true":
+                        tap(label)
+                    adb("shell","input","keyevent","4")
+                    time.sleep(2)
+                    break
+            else:raise RuntimeError("Storage consent control not found")
+            continue
+        if find("id:machineval",seconds=5,optional=True):
+            break
+        time.sleep(2)
+    else:raise RuntimeError("First-launch UI never became ready")
     capture("after-permissions")
     find("id:machineval",seconds=60)
     # The compiled frontend exposes its fixed preset via the normal menu.
-    if not tap("Prepare Android 13 LAB",seconds=5,optional=True):
-        tap("More options")
-        tap("Prepare Android 13 LAB")
+    if not tap("PREPARE ANDROID 13 LAB",seconds=5,optional=True):
+        if not tap("Prepare Android 13 LAB",seconds=5,optional=True):
+            tap("More options")
+            tap("Prepare Android 13 LAB")
     find("Prepare complete Android 13")
     tap("OK")
     # Wait for the actual native-file hash and database readback to finish.
