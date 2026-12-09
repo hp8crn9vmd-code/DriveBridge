@@ -26,6 +26,23 @@ with apk.open("rb") as stream:
 lib = source / "qube-android-lib"
 app = source / "qube-android-app"
 java = lib / "src/main/java/com/max2idea/android/qube"
+if guest_preset == "arm64":
+    # The Java namespace differs from the installed package in the lab and
+    # when embedded in Launcher. Resolve version metadata for the installed app.
+    application = java / "main/QubeApplication.java"
+    code = application.read_text()
+    class_package_lookup = """            Package packageObject = context.getClass().getPackage();
+            String packageName = packageObject != null && packageObject.getName() != null
+                    ? packageObject.getName() : context.getPackageName();"""
+    assert code.count(class_package_lookup) == 2
+    application.write_text(code.replace(class_package_lookup, "            String packageName = context.getPackageName();"))
+
+    # Match Launcher's existing backup policy before creating private VM disks.
+    library_manifest = lib / "src/main/AndroidManifest.xml"
+    manifest_text = library_manifest.read_text()
+    assert manifest_text.count('android:allowBackup="true"') == 1
+    library_manifest.write_text(manifest_text.replace('android:allowBackup="true"', 'android:allowBackup="false"'))
+
 preset_dest = java / "machine/DriveBridgeLabPreset.java"
 shutil.copyfile(preset, preset_dest)
 if abi == "x86_64" and guest_preset == "arm64":

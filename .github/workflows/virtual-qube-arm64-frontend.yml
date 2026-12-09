@@ -76,6 +76,8 @@ jobs:
           "$aapt" dump badging "$apk" > frontend-output/APK-METADATA.txt
           grep -Fx "targetSdkVersion:'37'" frontend-output/APK-METADATA.txt
           grep -F "package: name='com.qubevm.main.lab'" frontend-output/APK-METADATA.txt
+          "$aapt" dump xmltree "$apk" AndroidManifest.xml > frontend-output/APK-MANIFEST.txt
+          grep -E 'android:allowBackup\([^)]*\)=\(type 0x12\)0x0$' frontend-output/APK-MANIFEST.txt
           unzip -Z1 "$apk" | grep '^lib/arm64-v8a/' > frontend-output/NATIVE-LIBRARIES.txt
           grep -Fx 'lib/arm64-v8a/libqemu-system-aarch64.so' frontend-output/NATIVE-LIBRARIES.txt
           grep -Fx 'lib/arm64-v8a/libqube.so' frontend-output/NATIVE-LIBRARIES.txt
