@@ -71,6 +71,7 @@ with (out/"qemu.log").open("wb") as log:
             report["protect_test"]={"status":"not_attempted"}
             report["lock_confirmation_test"]={"status":"not_attempted"}
             report["theme_test"]={"status":"not_attempted"}
+            report["finish_setup_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -451,6 +452,37 @@ with (out/"qemu.log").open("wb") as log:
                                 report["theme_test"]["after_frames"].append({"file":filename,"regions_changed":theme_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Finish fresh setup with the existing gesture navigation choice.
+                # Reviewed artifact 16266675432: identical region hashes across 3,10,20s captures.
+                if (report["theme_test"]["status"]=="input_sent_visual_review_required" and
+                    report["finish_setup_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geometry=(out/"window-geometry.txt").read_text()
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def finish_hashes(im):
+                            return tuple(hashlib.sha256(im.crop(rect).tobytes()).hexdigest() for rect in
+                                         ((42,115,420,215),(675,650,1235,718),(675,488,1232,548)))
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        candidate=finish_hashes(current)
+                        report["finish_setup_test"]["last_candidate"]=list(candidate)
+                        if candidate==("b25cedfa794cfbf1cdd7426d8680917709f028677866f641382ddda50199e68d",
+                                       "72adb45f9cbb765035ecf63757db07ef1c00bc748455d117b098c898114502ce",
+                                       "880c4d4a369d599db58fac498e3e6aaa519c07509da6a929f7758554217313fe"):
+                            current.save(out/"before-finish-setup.png")
+                            report["finish_setup_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            report["finish_setup_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_FINISH_SETUP_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20,60):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-finish-setup-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["finish_setup_test"]["after_frames"].append({"file":filename,"regions_changed":finish_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -478,6 +510,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Fresh guest lock confirmation transition not observed")
             if report["theme_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["theme_test"].get("after_frames",[])):
                 raise RuntimeError("Theme page transition not observed")
+            if report["finish_setup_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["finish_setup_test"].get("after_frames",[])):
+                raise RuntimeError("Finish setup page transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
