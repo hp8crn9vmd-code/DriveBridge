@@ -23,6 +23,7 @@ internal object GuestQgeReplayProbe {
         val result = Bundle()
         try {
             check(Build.HARDWARE in listOf("ranchu", "goldfish") && Build.VERSION.SDK_INT == 37)
+            result.putString("binderParcel", GuestQgeParcelChecks.run())
             val input = File(test.targetContext.filesDir, "qge-replay")
             val frames = (0..2).map { index ->
                 val file = File(input, "input-$index.png")

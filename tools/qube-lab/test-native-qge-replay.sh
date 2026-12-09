@@ -13,6 +13,7 @@ done
 adb shell am instrument -w -r -e probe guest-qge-replay com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe | tee qge-replay-evidence/instrumentation.txt
 grep -F 'INSTRUMENTATION_RESULT: outcome=QGE_REPLAY_ENCODED_REQUIRES_INDEPENDENT_DECODE' qge-replay-evidence/instrumentation.txt
 grep -F 'INSTRUMENTATION_CODE: -1' qge-replay-evidence/instrumentation.txt
+grep -F 'INSTRUMENTATION_RESULT: binderParcel=PASS 8/8' qge-replay-evidence/instrumentation.txt
 if grep -F 'INSTRUMENTATION_RESULT: error=' qge-replay-evidence/instrumentation.txt; then exit 1; fi
 adb exec-out run-as com.headswap.desk cat files/qge-replay.h264 > qge-replay-evidence/qge-replay.h264
 /usr/bin/python3 tools/qube-lab/verify-native-qge-replay.py native-qge-input qge-replay-evidence qge-replay-evidence/qge-replay.h264
