@@ -52,6 +52,31 @@ assert {"libqube.so","libqemu-system-aarch64.so"}<=names
 assert next(x for x in inventory if x["name"]=="libqemu-system-aarch64.so")["sha256"]==profile["engine"]
 if "jni" in profile:
     assert next(x for x in inventory if x["name"]=="libqube.so")["sha256"]==profile["jni"]
+# The actual upstream frontend passes an initialized ROM directory to -L.
+# Include the bounded ARM64 PCI/display ROM set from the same pinned donor.
+# UEFI code/vars remain explicit, independently verified guest disk inputs.
+roms={
+    "vgabios-virtio.bin": (39424,"02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee"),
+    "vgabios-ramfb.bin": (28672,"24f6b98b2c263f3f562b1180df23e949f7dd27f194fa26aeba27f36bbf6265c6"),
+    "efi-virtio.rom": (160768,"26be36901db7f8181c306cc62bd74891d8646528965a78e40cceadba5dd7c8e7"),
+    "pxe-virtio.rom": (60416,"6994337fe07783a6233072e33771dc4f58260edc3269debe677a5227b264bfdc"),
+    "keymaps/en-us": (27086,"52cf4c523e686078699ed58761c7e1443080305237a5f67a3716832570c5c8e5"),
+}
+rom_dest=app/"src/debug/assets/db-guest-roms"
+assert not rom_dest.exists()
+rom_inventory=[]
+with zipfile.ZipFile(apk) as z:
+    for name,(size,digest) in sorted(roms.items()):
+        entry=z.getinfo("assets/roms/"+name)
+        assert entry.file_size==size, name
+        payload=z.read(entry)
+        assert hashlib.sha256(payload).hexdigest()==digest, name
+        target=rom_dest/name
+        target.parent.mkdir(parents=True,exist_ok=True)
+        with target.open("xb") as f:f.write(payload)
+        rom_inventory.append({"name":name,"bytes":size,"sha256":digest})
+(out/"rom-inventory.json").write_text(json.dumps({"host_abi":abi,"roms":rom_inventory},indent=2)+"\n")
+print("PINNED_GUEST_ROMS_STAGED",len(rom_inventory))
 source=upstream/"qube-android-lib/src/main/java/com/max2idea/android/qube/jni/QubeGfx.java"
 target=app/"src/debug/java/com/max2idea/android/qube/jni/QubeGfx.java"
 assert not target.exists()
