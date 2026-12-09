@@ -44,9 +44,36 @@ require(read("shell","getprop","ro.product.cpu.abi")=="x86_64","Cross-ABI dispos
 require(sha(donor)=="0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628",
         "Native donor hash mismatch")
 
+def measured_host_capacity():
+    """Record all CPU layers before provisioning the guest, not just its requested SMP."""
+    import json
+    online=read("shell","cat","/sys/devices/system/cpu/online")
+    cpus=set()
+    for group in online.split(","):
+        match=re.fullmatch(r"([0-9]+)(?:-([0-9]+))?",group.strip())
+        require(match is not None,"Unexpected outer CPU list: "+online)
+        first=int(match.group(1))
+        last=int(match.group(2) or first)
+        require(0<=first<=last<256,"Invalid outer CPU range")
+        cpus.update(range(first,last+1))
+    runner_count=len(os.sched_getaffinity(0))
+    minimum=4 if profile=="diagnostic" else 2
+    capacity={"profile":profile,"runner_available_logical_cpus":runner_count,
+              "outer_android_online_cpus":len(cpus),"outer_android_cpu_list":online,
+              "requested_inner_vcpus":minimum,
+              "outer_meminfo":read("shell","head","-n","3","/proc/meminfo"),
+              "cpu_capacity_verified":runner_count>=minimum and len(cpus)>=minimum,
+              "scope":"CPU visibility only; not dedicated physical cores or performance certification"}
+    (evidence/"host-capacity.json").write_text(json.dumps(capacity,indent=2)+"\n")
+    print("HOST_CPU_CAPACITY",json.dumps(capacity),flush=True)
+    require(capacity["cpu_capacity_verified"],
+            "Underprovisioned nested emulator: runner or outer Android has fewer online CPUs than the inner VM")
+measured_host_capacity()
+
 def collect():
     for remote,name in [
         ("files/arm64-first-boot/guest-uart.log","guest-uart.log"),
+        ("cache/arm64-first-boot/worker-capacity.json","worker-capacity.json"),
         ("cache/arm64-first-boot/native-stdio.log","native-stdio.log"),
         ("cache/arm64-first-boot/first-boot-error.txt","first-boot-error.txt"),
         ("cache/arm64-first-boot/native-clean-return.txt","native-clean-return.txt")]:
@@ -82,7 +109,7 @@ def collect():
         resume=re.search(r"^INSTRUMENTATION_RESULT: reopenRuntimeDirectory=(arm64-resume-[0-9a-f-]{12})$",reply,re.MULTILINE)
         resume_pid=re.search(r"^INSTRUMENTATION_RESULT: reopenWorkerPid=([0-9]+)$",reply,re.MULTILINE)
         if resume:
-            for name in ("native-stdio.log","first-boot-error.txt","native-clean-return.txt"):
+            for name in ("native-stdio.log","first-boot-error.txt","native-clean-return.txt","worker-capacity.json"):
                 with (evidence/("reopen-"+name)).open("wb") as out:
                     subprocess.run(["adb","exec-out","run-as",app,"cat",
                                     "cache/"+resume.group(1)+"/"+name],stdout=out,

@@ -88,6 +88,9 @@ jobs:
           arch: x86_64
           channel: stable
           profile: pixel_6
+          # The diagnostic inner guest uses four vCPUs. Do not restrict its
+          # Android host to the emulator action's default of two vCPUs.
+          cores: 4
           ram-size: 8192M
           disk-size: 20G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
