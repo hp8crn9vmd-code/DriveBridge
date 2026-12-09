@@ -9,10 +9,11 @@ import android.os.*
 class GuestProcessLabService : Service() {
     private var startedNative = false
     @Volatile private var fullGuestStarted = false
+    @Volatile private var activeRuntime: java.io.File? = null
     private val frameLock = Any()
     private val endpoint = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+5)
+            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+6)
                 return super.onTransact(code,data,reply,flags)
             check(Binder.getCallingUid()==Process.myUid())
             check(Application.getProcessName()==packageName+":guest_vm_lab")
@@ -25,20 +26,24 @@ class GuestProcessLabService : Service() {
                 response.writeInt(Process.myPid())
                 response.writeInt(Process.myUid())
                 response.writeString(Application.getProcessName())
-            } else if(code==IBinder.FIRST_CALL_TRANSACTION+4) {
+            } else if(code==IBinder.FIRST_CALL_TRANSACTION+4 || code==IBinder.FIRST_CALL_TRANSACTION+6) {
                 synchronized(this@GuestProcessLabService) {
                     check(!startedNative)
                     // Paths cannot be supplied by the binder caller. These are
                     // fixed private directories in the disposable debug install.
                     val files=java.io.File(filesDir,"arm64-first-boot")
-                    val runtime=java.io.File(cacheDir,"arm64-first-boot")
+                    val resume=code==IBinder.FIRST_CALL_TRANSACTION+6
+                    val runtimeName=if(resume) "arm64-resume-"+java.util.UUID.randomUUID().toString().take(12)
+                        else "arm64-first-boot"
+                    val runtime=java.io.File(cacheDir,runtimeName)
                     check(files.isDirectory && runtime.mkdir())
                     val socket=java.io.File(runtime,"qmp.sock")
                     check(socket.absolutePath.length<104)
                     val adapter=Class.forName("com.max2idea.android.qube.jni.VMExecutor")
-                    val method=adapter.getMethod("runArm64FirstBoot",String::class.java,
-                        String::class.java,String::class.java)
+                    val method=adapter.getMethod(if(resume) "runArm64Resume" else "runArm64FirstBoot",
+                        String::class.java,String::class.java,String::class.java)
                     startedNative=true
+                    activeRuntime=runtime
                     fullGuestStarted=true
                     Thread({
                         try {
@@ -51,7 +56,7 @@ class GuestProcessLabService : Service() {
                                     android.util.Log.getStackTraceString(failure).take(8192))
                             } catch(_:Exception) {}
                         } finally {
-                            synchronized(frameLock) { fullGuestStarted=false }
+                            synchronized(frameLock) { fullGuestStarted=false; activeRuntime=null }
                             android.util.Log.i("GuestProcessLab","ARM64_WORKER_EXIT pid="+Process.myPid())
                             Process.killProcess(Process.myPid())
                         }
@@ -77,7 +82,7 @@ class GuestProcessLabService : Service() {
                                 android.graphics.Bitmap::class.java).invoke(null,bitmap) as Int
                             response.writeInt(generation)
                             if(generation!=0) {
-                                val root=java.io.File(cacheDir,"arm64-first-boot")
+                                val root=checkNotNull(activeRuntime)
                                 val tmp=java.io.File(root,"guest-frame.partial")
                                 val target=java.io.File(root,"guest-frame.png")
                                 java.io.FileOutputStream(tmp).use { out ->
