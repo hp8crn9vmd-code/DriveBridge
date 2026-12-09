@@ -71,6 +71,27 @@ def collect():
             subprocess.run(["adb","logcat","-b","all","-d","-v","threadtime",
                             "--pid="+worker.group(1),"-t","4000"],stdout=out,
                            stderr=subprocess.STDOUT,timeout=60)
+    # Record the final storage checkpoint, not the private disk contents.
+    # The cold-reopen worker is selected only from the actual instrumentation reply.
+    with (evidence/"vm-lifecycle.txt").open("wb") as out:
+        subprocess.run(["adb","exec-out","run-as",app,"cat",
+                        "files/arm64-first-boot/vm-lifecycle.txt"],
+                       stdout=out,stderr=subprocess.DEVNULL,timeout=60)
+    if report.exists():
+        reply=report.read_text(errors="replace")
+        resume=re.search(r"^INSTRUMENTATION_RESULT: reopenRuntimeDirectory=(arm64-resume-[0-9a-f-]{12})$",reply,re.MULTILINE)
+        resume_pid=re.search(r"^INSTRUMENTATION_RESULT: reopenWorkerPid=([0-9]+)$",reply,re.MULTILINE)
+        if resume:
+            for name in ("native-stdio.log","first-boot-error.txt","native-clean-return.txt"):
+                with (evidence/("reopen-"+name)).open("wb") as out:
+                    subprocess.run(["adb","exec-out","run-as",app,"cat",
+                                    "cache/"+resume.group(1)+"/"+name],stdout=out,
+                                   stderr=subprocess.DEVNULL,timeout=60)
+        if resume_pid:
+            with (evidence/"reopen-worker-logcat.txt").open("wb") as out:
+                subprocess.run(["adb","logcat","-b","all","-d","-v","threadtime",
+                                "--pid="+resume_pid.group(1),"-t","4000"],
+                               stdout=out,stderr=subprocess.STDOUT,timeout=60)
     with (evidence/"app-exit-info.txt").open("wb") as out:
         subprocess.run(["adb","shell","dumpsys","activity","exit-info",app],
                        stdout=out,stderr=subprocess.STDOUT,timeout=60)
@@ -131,7 +152,8 @@ try:
         print("ALL_PINNED_PRIVATE_GUEST_INPUTS_VERIFIED",flush=True)
     with (evidence/"instrumentation.txt").open("wb") as log:
         adb("shell","am","instrument","-w","-r","-e","probe",probe,
-            "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,timeout=1800)
+            "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,
+            timeout=1800 if profile=="diagnostic" else 2400)
     report=(evidence/"instrumentation.txt").read_text(errors="replace")
     print(report,flush=True)
     require("INSTRUMENTATION_RESULT: error=" not in report,"Instrumentation error")
@@ -144,6 +166,14 @@ try:
             "outcome=UNIFIED_APK_ARM64_QMP_AND_FRAMEBUFFER_OBSERVED" in report and
             "guestBootVerified=false" in report and "persistentStorageVerified=false" in report,
             "Full guest observation gate not met")
+    if profile=="baseline":
+        require("INSTRUMENTATION_RESULT: coldDiskReopenVerified=true" in report
+                and "INSTRUMENTATION_RESULT: reopenedQcowDisks=2" in report
+                and "INSTRUMENTATION_RESULT: diskReopenStage=COLD_REOPEN_AND_NATIVE_RETURN_VERIFIED" in report,
+                "Checkpointed disk reopen not verified")
+    else:
+        require("INSTRUMENTATION_RESULT: diskReopenStage=NOT_APPLICABLE_DIAGNOSTIC_FRESH_BOOT" in report,
+                "Diagnostic profile must not reuse baseline checkpoint")
 finally:
     collect()
     # Independently classify guest framework restarts even when the native
