@@ -41,6 +41,33 @@ def matches(n,key):
     return (n.get("resource-id","").endswith(":id/"+key[3:]) if key.startswith("id:") else
             n.get("class") == "android.widget.EditText" if key == "class:EditText" else
             key in (n.get("text"),n.get("content-desc")))
+def welcome_dialog(visible):
+    """Recognize the exact observed Qube welcome modal, not a clickable title."""
+    titles=[n for n in visible if n.get("resource-id")==PKG+":id/alertTitle"
+            and n.get("text") in ("QubeVM null","QubeVM 7.1.6")]
+    messages=[n for n in visible if n.get("text","").startswith(
+        "Welcome to Qube Emulator, a port of QEMU for Android devices.")]
+    buttons=[n for n in visible if n.get("resource-id")=="android:id/button2"
+             and n.get("text")=="OK" and n.get("enabled")=="true"]
+    return len(titles)==len(messages)==len(buttons)==1
+
+def dismiss_welcome():
+    visible=nodes()
+    if not welcome_dialog(visible):
+        return False
+    capture("welcome-observed")
+    # Only uncheck a confirmed checked control, never toggle an unknown state.
+    checks=[n for n in visible if n.get("text")=="Check for Updates on Startup"]
+    if len(checks)==1 and checks[0].get("checked")=="true":
+        tap("Check for Updates on Startup")
+    # Revalidate identity on the latest snapshot before pressing OK.
+    if not welcome_dialog(nodes()):
+        raise RuntimeError("Welcome dialog changed before confirmation")
+    tap("id:button2")
+    record("QUBE_WELCOME_DISMISSED")
+    capture("welcome-dismissed")
+    return True
+
 def find(key,seconds=35,optional=False,scroll=False):
     end=time.monotonic()+seconds
     while time.monotonic()<end:
@@ -102,14 +129,12 @@ def main():
             tap("Do not Show Again")
             record("PINNED_VERSION_PROMPT_DISMISSED")
             continue
-        if (find("QubeVM 7.1.6",seconds=3,optional=True) or
-            (find("QubeVM null",seconds=3,optional=True) and
-             any(n.get("text","").startswith("Welcome to Qube Emulator, a port of QEMU for Android devices.") for n in nodes()))):
-            if find("Check for Updates on Startup",seconds=3,optional=True):
-                tap("Check for Updates on Startup")
-            tap("OK")
-            record("QUBE_WELCOME_DISMISSED")
-            capture("welcome-dismissed")
+        try:
+            if dismiss_welcome():
+                continue
+        except (subprocess.SubprocessError,ET.ParseError) as exc:
+            report["last_ui_read_error"]=str(exc)[:300]
+            time.sleep(2)
             continue
         if find("Write Access",seconds=3,optional=True):
             tap("Allow")
@@ -128,7 +153,7 @@ def main():
         if find("id:machineval",seconds=5,optional=True):
             break
         time.sleep(2)
-    else:raise RuntimeError("First-launch UI never became ready")
+    else:raise RuntimeError("First-launch UI never became ready; inspect last-state and UI labels")
     capture("after-permissions")
     find("id:machineval",seconds=60)
     # The compiled frontend exposes its fixed preset via the normal menu.
