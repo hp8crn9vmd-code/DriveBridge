@@ -323,13 +323,20 @@ with (out/"qemu.log").open("wb") as log:
                                     hashlib.sha256(im.crop((665,650,1260,719)).tobytes()).hexdigest())
                         candidate=location_hashes(current)
                         report["location_test"]["last_candidate"]=list(candidate)
-                        if candidate==("115c4d41a573cfaf95f054801ef214dd781e38f59609078fc6157769acab0598",
-                                       "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532"):
+                        # Compact Next verified in artifact 16277992754,
+                        # after-restore-skip-20s and guest-12 actual captures.
+                        variants={
+                            ("115c4d41a573cfaf95f054801ef214dd781e38f59609078fc6157769acab0598",
+                             "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532"):"684",
+                            ("115c4d41a573cfaf95f054801ef214dd781e38f59609078fc6157769acab0598",
+                             "25d5c41a921bc8f1d8a97f5a7044787c51a110fca89e25d038f855aeae539477"):"660",
+                        }
+                        if candidate in variants:
                             current.save(out/"before-location.png")
                             report["location_test"]={"status":"matched","frame":i,"after_frames":[]}
                             save()
                             subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
-                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954",variants[candidate],"click","1"],check=True,timeout=5)
                             report["location_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_LOCATION_NEXT_CLICK_SENT",flush=True)
                             for seconds in (3,10,20):
