@@ -6,6 +6,8 @@ on:
       - '.github/workflows/virtual-guest-bitmap-runtime.yml'
       - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestBitmapSurfaceWriter.kt'
       - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestBitmapSurfaceProbe.kt'
+      - 'tools/qube-lab/verify-bitmap-encoded-content.py'
+      - 'tools/qube-lab/test-guest-bitmap-runtime.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +33,8 @@ jobs:
       - name: Prepare emulator
         run: |
           mkdir -p guest-bitmap-evidence
+          command -v ffmpeg
+          python3 tools/qube-lab/verify-bitmap-encoded-content.py --self-test
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm

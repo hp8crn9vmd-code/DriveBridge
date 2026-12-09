@@ -54,11 +54,17 @@ internal object GuestBitmapSurfaceProbe {
                 val output = LinkedBlockingQueue<Long>()
                 val error = AtomicReference<String?>()
                 val configs = java.util.concurrent.atomic.AtomicInteger()
+                val stream = java.io.ByteArrayOutputStream()
+                val streamLock = Any()
+                fun append(bytes: ByteArray) = synchronized(streamLock) {
+                    check(stream.size() + bytes.size <= 8 * 1024 * 1024) { "LAB stream limit exceeded" }
+                    stream.write(bytes)
+                }
                 val target = object : TranscodeOutput {
-                    override fun onEncoderConfig(csd: ByteArray) { if (csd.isNotEmpty()) configs.incrementAndGet() }
+                    override fun onEncoderConfig(csd: ByteArray) { if (csd.isNotEmpty()) { append(csd); configs.incrementAndGet() } }
                     override fun onEncoderFrame(data: ByteArray, key: Boolean) = Unit
                     override fun onEncoderFrameAt(data: ByteArray, key: Boolean, presentationUs: Long) {
-                        if (data.isNotEmpty()) output.offer(presentationUs)
+                        if (data.isNotEmpty()) { append(data); output.offer(presentationUs) }
                     }
                     override fun onTranscodeError(msg: String) { error.set(msg) }
                     override fun onNeedAaKeyFrame() = Unit
@@ -79,9 +85,16 @@ internal object GuestBitmapSurfaceProbe {
                             later = next != null && next > first
                         }
                         check(later && configs.get()>0 && error.get()==null) { "Encoded stream verification failed: ${error.get()}" }
-                        result.putString("bitmapToCodec","PASS bitmap Surface -> production OpenGL relay -> MediaCodec; synthetic frames only")
+                        // Ensure the green frame has time to reach the encoder despite idle repeats.
+                        repeat(6) { SystemClock.sleep(220); check(writer.write(bitmap)) }
+                        SystemClock.sleep(400)
+                        result.putString("bitmapToCodec","PASS bitmap Surface -> production OpenGL relay -> MediaCodec; content requires independent decode")
                     }
                 } finally { codec.stop() }
+                val encoded = synchronized(streamLock) { stream.toByteArray() }
+                check(encoded.isNotEmpty())
+                test.targetContext.openFileOutput("guest-bitmap-lab.h264", android.content.Context.MODE_PRIVATE).use { it.write(encoded) }
+                result.putInt("encodedBytes",encoded.size)
             } finally { bitmap.recycle() }
             result.putString("outcome","GUEST_BITMAP_SURFACE_RUNTIME_VERIFIED")
         } catch (failure: Throwable) {
