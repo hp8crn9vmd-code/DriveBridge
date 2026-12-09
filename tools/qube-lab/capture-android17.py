@@ -123,6 +123,8 @@ with (out/"qemu.log").open("wb") as log:
                         if (button,title) in {
                             ("c14866f3ff88aa801e360b3a8325c02e6bf24730f862f53d8c8892cc9952acaf","76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"),
                             ("7062c2a2369413e6436b713c80f8e4577bfe2cc15fdca689afc6ee9e3ee92a56","b0ffbfdb5a97be516c301366f30fa9a790250f08eecf3d5000b488ff6af12d7e"),
+                            # Eleven independently inspected frames from artifact 16251675054.
+                            ("ed4d21ab195abb3f42ae5a863bacd4d16d1c17243e9a96fcac202807294dfc36","76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"),
                         }:
                             window.save(out/"before-start.png")
                             report["input_test"]={"status":"welcome_matched","frame":i}
@@ -143,6 +145,10 @@ with (out/"qemu.log").open("wb") as log:
                             print("GUEST_INPUT_EVIDENCE_CAPTURED",flush=True)
                             save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
+            if report["input_test"]["status"]=="not_attempted":
+                raise RuntimeError("No verified welcome match; Start input was not attempted")
+            if not any(f["welcome_regions_changed"] for f in report["input_test"].get("frame_changes",[])):
+                raise RuntimeError("No observed change in welcome regions after input")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
