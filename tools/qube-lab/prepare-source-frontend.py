@@ -191,9 +191,9 @@ if abi == "x86_64" and guest_preset == "arm64":
         }
     }
 """, 1)
-    a = "        lastGfxGeneration = generation;\\n        mSurface.postInvalidate();"
+    a = "        lastGfxGeneration = generation;\n        mSurface.postInvalidate();"
     assert text.count(a) == 1
-    activity.write_text(text.replace(a, "        lastGfxGeneration = generation;\\n        captureDbGuestEvidence(generation);\\n        mSurface.postInvalidate();", 1))
+    activity.write_text(text.replace(a, "        lastGfxGeneration = generation;\n        captureDbGuestEvidence(generation);\n        mSurface.postInvalidate();", 1))
 
 gradle = app / "build.gradle"
 s = gradle.read_text()

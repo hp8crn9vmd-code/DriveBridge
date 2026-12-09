@@ -229,11 +229,11 @@ def main():
         names=adb("shell","run-as",PKG,"ls","files/ci-guest-frame-evidence",timeout=15).splitlines()
         import struct
         for name in sorted(names):
-            if not re.fullmatch(r"frame-[0-7]-gen--?\\d+\\.png",name):
+            if not re.fullmatch(r"frame-[0-7]-gen--?\d+\.png",name):
                 continue
             data=subprocess.run(["adb","exec-out","run-as",PKG,"cat","files/ci-guest-frame-evidence/"+name],
                                 check=True,capture_output=True,timeout=20).stdout
-            if not (24<=len(data)<=20*1024*1024 and data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and data[12:16]==b"IHDR"):
+            if not (24<=len(data)<=20*1024*1024 and data.startswith(b"\x89PNG\r\n\x1a\n") and data[12:16]==b"IHDR"):
                 raise RuntimeError("Invalid native guest PNG")
             width,height=struct.unpack(">II",data[16:24])
             if not 1<=width<=2048 or not 1<=height<=2048:raise RuntimeError("Invalid native guest dimensions")
