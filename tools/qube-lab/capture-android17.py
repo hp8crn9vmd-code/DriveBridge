@@ -201,12 +201,13 @@ with (out/"qemu.log").open("wb") as log:
                         candidate=offline_hashes(current)
                         report["offline_test"]["last_candidate"]=list(candidate)
                         if candidate==("b705e2ec787146064685570a45b0560cfba5afc8a44ab0085f677b548e4a768f",
-                                       "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23"):
+                                       "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23") or candidate==("b705e2ec787146064685570a45b0560cfba5afc8a44ab0085f677b548e4a768f",
+                                       "7261024714f9b35ac98feeec2b9b764c059e06e9ea8bca62aa00f7ebb7daf08e"):
                             current.save(out/"before-offline-skip.png")
                             report["offline_test"]={"status":"internet_page_matched","frame":i,"after_frames":[]}
                             save()
                             subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
-                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812","684","click","1"],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812",("660" if candidate[1]=="7261024714f9b35ac98feeec2b9b764c059e06e9ea8bca62aa00f7ebb7daf08e" else "684"),"click","1"],check=True,timeout=5)
                             report["offline_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_OFFLINE_SKIP_CLICK_SENT",flush=True)
                             for seconds in (3,10,20):
