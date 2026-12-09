@@ -21,8 +21,22 @@ public final class VMExecutor {
      * The service must own both directories for the lifetime of this process.
      */
     public static void runArm64FirstBoot(String files,String runtime,String nativeDir) throws Exception {
-        String[] args=com.headswap.desk.virtualguest.GuestArm64FirstBoot.verifiedArguments(
-                java.nio.file.Paths.get(files),java.nio.file.Paths.get(runtime));
+        runArm64(files,runtime,nativeDir,false);
+    }
+    /** Explicit cold relaunch of a checkpointed private disk set. */
+    public static void runArm64Resume(String files,String runtime,String nativeDir) throws Exception {
+        runArm64(files,runtime,nativeDir,true);
+    }
+    private static void runArm64(String files,String runtime,String nativeDir,boolean resume) throws Exception {
+        try(com.headswap.desk.virtualguest.GuestArm64StorageLease lease=
+                com.headswap.desk.virtualguest.GuestArm64StorageLease.begin(
+                        java.nio.file.Paths.get(files),java.nio.file.Paths.get(runtime),resume)) {
+            runArm64WithLease(files,runtime,nativeDir,lease);
+        }
+    }
+    private static void runArm64WithLease(String files,String runtime,String nativeDir,
+            com.headswap.desk.virtualguest.GuestArm64StorageLease lease) throws Exception {
+        String[] args=lease.arguments();
         File folder=new File(runtime);
         String lib=args[0];
         File nativeLibrary=new File(nativeDir,lib);
@@ -38,6 +52,9 @@ public final class VMExecutor {
             String result=new VMExecutor().start(files+"/",runtime+"/",lib,nativeLibrary.getAbsolutePath(),args);
             Log.i("GuestProcessLab","ARM64_NATIVE_START_RETURN: "+result);
             if(!"VM shutdown".equals(result))throw new IllegalStateException("QEMU returned "+result);
+            // Only the real native return can authorize a storage checkpoint.
+            // QEMU quit is NOT equivalent to an orderly guest Android shutdown.
+            lease.recordNativeReturn();
             File done=new File(folder,"native-clean-return.txt");
             if(!done.createNewFile())throw new IllegalStateException("Existing exit record");
             try(FileOutputStream out=new FileOutputStream(done)) {
