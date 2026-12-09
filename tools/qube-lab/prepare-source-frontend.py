@@ -129,6 +129,72 @@ if guest_preset == "arm64":
     assert s.count(a) == 1
     executor.write_text(s.replace(a, b, 1))
 
+# CI-only direct framebuffer evidence, never enabled in the physical phone LAB.
+# No IPC, network listener, screen capture permission or external storage export.
+if abi == "x86_64" and guest_preset == "arm64":
+    activity = java / "main/QubeQGEActivity.java"
+    text = activity.read_text()
+    a = "    private int lastGfxGeneration = -1;"
+    assert text.count(a) == 1
+    text = text.replace(a, a + """
+    private int dbEvidenceCount;
+    private long dbEvidenceAt;
+    private final java.util.concurrent.atomic.AtomicBoolean dbEvidenceBusy =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    private void captureDbGuestEvidence(int generation) {
+        if (!"com.qubevm.main.lab".equals(getPackageName()) ||
+            (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) == 0 ||
+            !"DriveBridge Android 17 ARM64 LAB".equals(MachineController.getInstance().getMachineName()) ||
+            !new File(getFilesDir(), "enable-ci-guest-frame-evidence").isFile() ||
+            frameBitmap == null || frameBitmap.isRecycled() ||
+            frameBitmap.getWidth() > 2048 || frameBitmap.getHeight() > 2048 ||
+            dbEvidenceCount >= 8) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (dbEvidenceCount > 0 && now - dbEvidenceAt < 60000L) return;
+        if (!dbEvidenceBusy.compareAndSet(false, true)) return;
+        Bitmap copy = null;
+        try {
+            copy = frameBitmap.copy(Bitmap.Config.ARGB_8888, false);
+            if (copy == null) { dbEvidenceBusy.set(false); return; }
+            final Bitmap snapshot = copy;
+            final int index = dbEvidenceCount++;
+            dbEvidenceAt = now;
+            screenshotExecutor.execute(() -> {
+                File partial = null;
+                try {
+                    File dir = new File(getFilesDir(), "ci-guest-frame-evidence");
+                    if (!dir.isDirectory() && !dir.mkdir()) return;
+                    String base = "frame-" + index + "-gen-" + generation + ".png";
+                    File target = new File(dir, base);
+                    partial = new File(dir, base + ".partial");
+                    if (target.exists() || !partial.createNewFile()) return;
+                    try (FileOutputStream out = new FileOutputStream(partial)) {
+                        if (!snapshot.compress(Bitmap.CompressFormat.PNG, 100, out))
+                            throw new IOException("Guest framebuffer PNG failed");
+                        out.getFD().sync();
+                    }
+                    if (!partial.renameTo(target)) throw new IOException("Guest evidence commit failed");
+                    Log.i(TAG, "DB_NATIVE_FRAME_SAVED " + base);
+                } catch (IOException failure) {
+                    Log.w(TAG, "LAB native framebuffer evidence failed", failure);
+                } finally {
+                    if (partial != null && partial.exists()) partial.delete();
+                    snapshot.recycle();
+                    dbEvidenceBusy.set(false);
+                }
+            });
+        } catch (RuntimeException failure) {
+            if (copy != null) copy.recycle();
+            dbEvidenceBusy.set(false);
+            Log.w(TAG, "LAB framebuffer snapshot failed", failure);
+        }
+    }
+""", 1)
+    a = "        lastGfxGeneration = generation;\\n        mSurface.postInvalidate();"
+    assert text.count(a) == 1
+    activity.write_text(text.replace(a, "        lastGfxGeneration = generation;\\n        captureDbGuestEvidence(generation);\\n        mSurface.postInvalidate();", 1))
+
 gradle = app / "build.gradle"
 s = gradle.read_text()
 a = '        debug {\n            jniDebuggable = true'

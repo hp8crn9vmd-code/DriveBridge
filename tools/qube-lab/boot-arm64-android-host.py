@@ -81,6 +81,10 @@ def main():
     apk,media=map(pathlib.Path,sys.argv[1:3])
     adb("install",str(apk),timeout=240)
     record("QUBE_APK_INSTALLED")
+    # Explicit CI-only consent marker in the disposable debug app's private files.
+    adb("shell","run-as",PKG,"mkdir","-p","files")
+    adb("shell","run-as",PKG,"touch","files/enable-ci-guest-frame-evidence")
+    record("CI_NATIVE_FRAME_EVIDENCE_ENABLED")
     remote="/sdcard/Download/DriveBridge-Android17-ARM64"
     adb("shell","mkdir","-p",remote)
     for name,size,sha in DISKS:
@@ -219,6 +223,28 @@ def main():
                 pass
         print("GUEST_FRAME_CAPTURED_FOR_REVIEW",i,flush=True)
     # Never claim boot based on a screen capture alone or a host package launch.
+    # Read only the allowlisted private QGE PNGs; not Android screenshots.
+    report["native_guest_frames"]=[]
+    try:
+        names=adb("shell","run-as",PKG,"ls","files/ci-guest-frame-evidence",timeout=15).splitlines()
+        import struct
+        for name in sorted(names):
+            if not re.fullmatch(r"frame-[0-7]-gen--?\\d+\\.png",name):
+                continue
+            data=subprocess.run(["adb","exec-out","run-as",PKG,"cat","files/ci-guest-frame-evidence/"+name],
+                                check=True,capture_output=True,timeout=20).stdout
+            if not (24<=len(data)<=20*1024*1024 and data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") and data[12:16]==b"IHDR"):
+                raise RuntimeError("Invalid native guest PNG")
+            width,height=struct.unpack(">II",data[16:24])
+            if not 1<=width<=2048 or not 1<=height<=2048:raise RuntimeError("Invalid native guest dimensions")
+            (OUT/("native-"+name)).write_bytes(data)
+            report["native_guest_frames"].append({"file":"native-"+name,"width":width,"height":height,
+                                                   "sha256":hashlib.sha256(data).hexdigest()})
+        print("NATIVE_QGE_FRAME_EVIDENCE_COUNT",len(report["native_guest_frames"]),flush=True)
+    except (RuntimeError,subprocess.SubprocessError) as exc:
+        report["native_frame_evidence_error"]=str(exc)[:300]
+    finally:
+        adb("shell","run-as",PKG,"rm","-f","files/enable-ci-guest-frame-evidence",timeout=10)
     report["distinct_screenshot_hashes"]=len({f["sha256"] for f in report["frame_hashes"]})
     report["outcome"]="VISUAL_AND_UART_EVIDENCE_REQUIRES_REVIEW"
     record("BOOT_REQUIRES_INDEPENDENT_VISUAL_REVIEW")

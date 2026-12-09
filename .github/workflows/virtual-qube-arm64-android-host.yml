@@ -84,6 +84,7 @@ jobs:
           printf '%s\n' 'x86_64 Android host cross-ABI frontend build; upstream native QEMU libraries reused and verified; includes pinned ARM64 Android 17 disk import preset; no Android 17 boot or phone runtime claim.' > frontend-output/BUILD-SCOPE.txt
           git -C upstream diff > frontend-output/frontend.patch
           cp tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
+          grep -F "captureDbGuestEvidence(generation);" upstream/qube-android-lib/src/main/java/com/max2idea/android/qube/main/QubeQGEActivity.java
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
           (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
       - name: Verify and extract pinned Android 17 guest image
