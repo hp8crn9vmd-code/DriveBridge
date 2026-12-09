@@ -90,6 +90,14 @@ jobs:
             export DB_X86_WRITABLE_LAB=1
           fi
           LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17.py "$media" "$code" "$RUNNER_TEMP/OVMF_VARS.fd"
+      - name: Cold boot the same writable guest disk without repeating setup
+        if: success() && env.BOOT_MEDIA == 'writable-usb'
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/qube-lab/verify-x86-cold-reboot.py
+          test -f "$RUNNER_TEMP/db-writable-lab.img"
+          test -s android17-evidence/report.json
+          LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/verify-x86-cold-reboot.py "$RUNNER_TEMP/db-writable-lab.img" /usr/share/OVMF/OVMF_CODE_4M.fd "$RUNNER_TEMP/OVMF_VARS.fd" android17-evidence/report.json android17-evidence/cold-reboot
       - name: Inspect writable guest volume after shutdown
         if: always() && env.BOOT_MEDIA == 'writable-usb'
         run: |
