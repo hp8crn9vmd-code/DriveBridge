@@ -6,6 +6,15 @@
     <uses-permission android:name="com.drivebridge.lab.permission.READ_QGE"/>
     <queries><package android:name="com.qubevm.main.lab"/></queries>
     <application>
+        <!-- Separate explicit LAB launcher; ignores all externally supplied document URIs. -->
+        <activity android:name=".virtualguest.GuestArm64ImportActivity"
+            android:exported="true" android:label="DriveBridge Import LAB"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
         <service android:name=".virtualguest.GuestProcessLabService" android:exported="false" android:process=":guest_vm_lab"/>
         <service
             android:name=".BridgeService"
