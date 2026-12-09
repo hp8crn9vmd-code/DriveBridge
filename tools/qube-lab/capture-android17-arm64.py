@@ -185,11 +185,33 @@ def reviewed_anr_match(signature):
         # Run 22: artifact 16285775380, identical regions in frames 15,20,30,60,90.
         ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
          "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff"):("system_process",463,449),
+        # Native ARM64 TCG run 48310188316, artifact 16292115704. The
+        # dialog is 16 pixels lower in frame 11; match only the reviewed pairs.
+        ("f0f349b5d95b01e08bc6878e9740a02f70d224026dc8dfeb18af9bc0c07b271a",
+         "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("system_process",463,466),
+        ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+         "2fd022b1170e6346bb73fd56d558c92ab93bebb12756b44f2bee60b41e180a56"):("system_process",463,449),
     }.get(tuple(signature))
 
 def reviewed_xvfb_rectangle(size,bbox):
     # Content fallback is valid only for the exact isolated run-22 geometry.
     return tuple(size)==(2560,1440) and bbox==(960,480,2240,1280)
+
+
+def reviewed_language_target(frame):
+    # Artifact 16293620852: Language heading and the two top choices, excluding
+    # dynamic status bar content. The target lies inside English (United States).
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    regions = ((40,105,350,160), (680,110,1235,165), (680,165,1235,220))
+    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
+    if signature == (
+        "5c44a3d5add9ae8b0db98af98e52574632c3931680686c0e8c24db7279b37577",
+        "66ef5cc5913ee970d7bc878721a63b2fc8dd67cc4a2180c0f7d0e963a97e93ab",
+        "04b4bf6120086d26a1856a34ccc3c82e37801ef80fa293f1ae5e144c9ed24c39",
+    ):
+        return 950, 138
+    return None
 
 
 def save():
@@ -310,6 +332,8 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             welcome_enabled=os.environ.get("DB_ARM64_WELCOME_INPUT")=="1"
             report["welcome_input"]={"status":"not_attempted" if welcome_enabled else "disabled"}
+            language_enabled=welcome_enabled and os.environ.get("DB_ARM64_LANGUAGE_INPUT")=="1"
+            report["language_input"]={"status":"not_attempted" if language_enabled else "disabled"}
             report["systemui_anr"]={"observed":False,"wait_attempted":False}
             report["observations"]=[]
             report["qemu_machine"]=machine
@@ -497,6 +521,33 @@ with (out/"qemu.log").open("wb") as log:
                                 f["regions_changed"] for f in report["welcome_input"]["after_frames"]
                                 if f["target_delay_seconds"] in (10,30))
                             save()
+                            if language_enabled:
+                                lang=report["language_input"]
+                                # Re-read the same verified guest display immediately before input.
+                                # Allow slow 30-second transitions without tapping unknown content.
+                                for _ in range(6):
+                                    current=welcome_shot()
+                                    target=reviewed_language_target(current)
+                                    if target is not None:
+                                        current.save(out/"arm64-before-language.png")
+                                        guarded_absolute_click(*target,width,height,lang)
+                                        lang["status"]="input_sent_visual_review_required"
+                                        lang["after_frames"]=[]
+                                        print("ARM64_GUEST_ENGLISH_CLICK_SENT",flush=True)
+                                        save()
+                                        after_click=time.monotonic()
+                                        for delay in (3,10,30):
+                                            time.sleep(max(0,after_click+delay-time.monotonic()))
+                                            followup=welcome_shot()
+                                            name=f"arm64-after-language-{delay}s.png"
+                                            followup.save(out/name)
+                                            lang["after_frames"].append({
+                                                "file":name, "target_delay_seconds":delay,
+                                                "regions_changed":reviewed_language_target(followup) is None,
+                                            })
+                                            save()
+                                        break
+                                    time.sleep(5)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
@@ -504,6 +555,8 @@ with (out/"qemu.log").open("wb") as log:
             if welcome_enabled and (report["welcome_input"]["status"]!="input_sent_visual_review_required" or
                 not report["welcome_input"].get("persistent_visual_change_candidate",False)):
                 raise RuntimeError("Persistent ARM64 welcome visual change candidate not observed")
+            if language_enabled and report["language_input"]["status"]!="input_sent_visual_review_required":
+                raise RuntimeError("Reviewed ARM64 language screen not observed")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
