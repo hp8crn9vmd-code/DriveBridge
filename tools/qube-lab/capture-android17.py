@@ -62,7 +62,7 @@ with (out/"qemu.log").open("wb") as log:
             report["observations"]=[]
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
-            for i in range(21):
+            for i in range(9):
                 if i:time.sleep(30)
                 if proc.poll() is not None:raise RuntimeError(f"QEMU exited {proc.returncode}")
                 ppm=out/f"guest-{i:02d}.ppm"
@@ -81,9 +81,17 @@ with (out/"qemu.log").open("wb") as log:
                     # Xvfb contains only the QEMU SDL display, no host desktop.
                     # Clearly distinguish window screenshots from guest framebuffer dumps.
                     try:
+                        # Use full X display and move the actual QEMU window
+                        # to the origin to prevent clipping of the guest UI.
+                        windows=subprocess.run(["xdotool","search","--onlyvisible","--name","QEMU|DriveBridge Android 17 LAB"],
+                                               capture_output=True,text=True,timeout=5).stdout.split()
+                        if len(windows)==1:
+                            subprocess.run(["xdotool","windowmove",windows[0],"0","0"],check=False,timeout=5)
+                            geometry=subprocess.run(["xwininfo","-id",windows[0]],capture_output=True,text=True,timeout=5).stdout
+                            (out/"window-geometry.txt").write_text(geometry)
                         img=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
                         img.save(png)
-                        method="xvfb_qemu_window"
+                        method="xvfb_full_display"
                     except (RuntimeError,OSError,KeyError) as fallback:
                         report["capture_errors"].append({"elapsed_seconds":i*30,"xvfb":str(fallback)[:500]})
                         print("CAPTURE_UNAVAILABLE_VM_CONTINUES",i,flush=True)
