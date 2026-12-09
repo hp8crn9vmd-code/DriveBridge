@@ -146,3 +146,13 @@ try:
             "Full guest observation gate not met")
 finally:
     collect()
+    # Independently classify guest framework restarts even when the native
+    # loop completes successfully. This report does not certify guest boot.
+    serial=evidence/"guest-uart.log"
+    if serial.is_file():
+        import json
+        from summarize_arm64_serial import summarize
+        report=summarize(serial.read_text(errors="replace"))
+        (evidence/"framework-summary.json").write_text(json.dumps(report,indent=2)+"\n")
+        print("GUEST_FRAMEWORK_STATE",report["framework_state"],
+              "restarts",len(report["confirmed_framework_restarts"]),flush=True)
