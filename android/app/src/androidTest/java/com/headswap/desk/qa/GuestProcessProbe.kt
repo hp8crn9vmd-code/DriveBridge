@@ -224,12 +224,116 @@ internal object GuestProcessProbe {
             }
             result.putString("guestBootVerified","false")
             result.putString("persistentStorageVerified","false")
+            result.putString("coldDiskReopenVerified","false")
+            if(!diagnostic) {
+                verifyColdDiskReopen(context,result.getInt("workerPid"),hostPid,hostUid,result)
+            } else {
+                result.putString("diskReopenStage","NOT_APPLICABLE_DIAGNOSTIC_FRESH_BOOT")
+            }
         } catch(failure:Throwable) {
             result.putString("error",android.util.Log.getStackTraceString(failure))
         } finally {
             test.finish(if(result.containsKey("error"))Activity.RESULT_CANCELED else Activity.RESULT_OK,result)
         }
     }
+    /**
+     * Cold reopen of the baseline disk set in a fresh worker, without importing
+     * any files. Checks real QEMU block devices while vCPUs are paused, then
+     * shuts down the native loop. This is not Android app-data persistence.
+     * Diagnostic-profile disks are intentionally not eligible for this gate.
+     */
+    private fun verifyColdDiskReopen(context:Context, firstPid:Int, hostPid:Int,
+                                     hostUid:Int, result:Bundle) {
+        val files=java.io.File(context.filesDir,"arm64-first-boot").canonicalFile
+        val journal=java.io.File(files,"vm-lifecycle.txt")
+        val before=journal.readText()
+        check(before.startsWith("DRIVEBRIDGE_ARM64_STORAGE_V1\nNATIVE_RETURN\n"))
+        result.putString("diskReopenStage","CHECKPOINT_PRESENT")
+        val expected=mapOf("dbdisk0" to java.io.File(files,"vda.qcow2").canonicalPath,
+            "dbdisk1" to java.io.File(files,"vdb.qcow2").canonicalPath)
+        Connection(context).use { connection ->
+            val binder=connection.connect()
+            val identity=checkNotNull(transact(binder))
+            check(identity.first!=firstPid && identity.first!=hostPid && identity.second==hostUid)
+            result.putInt("reopenWorkerPid",identity.first)
+            val died=CountDownLatch(1)
+            binder.linkToDeath({died.countDown()},0)
+            val socketPath=call(binder,6){reply->checkNotNull(reply.readString())}
+            val root=checkNotNull(java.io.File(socketPath).parentFile).canonicalFile
+            check(root.parentFile==context.cacheDir.canonicalFile &&
+                  root.name.matches(Regex("arm64-resume-[0-9a-f-]{12}")) &&
+                  java.io.File(root,"qmp.sock").canonicalPath==socketPath)
+            result.putString("reopenRuntimeDirectory",root.name)
+            val deadline=SystemClock.elapsedRealtime()+180000
+            var socket:android.net.LocalSocket?=null
+            while(SystemClock.elapsedRealtime()<deadline && binder.isBinderAlive) {
+                val attempt=android.net.LocalSocket()
+                try {
+                    attempt.connect(android.net.LocalSocketAddress(socketPath,
+                        android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                    socket=attempt
+                    break
+                } catch(_:java.io.IOException) {
+                    attempt.close()
+                    SystemClock.sleep(500)
+                }
+            }
+            checkNotNull(socket) { "Checkpointed VM did not expose QMP" }.use { qmp ->
+                qmp.soTimeout=15000
+                val input=qmp.inputStream.bufferedReader()
+                val output=qmp.outputStream.bufferedWriter()
+                fun receive()=org.json.JSONObject(checkNotNull(input.readLine()))
+                check(receive().has("QMP"))
+                var id=0
+                fun command(name:String):Any {
+                    val expectedId=++id
+                    output.write(org.json.JSONObject().put("execute",name)
+                        .put("id",expectedId).toString()+"\r\n")
+                    output.flush()
+                    repeat(100) {
+                        val msg=receive()
+                        if(msg.optInt("id",-1)==expectedId) {
+                            check(!msg.has("error")) { msg.toString() }
+                            return msg.get("return")
+                        }
+                    }
+                    error("Missing cold-reopen QMP response: "+name)
+                }
+                command("qmp_capabilities")
+                try {
+                    val state=command("query-status") as org.json.JSONObject
+                    check(!state.getBoolean("running") && state.getString("status")=="prelaunch")
+                    val version=(command("query-version") as org.json.JSONObject).getJSONObject("qemu")
+                    check(version.getInt("major")==11 && version.getInt("minor")==1 &&
+                          version.getInt("micro")==3)
+                    val blocks=command("query-block") as org.json.JSONArray
+                    val found=linkedSetOf<String>()
+                    for(i in 0 until blocks.length()) {
+                        val block=blocks.getJSONObject(i)
+                        val inserted=block.optJSONObject("inserted") ?: continue
+                        val image=inserted.optJSONObject("image") ?: continue
+                        val name=block.optString("device")
+                        if(name !in expected)continue
+                        check(image.getString("filename")==expected.getValue(name))
+                        check(image.getString("format")=="qcow2" && !inserted.getBoolean("ro"))
+                        check(found.add(name)) { "Duplicate guest disk: "+name }
+                    }
+                    check(found==expected.keys) { "Actual resumed disk mapping incomplete: "+found }
+                    result.putInt("reopenedQcowDisks",found.size)
+                    result.putString("diskReopenStage","ACTUAL_QMP_DISKS_VERIFIED")
+                } finally {
+                    if(binder.isBinderAlive)command("quit")
+                }
+            }
+            check(died.await(180,TimeUnit.SECONDS) && !binder.isBinderAlive)
+            check(java.io.File(root,"native-clean-return.txt").readText()=="VM shutdown\n")
+            check(journal.readText().startsWith("DRIVEBRIDGE_ARM64_STORAGE_V1\nNATIVE_RETURN\n"))
+            check(Process.myPid()==hostPid && Process.myUid()==hostUid)
+            result.putString("diskReopenStage","COLD_REOPEN_AND_NATIVE_RETURN_VERIFIED")
+            result.putString("coldDiskReopenVerified","true")
+        }
+    }
+
     private fun <T> call(binder:IBinder,offset:Int,decode:(Parcel)->T):T {
         val data=Parcel.obtain()
         val reply=Parcel.obtain()
