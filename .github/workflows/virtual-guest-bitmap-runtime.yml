@@ -33,8 +33,14 @@ jobs:
       - name: Prepare emulator
         run: |
           mkdir -p guest-bitmap-evidence
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
           command -v ffmpeg
-          python3 tools/qube-lab/verify-bitmap-encoded-content.py --self-test
+          command -v ffprobe
+          ffmpeg -version > guest-bitmap-evidence/ffmpeg-version.txt
+          ffprobe -version > guest-bitmap-evidence/ffprobe-version.txt
+          set -o pipefail
+          python3 tools/qube-lab/verify-bitmap-encoded-content.py --self-test 2>&1 | tee guest-bitmap-evidence/decoder-self-test.txt
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
