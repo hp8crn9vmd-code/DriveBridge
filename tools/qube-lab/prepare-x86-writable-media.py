@@ -68,6 +68,9 @@ def prepare(iso,disk,out):
         # Select the existing second menu entry. Do not add kernel flags.
         if original.split(anchor,1)[0].count("menuentry ")!=1:
             raise ValueError("Persistent entry is not index 1")
+        # ISO extraction preserves the original read-only permissions. Only
+        # the disposable, validated staging file may become writable.
+        config.chmod(config.stat().st_mode | 0o200)
         config.write_text(original.replace("set default=0","set default=1",1))
         (out/"original-grub.cfg").write_text(original)
         (out/"lab-grub.cfg").write_text(config.read_text())
