@@ -69,6 +69,7 @@ with (out/"qemu.log").open("wb") as log:
             report["location_test"]={"status":"not_attempted"}
             report["features_test"]={"status":"not_attempted"}
             report["protect_test"]={"status":"not_attempted"}
+            report["lock_confirmation_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -387,6 +388,38 @@ with (out/"qemu.log").open("wb") as log:
                                 report["protect_test"]["after_frames"].append({"file":filename,"regions_changed":protect_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Confirm the normal setup choice for this newly created account-free guest.
+                # Never remove or bypass an existing screen lock. Exact reviewed dialog
+                # fingerprints come from artifact 16262233826 / after-protect-20s.png.
+                if (report["protect_test"]["status"]=="input_sent_visual_review_required" and
+                    report["lock_confirmation_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geometry=(out/"window-geometry.txt").read_text()
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def lock_dialog_hashes(im):
+                            return tuple(hashlib.sha256(im.crop(rect).tobytes()).hexdigest() for rect in
+                                         ((390,305,890,400),(795,405,899,451),(710,405,790,451)))
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        candidate=lock_dialog_hashes(current)
+                        report["lock_confirmation_test"]["last_candidate"]=list(candidate)
+                        if candidate==("11220165a234871b9270d32d7a085d0a9e9724c440b0bbb29c93e66a33a7424c",
+                                       "e7be6d7e0f62c06f5af8c970531746429ed52ed2e10be7b37cd5d6e034a21ed8",
+                                       "be7de2b070ca717b437211d3b6b5cfc0f6ac0e2cab007399f498d7fb942246ee"):
+                            current.save(out/"before-lock-confirmation.png")
+                            report["lock_confirmation_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"846","428","click","1"],check=True,timeout=5)
+                            report["lock_confirmation_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_FRESH_SETUP_SKIP_LOCK_CONFIRMATION_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-lock-confirmation-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["lock_confirmation_test"]["after_frames"].append({"file":filename,"regions_changed":lock_dialog_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -410,6 +443,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Features page transition not observed")
             if report["protect_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["protect_test"].get("after_frames",[])):
                 raise RuntimeError("New lab screen lock choice transition not observed")
+            if report["lock_confirmation_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["lock_confirmation_test"].get("after_frames",[])):
+                raise RuntimeError("Fresh guest lock confirmation transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
