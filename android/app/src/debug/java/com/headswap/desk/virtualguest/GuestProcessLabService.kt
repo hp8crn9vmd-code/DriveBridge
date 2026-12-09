@@ -5,12 +5,14 @@ import android.app.Application
 import android.content.Intent
 import android.os.*
 
-/** Debug-only proof of a private VM worker process. No VM or native library loaded yet. */
+/** Debug-only private VM worker. Empty native probe and verified full ARM64 boot are separate. */
 class GuestProcessLabService : Service() {
     private var startedNative = false
+    @Volatile private var fullGuestStarted = false
+    private val frameLock = Any()
     private val endpoint = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+3)
+            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+5)
                 return super.onTransact(code,data,reply,flags)
             check(Binder.getCallingUid()==Process.myUid())
             check(Application.getProcessName()==packageName+":guest_vm_lab")
@@ -23,6 +25,72 @@ class GuestProcessLabService : Service() {
                 response.writeInt(Process.myPid())
                 response.writeInt(Process.myUid())
                 response.writeString(Application.getProcessName())
+            } else if(code==IBinder.FIRST_CALL_TRANSACTION+4) {
+                synchronized(this@GuestProcessLabService) {
+                    check(!startedNative)
+                    // Paths cannot be supplied by the binder caller. These are
+                    // fixed private directories in the disposable debug install.
+                    val files=java.io.File(filesDir,"arm64-first-boot")
+                    val runtime=java.io.File(cacheDir,"arm64-first-boot")
+                    check(files.isDirectory && runtime.mkdir())
+                    val socket=java.io.File(runtime,"qmp.sock")
+                    check(socket.absolutePath.length<104)
+                    val adapter=Class.forName("com.max2idea.android.qube.jni.VMExecutor")
+                    val method=adapter.getMethod("runArm64FirstBoot",String::class.java,
+                        String::class.java,String::class.java)
+                    startedNative=true
+                    fullGuestStarted=true
+                    Thread({
+                        try {
+                            method.invoke(null,files.canonicalPath,runtime.canonicalPath,
+                                applicationInfo.nativeLibraryDir)
+                        } catch(failure:Throwable) {
+                            android.util.Log.e("GuestProcessLab","Full ARM64 guest failed",failure)
+                            try {
+                                java.io.File(runtime,"first-boot-error.txt").writeText(
+                                    android.util.Log.getStackTraceString(failure).take(8192))
+                            } catch(_:Exception) {}
+                        } finally {
+                            synchronized(frameLock) { fullGuestStarted=false }
+                            android.util.Log.i("GuestProcessLab","ARM64_WORKER_EXIT pid="+Process.myPid())
+                            Process.killProcess(Process.myPid())
+                        }
+                    },"guest-arm64-first-boot").start()
+                    response.writeString(socket.absolutePath)
+                }
+            } else if(code==IBinder.FIRST_CALL_TRANSACTION+5) {
+                // A bounded private snapshot, not a Binder bitmap and not a
+                // screen capture of the surrounding Android host.
+                synchronized(frameLock) {
+                    check(fullGuestStarted)
+                    val gfx=Class.forName("com.max2idea.android.qube.jni.QubeGfx")
+                    val width=gfx.getMethod("nativeGetWidth").invoke(null) as Int
+                    val height=gfx.getMethod("nativeGetHeight").invoke(null) as Int
+                    if(width<=0 || height<=0) {
+                        response.writeInt(0)
+                    } else {
+                        check(width<=2048 && height<=2048)
+                        val bitmap=android.graphics.Bitmap.createBitmap(width,height,
+                            android.graphics.Bitmap.Config.ARGB_8888)
+                        try {
+                            val generation=gfx.getMethod("nativeCopyFrame",
+                                android.graphics.Bitmap::class.java).invoke(null,bitmap) as Int
+                            response.writeInt(generation)
+                            if(generation!=0) {
+                                val root=java.io.File(cacheDir,"arm64-first-boot")
+                                val tmp=java.io.File(root,"guest-frame.partial")
+                                val target=java.io.File(root,"guest-frame.png")
+                                java.io.FileOutputStream(tmp).use { out ->
+                                    check(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))
+                                    out.fd.sync()
+                                }
+                                check(tmp.renameTo(target))
+                                response.writeInt(width)
+                                response.writeInt(height)
+                            }
+                        } finally { bitmap.recycle() }
+                    }
+                }
             } else if(code==IBinder.FIRST_CALL_TRANSACTION+3) {
                 synchronized(this@GuestProcessLabService) {
                     check(!startedNative)
@@ -64,6 +132,8 @@ class GuestProcessLabService : Service() {
                 response.writeInt(generation)
                 response.writeString("PINNED_NATIVE_LIBRARIES_LOADED_NO_VM")
             } else {
+                // Never kill a running full guest via the empty-process exit command.
+                check(!fullGuestStarted)
                 // Only the dedicated LAB process exits; never invoke native exit in the host.
                 Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) },150)
             }
