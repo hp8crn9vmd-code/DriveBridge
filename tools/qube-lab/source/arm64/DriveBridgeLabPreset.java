@@ -67,11 +67,15 @@ public final class DriveBridgeLabPreset {
         if (work.exists() || !work.mkdir()) throw new IllegalStateException("Existing import; no overwrite");
         File diskA = new File(work, "vda.qcow2");
         File diskB = new File(work, "vdb.qcow2");
+        File firmware = new File(work, "uefi-code.fd");
+        File variables = new File(work, "uefi-vars.fd");
         boolean persisted = false;
         try {
             if (work.getUsableSpace() < 4500000000L) throw new IllegalStateException("Insufficient disk headroom");
             copyVerified(new File(input, "vda.qcow2"), diskA, 2230714368L, "f65e2a3b878b211d6dacec4a18398cc791d8a411c9a82446c9a61f6f9c3627ef");
             copyVerified(new File(input, "vdb.qcow2"), diskB, 196864L, "de001102cbc8ff7aa8eb6c69d750cf22b94104935a0de6277ec5f24509927745");
+            copyFirmware(c, "QUBE_ARM_EFI.fd", firmware, "87881a90c57a8526e87415d33ccdb5babef9161f7fdad1bbc277e8c7fbf54482");
+            copyFirmware(c, "QUBE_ARM_VARS.fd", variables, "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f");
             QubeApplication.arch = Config.Arch.aarch64;
             QubeApplication.applyArchQuirks();
             Machine machine = new Machine(NAME, true);
@@ -91,8 +95,8 @@ public final class DriveBridgeLabPreset {
             machine.setHdaInterface("virtio");
             machine.setHdbInterface("virtio");
             machine.setBiosType("UEFI");
-            machine.setBiosCode("Default");
-            machine.setBiosVars("Default");
+            machine.setBiosCode(firmware.getAbsolutePath());
+            machine.setBiosVars(variables.getAbsolutePath());
             machine.setBootDevice("Hard Disk");
             machine.setVga("virtio-gpu-pci");
             machine.setMouse("usb-tablet");
@@ -102,6 +106,8 @@ public final class DriveBridgeLabPreset {
             Machine saved = controller.getMachine();
             if (saved == null || !"aarch64".equals(saved.getArch()) || saved.getMemory() != 2048
                     || !"cortex-a76".equals(saved.getCpu()) || saved.getEnableKVM() != 0
+                    || !firmware.getAbsolutePath().equals(saved.getBiosCode())
+                    || !variables.getAbsolutePath().equals(saved.getBiosVars())
                     || !"UEFI".equals(saved.getBiosType()) || !"Hard Disk".equals(saved.getBootDevice())
                     || !"virtio".equals(saved.getHdaInterface()) || !"virtio".equals(saved.getHdbInterface())
                     || !"None".equals(saved.getNetwork())
@@ -112,8 +118,32 @@ public final class DriveBridgeLabPreset {
             if (!persisted) {
                 diskA.delete();
                 diskB.delete();
+                firmware.delete();
+                variables.delete();
                 work.delete();
             }
+        }
+    }
+
+    private static void copyFirmware(Context c, String asset, File dest, String sha) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        if (!dest.createNewFile()) throw new IllegalStateException("Existing firmware");
+        try (java.io.InputStream in = c.getAssets().open("roms/" + asset);
+             FileOutputStream out = new FileOutputStream(dest)) {
+            byte[] buffer = new byte[1024 * 1024];
+            long size = 0;
+            int n;
+            while ((n = in.read(buffer)) != -1) {
+                size += n;
+                if (size > 67108864L) throw new IllegalStateException("Oversized firmware");
+                digest.update(buffer, 0, n);
+                out.write(buffer, 0, n);
+            }
+            out.getFD().sync();
+            StringBuilder actual = new StringBuilder();
+            for (byte v : digest.digest()) actual.append(String.format(java.util.Locale.ROOT, "%02x", v & 255));
+            if (size != 67108864L || !sha.contentEquals(actual))
+                throw new IllegalStateException("Invalid bundled ARM64 firmware: " + asset);
         }
     }
 }

@@ -72,6 +72,46 @@ if abi == "arm64-v8a":
     b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import two verified ARM64 disks into private storage and create a 2048 MB offline research VM. Requires the pinned files in Download/DriveBridge-Android17-ARM64.")
     b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks and saved VM settings.")
 activity.write_text(s.replace(a, b, 1))
+# ARM64 lab-specific launch arguments, leaving other VMs and x86 unchanged.
+if abi == "arm64-v8a":
+    executor = java / "jni/VMExecutor.java"
+    s = executor.read_text()
+    a = "    private String[] prepareParams(Context context) throws Exception {"
+    b = """    private boolean isDriveBridgeArm64Lab() {
+        return QubeApplication.arch == Config.Arch.aarch64
+                && "DriveBridge Android 17 ARM64 LAB".equals(getMachine().getName());
+    }
+
+    private String[] prepareParams(Context context) throws Exception {"""
+    assert s.count(a) == 1
+    s = s.replace(a, b, 1)
+    a = '            paramsList.add(machineOpt.toString());'
+    b = '            paramsList.add(machineOpt.toString() + (isDriveBridgeArm64Lab() ? ",gic-version=3,highmem=off" : ""));'
+    assert s.count(a) == 1
+    s = s.replace(a, b, 1)
+    a = '            String cache = QubeSettingsManager.getDiskCache(QubeApplication.getInstance());'
+    b = """            if (isDriveBridgeArm64Lab() && (index == 0 || index == 1) && "virtio".equals(hdInterface)) {
+                String id = "dbdisk" + index;
+                paramsList.add("-drive");
+                paramsList.add("if=none,format=qcow2,id=" + id + ",file=" + qemuOpt(imagePath));
+                paramsList.add("-device");
+                paramsList.add("virtio-blk-pci,drive=" + id + ",bootindex=" + index);
+                return;
+            }
+            String cache = QubeSettingsManager.getDiskCache(QubeApplication.getInstance());"""
+    assert s.count(a) == 1
+    s = s.replace(a, b, 1)
+    a = '        addAccelerationOptions(paramsList);'
+    b = """        if (isDriveBridgeArm64Lab()) {
+            paramsList.add("-device");
+            paramsList.add("virtio-rng-pci");
+            paramsList.add("-device");
+            paramsList.add("virtio-serial");
+        }
+        addAccelerationOptions(paramsList);"""
+    assert s.count(a) == 1
+    executor.write_text(s.replace(a, b, 1))
+
 gradle = app / "build.gradle"
 s = gradle.read_text()
 a = '        debug {\n            jniDebuggable = true'

@@ -4,6 +4,8 @@ on:
     branches: [research/virtual-qube]
     paths:
       - '.github/workflows/virtual-qube-arm64-frontend.yml'
+      - 'tools/qube-lab/source/arm64/DriveBridgeLabPreset.java'
+      - 'tools/qube-lab/prepare-source-frontend.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,6 +66,19 @@ jobs:
           unzip -Z1 "$apk" | grep '^lib/arm64-v8a/' > frontend-output/NATIVE-LIBRARIES.txt
           grep -Fx 'lib/arm64-v8a/libqemu-system-aarch64.so' frontend-output/NATIVE-LIBRARIES.txt
           grep -Fx 'lib/arm64-v8a/libqube.so' frontend-output/NATIVE-LIBRARIES.txt
+          python3 - "$apk" <<'PY'
+          import zipfile, hashlib, sys
+          expected = {
+              "assets/roms/QUBE_ARM_EFI.fd": "87881a90c57a8526e87415d33ccdb5babef9161f7fdad1bbc277e8c7fbf54482",
+              "assets/roms/QUBE_ARM_VARS.fd": "b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+          }
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              for name, sha in expected.items():
+                  assert z.getinfo(name).file_size == 67108864
+                  with z.open(name) as f:
+                      assert hashlib.file_digest(f, "sha256").hexdigest() == sha
+                  print("VERIFIED_ARM64_FIRMWARE", name, sha)
+          PY
           cp "$apk" frontend-output/QubeVM-DriveBridge-ARM64-LAB.apk
           cp upstream/COPYING upstream/REUSED-BINARY-INVENTORY.txt frontend-output/
           printf '%s\n' "$UPSTREAM_SHA" > frontend-output/UPSTREAM-COMMIT.txt
