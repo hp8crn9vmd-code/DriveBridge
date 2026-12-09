@@ -55,10 +55,17 @@ with (out/"qemu.log").open("wb") as log:
             conn.settimeout(20)
             conn.connect(str(sock))
             stream=conn.makefile("rwb")
+            power_events=[]
+            def record_power_event(message):
+                if message.get("event") in ("POWERDOWN", "SHUTDOWN", "RESET", "GUEST_PANICKED"):
+                    power_events.append(message)
+
             def receive():
                 line=stream.readline()
                 if not line: raise EOFError("QMP closed")
-                return json.loads(line)
+                message=json.loads(line)
+                record_power_event(message)
+                return message
             def qmp(command,arguments=None):
                 req={"execute":command}
                 if arguments is not None:req["arguments"]=arguments
@@ -633,17 +640,46 @@ with (out/"qemu.log").open("wb") as log:
             if writable:
                 # Request orderly ACPI poweroff after the normal UI test. Never
                 # classify SIGTERM or forced reset as a clean guest shutdown.
-                report["guest_shutdown"]={"requested":True,"confirmed":False}
+                shutdown={"requested":True,"confirmed":False,"events":power_events,"observations":[]}
+                report["guest_shutdown"]=shutdown
+                before_powerdown=ImageGrab.grab(xdisplay=os.environ["DISPLAY"])
+                before_powerdown.save(out/"before-acpi-powerdown.png")
                 save()
+                requested_at=time.monotonic()
                 qmp("system_powerdown")
-                try:
-                    proc.wait(timeout=90)
-                    report["guest_shutdown"]["confirmed"]=(proc.returncode==0)
-                    report["guest_shutdown"]["exit_code"]=proc.returncode
-                except subprocess.TimeoutExpired:
-                    report["guest_shutdown"]["error"]="ACPI poweroff did not exit within 90 seconds"
+                for elapsed in (3,15,45,90):
+                    try:
+                        proc.wait(timeout=max(0,requested_at+elapsed-time.monotonic()))
+                        break
+                    except subprocess.TimeoutExpired:
+                        observed={"elapsed_seconds":round(time.monotonic()-requested_at,2)}
+                        try:
+                            observed["vm_status"]=qmp("query-status")
+                        except (EOFError,OSError) as failure:
+                            observed["qmp_error"]=str(failure)
+                        if proc.poll() is None:
+                            name=f"after-acpi-powerdown-{elapsed}s.png"
+                            ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).save(out/name)
+                            observed["display"]=name
+                        shutdown["observations"].append(observed)
+                        save()
+                if proc.poll() is not None:
+                    # The exited QEMU may still have a shutdown event buffered.
+                    try:
+                        while True:
+                            receive()
+                    except (EOFError,OSError):
+                        pass
+                    shutdown["exit_code"]=proc.returncode
+                    shutdown["confirmed"]=(proc.returncode==0 and any(
+                        event["event"]=="SHUTDOWN" and event.get("data",{}).get("guest") is True
+                        and event["data"].get("reason")=="guest-shutdown" for event in power_events))
+                    if not shutdown["confirmed"]:
+                        shutdown["error"]="QEMU exit lacked confirmed normal guest shutdown"
+                else:
+                    shutdown["error"]="ACPI poweroff did not exit within 90 seconds"
                 save()
-                if not report["guest_shutdown"]["confirmed"]:
+                if not shutdown["confirmed"]:
                     raise RuntimeError("Writable guest clean shutdown not confirmed")
                 print("WRITABLE_GUEST_POWERDOWN_CONFIRMED_REBOOT_STILL_REQUIRED",flush=True)
 
