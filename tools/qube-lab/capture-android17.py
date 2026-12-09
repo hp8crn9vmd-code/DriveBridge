@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Capture real guest display via QMP; no host files or network exposed to guest."""
 import json
+import hashlib
 import os
 import pathlib
 import socket
@@ -60,6 +61,7 @@ with (out/"qemu.log").open("wb") as log:
             from PIL import Image, ImageGrab
             report["capture_errors"]=[]
             report["observations"]=[]
+            report["input_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(9):
@@ -103,6 +105,37 @@ with (out/"qemu.log").open("wb") as log:
                     report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method})
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 save()
+                # Match two exact stable pixel regions from the independently
+                # reviewed 1280x720 welcome screen in artifact 16247729960.
+                # Never send input to an unknown screen or another window.
+                if report["input_test"]["status"]=="not_attempted" and method=="xvfb_full_display":
+                    geom=(out/"window-geometry.txt")
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and
+                        len(windows)==1 and "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        with Image.open(png) as im:
+                            window=im.convert("RGB").crop((0,0,1280,720))
+                        button=hashlib.sha256(window.crop((1035,600,1225,695)).tobytes()).hexdigest()
+                        title=hashlib.sha256(window.crop((45,635,665,689)).tobytes()).hexdigest()
+                        if (button=="c14866f3ff88aa801e360b3a8325c02e6bf24730f862f53d8c8892cc9952acaf" and
+                            title=="76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"):
+                            window.save(out/"before-start.png")
+                            report["input_test"]={"status":"welcome_matched","frame":i}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"1132","648","click","1"],check=True,timeout=5)
+                            report["input_test"]["status"]="start_click_sent"
+                            print("GUEST_WELCOME_START_CLICK_SENT",flush=True)
+                            save()
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                observed.save(out/f"after-start-{seconds}s.png")
+                                report["input_test"].setdefault("after_frames",[]).append(f"after-start-{seconds}s.png")
+                                save()
+                            report["input_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_INPUT_EVIDENCE_CAPTURED",flush=True)
+                            save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
     except Exception as exc:
         report["error"]=str(exc)[:500]
