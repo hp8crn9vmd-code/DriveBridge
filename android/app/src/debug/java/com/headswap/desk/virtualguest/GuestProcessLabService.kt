@@ -11,6 +11,42 @@ class GuestProcessLabService : Service() {
     @Volatile private var fullGuestStarted = false
     @Volatile private var activeRuntime: java.io.File? = null
     private val frameLock = Any()
+    /** Prepare the same private QEMU data directory for first boot and resume. */
+    private fun prepareNativeRoms(runtime: java.io.File) {
+        val roms=listOf(
+            Triple("vgabios-virtio.bin",39424,"02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee"),
+            Triple("vgabios-ramfb.bin",28672,"24f6b98b2c263f3f562b1180df23e949f7dd27f194fa26aeba27f36bbf6265c6"),
+            Triple("efi-virtio.rom",160768,"26be36901db7f8181c306cc62bd74891d8646528965a78e40cceadba5dd7c8e7"),
+            Triple("pxe-virtio.rom",60416,"6994337fe07783a6233072e33771dc4f58260edc3269debe677a5227b264bfdc"),
+            Triple("keymaps/en-us",27086,"52cf4c523e686078699ed58761c7e1443080305237a5f67a3716832570c5c8e5"))
+        for ((name,size,digest) in roms) {
+            val target=java.io.File(runtime,name)
+            check(target.canonicalPath.startsWith(runtime.canonicalPath+"/"))
+            val parent=checkNotNull(target.parentFile)
+            check(parent.isDirectory || parent.mkdirs())
+            check(target.createNewFile())
+            val sha=java.security.MessageDigest.getInstance("SHA-256")
+            var total=0
+            assets.open("db-guest-roms/"+name).use { input ->
+                java.io.FileOutputStream(target).use { out ->
+                    val buffer=ByteArray(32768)
+                    while(true) {
+                        val n=input.read(buffer)
+                        if(n<0)break
+                        total+=n
+                        check(total<=size)
+                        sha.update(buffer,0,n)
+                        out.write(buffer,0,n)
+                    }
+                    out.fd.sync()
+                }
+            }
+            check(total==size && sha.digest().joinToString("") { "%02x".format(it.toInt() and 255) }==digest)
+        }
+        check(java.io.File(runtime,"var/tmp").mkdirs())
+        android.util.Log.i("GuestProcessLab","ARM64_NATIVE_ROM_INPUTS_VERIFIED "+roms.size)
+    }
+
     private val endpoint = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
             if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+6)
@@ -47,6 +83,7 @@ class GuestProcessLabService : Service() {
                     fullGuestStarted=true
                     Thread({
                         try {
+                            prepareNativeRoms(runtime)
                             method.invoke(null,files.canonicalPath,runtime.canonicalPath,
                                 applicationInfo.nativeLibraryDir)
                         } catch(failure:Throwable) {
