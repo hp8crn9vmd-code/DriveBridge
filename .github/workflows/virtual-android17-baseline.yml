@@ -12,7 +12,7 @@ jobs:
   boot:
     if: github.ref == 'refs/heads/research/virtual-qube'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 65
     env:
       ISO_NAME: lineage-pc-microg-20261208-1001.iso
       ISO_SHA256: fee8b5e457c646f7b6f2f0c8cfe3463f3fae733f8f9056ae86ca90acbe5b17a3
@@ -20,14 +20,37 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Restore previously verified immutable ISO
+        id: iso-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/${{ env.ISO_NAME }}
+          key: android17-x86-iso-v1-${{ env.ISO_SHA256 }}
       - name: Download and verify pinned Android 17 media
         run: |
           set -euo pipefail
           mkdir -p android17-evidence
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/$ISO_NAME" "https://downloads.sourceforge.net/project/capivaos/android-17/$ISO_NAME"
-          echo "$ISO_SHA256  $RUNNER_TEMP/$ISO_NAME" | sha256sum -c -
-          stat -c '%s' "$RUNNER_TEMP/$ISO_NAME" > android17-evidence/iso-bytes.txt
+          iso="$RUNNER_TEMP/$ISO_NAME"
+          if test -f "$iso" && echo "$ISO_SHA256  $iso" | sha256sum -c -; then
+            echo VERIFIED_CACHED_ISO
+          else
+            rm -f "$iso" "$iso.partial"
+            # Retry partial responses (curl 18), connection resets and other
+            # transient failures. Never boot from an incomplete transfer.
+            curl --fail --location --retry 4 --retry-all-errors --retry-delay 5 --retry-max-time 1500 --connect-timeout 30 --max-time 600 --proto '=https' --proto-redir '=https' -o "$iso.partial" "https://downloads.sourceforge.net/project/capivaos/android-17/$ISO_NAME"
+            echo "$ISO_SHA256  $iso.partial" | sha256sum -c -
+            mv "$iso.partial" "$iso"
+            echo VERIFIED_DOWNLOADED_ISO
+          fi
+          echo "$ISO_SHA256  $iso" | sha256sum -c -
+          stat -c '%s' "$iso" > android17-evidence/iso-bytes.txt
           printf '%s\n' "$ISO_SHA256" > android17-evidence/iso-sha256.txt
+      - name: Save verified immutable ISO for subsequent setup tests
+        if: steps.iso-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/${{ env.ISO_NAME }}
+          key: android17-x86-iso-v1-${{ env.ISO_SHA256 }}
       - name: Prepare Linux host virtualization tools
         run: |
           sudo apt-get update -qq
