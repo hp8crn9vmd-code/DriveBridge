@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Stage exact first-boot inputs on the disposable API37 Android emulator.
+
+No physical device, root, permission changes, or guest setup bypass.
+The native worker repeats all SHA-256 checks before invoking QEMU.
+"""
+import hashlib
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+app="com.headswap.desk"
+evidence=pathlib.Path("guest-arm64-first-boot-evidence")
+evidence.mkdir(exist_ok=True)
+disks=pathlib.Path(sys.argv[1]).resolve()
+donor=pathlib.Path(sys.argv[2]).resolve()
+expected={
+    "vda.qcow2":(2230714368,"f65e2a3b878b211d6dacec4a18398cc791d8a411c9a82446c9a61f6f9c3627ef"),
+    "vdb.qcow2":(196864,"de001102cbc8ff7aa8eb6c69d750cf22b94104935a0de6277ec5f24509927745"),
+    "uefi-code.fd":(67108864,"87881a90c57a8526e87415d33ccdb5babef9161f7fdad1bbc277e8c7fbf54482"),
+    "uefi-vars.fd":(67108864,"b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f"),
+}
+def require(condition,message):
+    if not condition:raise RuntimeError(message)
+def sha(p):
+    with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def adb(*args,timeout=120,**kw):
+    return subprocess.run(["adb",*args],check=True,timeout=timeout,**kw)
+def read(*args):
+    return adb(*args,capture_output=True,text=True).stdout.strip()
+
+require(read("shell","getprop","ro.kernel.qemu")=="1","Disposable emulator required")
+require(read("shell","getprop","ro.build.version.sdk")=="37","API37 host required")
+require(read("shell","getenforce")=="Enforcing","SELinux enforcing required")
+require(read("shell","getprop","ro.product.cpu.abi")=="x86_64","Cross-ABI disposable host required")
+require(sha(donor)=="0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628",
+        "Native donor hash mismatch")
+
+def collect():
+    for remote,name in [
+        ("files/arm64-first-boot/guest-uart.log","guest-uart.log"),
+        ("cache/arm64-first-boot/native-stdio.log","native-stdio.log"),
+        ("cache/arm64-first-boot/first-boot-error.txt","first-boot-error.txt"),
+        ("cache/arm64-first-boot/native-clean-return.txt","native-clean-return.txt")]:
+        with (evidence/name).open("wb") as out:
+            subprocess.run(["adb","exec-out","run-as",app,"cat",remote],stdout=out,
+                           stderr=subprocess.DEVNULL,timeout=60)
+    try:
+        names=read("shell","run-as",app,"ls","cache/arm64-first-boot/frames").splitlines()
+        for name in names:
+            if re.fullmatch(r"frame-[0-9]{1,2}\.png",name):
+                with (evidence/name).open("wb") as out:
+                    adb("exec-out","run-as",app,"cat","cache/arm64-first-boot/frames/"+name,stdout=out)
+    except subprocess.SubprocessError:pass
+    for args,name in [(["logcat","-d","-v","threadtime","-s","GuestProcessLab","AndroidRuntime","libc","DEBUG"],"native-logcat.txt"),
+                      (["logcat","-b","crash","-d","-v","threadtime"],"crash-logcat.txt")]:
+        with (evidence/name).open("wb") as out:
+            subprocess.run(["adb",*args],stdout=out,stderr=subprocess.DEVNULL,timeout=60)
+try:
+    adb("install","android/app/build/outputs/apk/debug/app-debug.apk",timeout=180)
+    adb("install","android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",timeout=180)
+    with tempfile.TemporaryDirectory() as tmp:
+        temp=pathlib.Path(tmp)
+        import shutil
+        with zipfile.ZipFile(donor) as archive:
+            for member,name in [("assets/roms/QUBE_ARM_EFI.fd","uefi-code.fd"),
+                                ("assets/roms/QUBE_ARM_VARS.fd","uefi-vars.fd")]:
+                require(archive.getinfo(member).file_size==expected[name][0],"Invalid firmware size")
+                with archive.open(member) as source,(temp/name).open("xb") as target:
+                    shutil.copyfileobj(source,target,1024*1024)
+        paths={name:(disks/name if name.endswith(".qcow2") else temp/name) for name in expected}
+        for name,path in paths.items():
+            size,digest=expected[name]
+            require(path.stat().st_size==size and sha(path)==digest,"Host input mismatch: "+name)
+        adb("shell","run-as",app,"mkdir","files/arm64-first-boot")
+        for name,path in paths.items():
+            # Raw stdin, not an external-storage permission or guest file share.
+            with path.open("rb") as stream:
+                adb("shell","-T",f"run-as {app} sh -c 'cat > files/arm64-first-boot/{name}'",
+                    stdin=stream,timeout=600)
+            size=read("shell","run-as",app,"stat","-c","%s","files/arm64-first-boot/"+name)
+            require(size==str(expected[name][0]),"Staged input length mismatch: "+name)
+            print("PRIVATE_GUEST_INPUT_STAGED",name,size,flush=True)
+    with (evidence/"instrumentation.txt").open("wb") as log:
+        adb("shell","am","instrument","-w","-r","-e","probe","guest-arm64-first-boot",
+            "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,timeout=1800)
+    report=(evidence/"instrumentation.txt").read_text(errors="replace")
+    print(report,flush=True)
+    require("INSTRUMENTATION_RESULT: error=" not in report,"Instrumentation error")
+    require("INSTRUMENTATION_CODE: -1" in report and
+            "outcome=UNIFIED_APK_ARM64_QMP_AND_FRAMEBUFFER_OBSERVED" in report and
+            "guestBootVerified=false" in report and "persistentStorageVerified=false" in report,
+            "Full guest observation gate not met")
+finally:
+    collect()
