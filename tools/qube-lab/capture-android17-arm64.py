@@ -198,6 +198,22 @@ def reviewed_xvfb_rectangle(size,bbox):
     return tuple(size)==(2560,1440) and bbox==(960,480,2240,1280)
 
 
+def reviewed_language_target(frame):
+    # Artifact 16293620852: Language heading and the two top choices, excluding
+    # dynamic status bar content. The target lies inside English (United States).
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    regions = ((40,105,350,160), (680,110,1235,165), (680,165,1235,220))
+    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
+    if signature == (
+        "5c44a3d5add9ae8b0db98af98e52574632c3931680686c0e8c24db7279b37577",
+        "66ef5cc5913ee970d7bc878721a63b2fc8dd67cc4a2180c0f7d0e963a97e93ab",
+        "04b4bf6120086d26a1856a34ccc3c82e37801ef80fa293f1ae5e144c9ed24c39",
+    ):
+        return 950, 138
+    return None
+
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -316,7 +332,9 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             welcome_enabled=os.environ.get("DB_ARM64_WELCOME_INPUT")=="1"
             report["welcome_input"]={"status":"not_attempted" if welcome_enabled else "disabled"}
-            report["systemui_anr"]={"observed":False,"wait_attempted":False}
+            language_enabled=welcome_enabled and os.environ.get("DB_ARM64_LANGUAGE_INPUT")=="1"
+            report["language_input"]={"status":"not_attempted" if language_enabled else "disabled"}
+            report["systemui_anr"]={"observed":False,"wait_attempted":False,"dialogs":{}}
             report["observations"]=[]
             report["qemu_machine"]=machine
             report["cpu_model"]=cpu
@@ -436,31 +454,34 @@ with (out/"qemu.log").open("wb") as log:
                             return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
                                          for r in ((45,665,660,740),(1028,635,1238,741)))
                         before=welcome_shot()
-                        # Exact System UI ANR dialog from artifact 16268409155, reviewed
-                        # on frames 14,45,90. Acknowledge Wait once; never close System UI
-                        # or treat an ANR as proof of healthy boot.
+                        # Wait once for each distinct, reviewed system dialog.
+                        # Never close a system process or count input as a boot pass.
                         anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
                                            for r in ((385,345,670,385),(388,445,525,488)))
                         match=reviewed_anr_match(anr_signature)
                         if match is not None:
                             anr_kind,wait_x,wait_y=match
-                            report["systemui_anr"]["kind"]=anr_kind
-                            report["systemui_anr"]["region_sha256"]=list(anr_signature)
-                            report["systemui_anr"]["observed"]=True
-                            if not report["systemui_anr"]["wait_attempted"]:
-                                before.save(out/"systemui-anr-before-wait.png")
-                                report["systemui_anr"]["wait_attempted"]=True
+                            anr_report=report["systemui_anr"]
+                            anr_report["observed"]=True
+                            dialog=anr_report["dialogs"].setdefault(anr_kind,{"wait_attempted":False})
+                            if not dialog["wait_attempted"]:
+                                dialog["region_sha256"]=list(anr_signature)
+                                dialog["before_file"]=f"arm64-{anr_kind}-anr-before-wait.png"
+                                before.save(out/dialog["before_file"])
+                                dialog["wait_attempted"]=True
+                                anr_report["wait_attempted"]=True
                                 save()
                                 try:
-                                    guarded_absolute_click(wait_x,wait_y,width,height,report["systemui_anr"])
+                                    guarded_absolute_click(wait_x,wait_y,width,height,dialog)
                                 except (RuntimeError,ValueError,OSError,EOFError) as exc:
-                                    report["systemui_anr"]["input_error"]=str(exc)[:500]
+                                    dialog["input_error"]=str(exc)[:500]
                                     save()
                                     raise
-                                print("ARM64_SYSTEMUI_ANR_WAIT_SENT",flush=True)
+                                print("ARM64_REVIEWED_ANR_WAIT_SENT",anr_kind,flush=True)
                                 time.sleep(10)
                                 before=welcome_shot()
-                                before.save(out/"systemui-anr-after-wait.png")
+                                dialog["after_file"]=f"arm64-{anr_kind}-anr-after-wait.png"
+                                before.save(out/dialog["after_file"])
                                 save()
                         expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
                                   "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
@@ -503,6 +524,33 @@ with (out/"qemu.log").open("wb") as log:
                                 f["regions_changed"] for f in report["welcome_input"]["after_frames"]
                                 if f["target_delay_seconds"] in (10,30))
                             save()
+                            if language_enabled:
+                                lang=report["language_input"]
+                                # Re-read the same verified guest display immediately before input.
+                                # Allow slow 30-second transitions without tapping unknown content.
+                                for _ in range(6):
+                                    current=welcome_shot()
+                                    target=reviewed_language_target(current)
+                                    if target is not None:
+                                        current.save(out/"arm64-before-language.png")
+                                        guarded_absolute_click(*target,width,height,lang)
+                                        lang["status"]="input_sent_visual_review_required"
+                                        lang["after_frames"]=[]
+                                        print("ARM64_GUEST_ENGLISH_CLICK_SENT",flush=True)
+                                        save()
+                                        after_click=time.monotonic()
+                                        for delay in (3,10,30):
+                                            time.sleep(max(0,after_click+delay-time.monotonic()))
+                                            followup=welcome_shot()
+                                            name=f"arm64-after-language-{delay}s.png"
+                                            followup.save(out/name)
+                                            lang["after_frames"].append({
+                                                "file":name, "target_delay_seconds":delay,
+                                                "regions_changed":reviewed_language_target(followup) is None,
+                                            })
+                                            save()
+                                        break
+                                    time.sleep(5)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
@@ -510,6 +558,8 @@ with (out/"qemu.log").open("wb") as log:
             if welcome_enabled and (report["welcome_input"]["status"]!="input_sent_visual_review_required" or
                 not report["welcome_input"].get("persistent_visual_change_candidate",False)):
                 raise RuntimeError("Persistent ARM64 welcome visual change candidate not observed")
+            if language_enabled and report["language_input"]["status"]!="input_sent_visual_review_required":
+                raise RuntimeError("Reviewed ARM64 language screen not observed")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
