@@ -25,7 +25,7 @@ cmd=["qemu-system-aarch64","-machine","virt","-cpu","max,pauth-impdef=on",
      "-device","usb-mouse,bus=usb-bus.0","-device","usb-kbd,bus=usb-bus.0",
      "-device","virtio-serial","-device","virtio-rng-pci","-nic","none",
      "-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={sys.argv[2]}",
-     "-drive",f"if=pflash,unit=1,format=raw,file={data/'efi_vars.fd'}",
+     "-drive",f"if=pflash,unit=1,format=raw,file={sys.argv[3]}",
      "-device","virtio-blk-pci,drive=vda,bootindex=0",
      "-device","virtio-blk-pci,drive=vdb,bootindex=1",
      "-drive",f"file={data/'vda.qcow2'},format=qcow2,if=none,id=vda,discard=unmap,detect-zeroes=unmap",
@@ -34,7 +34,7 @@ cmd=["qemu-system-aarch64","-machine","virt","-cpu","max,pauth-impdef=on",
      "-monitor","none","-no-reboot"]
 report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android phone host proof",
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
-        "memory_mib":2048,"vcpus":2,"acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
+        "memory_mib":2048,"vcpus":2,"uefi_vars":"fresh matching AAVMF template; original UTM vars retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
