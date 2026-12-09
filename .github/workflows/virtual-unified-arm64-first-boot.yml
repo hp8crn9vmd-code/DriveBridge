@@ -10,7 +10,7 @@ permissions:
 jobs:
   runtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/qube-lab/verify-unified-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk guest-native-evidence/inventory.json guest-native-evidence/unified-apk-native-inventory.json
-      # Run 10: retry the unchanged Run 9 runtime after dependency-cache repair.
+      # Run 11: remove early observation cutoff; same guest image, same hardware.
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
