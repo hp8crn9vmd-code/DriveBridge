@@ -41,8 +41,8 @@ jobs:
           test -x "$sdkmanager_bin"
           "$sdkmanager_bin" --version | tee sdk37-evidence/sdkmanager-version.txt
           "$sdkmanager_bin" --list --channel=3 > sdk37-evidence/sdk-packages.txt
-          if ! grep -F 'system-images;android-37;google_apis;x86_64' sdk37-evidence/sdk-packages.txt; then
-            echo "API37 Google APIs x86_64 image not available; refusing to substitute older Android."
+          if ! grep -F 'system-images;android-37.0;google_apis;x86_64' sdk37-evidence/sdk-packages.txt; then
+            echo "API37.0 Google APIs x86_64 image not available; refusing to substitute older Android."
             exit 1
           fi
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
@@ -55,7 +55,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
+          api-level: '37.0'
           target: google_apis
           arch: x86_64
           profile: pixel_6
@@ -63,7 +63,7 @@ jobs:
           disk-size: 10G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          channel: canary
+          channel: stable
           script: python3 tools/qube-lab/verify-sdk37-runtime.py guest-app-inputs "$DB_APKSIGNER"
       - uses: actions/upload-artifact@v4
         if: always()
