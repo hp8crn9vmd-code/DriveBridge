@@ -200,7 +200,7 @@ try:
     with (evidence/"instrumentation.txt").open("wb") as log:
         adb("shell","am","instrument","-w","-r","-e","probe",probe,
             "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,
-            timeout=2700 if profile=="diagnostic" else 2400)
+            timeout=3600 if profile=="diagnostic" else 2400)
     report=(evidence/"instrumentation.txt").read_text(errors="replace")
     print(report,flush=True)
     require("INSTRUMENTATION_RESULT: error=" not in report,"Instrumentation error")
@@ -223,10 +223,27 @@ try:
         # rather than merely increasing the instrumentation timeout.
         observed=re.search(r"^INSTRUMENTATION_RESULT: bootActionObservedDuringCapture=(true|false)$",report,re.M)
         require(observed is not None,"Missing live boot-action observation result")
+        planned=re.search(r"^INSTRUMENTATION_RESULT: plannedLastSample=(\d+)$",report,re.M)
+        last=re.search(r"^INSTRUMENTATION_RESULT: lastObservedSample=(\d+)$",report,re.M)
+        elapsed=re.search(r"^INSTRUMENTATION_RESULT: observationElapsedMs=(\d+)$",report,re.M)
+        require(planned is not None and last is not None and elapsed is not None,
+                "Missing measured observation window")
+        require(70<=int(planned.group(1))<=90 and int(last.group(1))==int(planned.group(1))
+                and int(elapsed.group(1))>=2100000,
+                "Diagnostic observation did not meet the 35-minute minimum")
         if observed.group(1)=="true":
             samples=re.search(r"^INSTRUMENTATION_RESULT: postBootActionSamples=(\d+)$",report,re.M)
-            require(samples is not None and int(samples.group(1))>=20,
-                    "Incomplete ten-minute post-boot observation")
+            first=re.search(r"^INSTRUMENTATION_RESULT: firstBootActionSample=(\d+)$",report,re.M)
+            complete=re.search(r"^INSTRUMENTATION_RESULT: postBootWindowComplete=(true|false)$",report,re.M)
+            require(samples is not None and first is not None and complete is not None
+                    and int(samples.group(1))==int(last.group(1))-int(first.group(1))
+                    and (complete.group(1)=="true")== (int(samples.group(1))>=20),
+                    "Post-boot observation accounting mismatch")
+            # A late action close to the absolute ceiling is partial evidence,
+            # not a successful full post-boot or stable-boot verification.
+            if complete.group(1)=="false":
+                require(int(last.group(1))==90,"Premature post-boot cutoff")
+                print("POST_BOOT_WINDOW_INCOMPLETE_AT_ABSOLUTE_CEILING",flush=True)
         require("INSTRUMENTATION_RESULT: diskReopenStage=NOT_APPLICABLE_DIAGNOSTIC_FRESH_BOOT" in report,
                 "Diagnostic profile must not reuse baseline checkpoint")
 finally:
