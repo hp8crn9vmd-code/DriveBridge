@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent content proof of live QGE Binder input to production MediaCodec."""
+"""Independently match live QGE Binder input to the received CarLife stream."""
 import json,pathlib,subprocess,sys
 from PIL import Image,ImageStat
 out=pathlib.Path(sys.argv[1])
@@ -33,7 +33,7 @@ for i in range(len(raw)//size):
         if variation>6 and score<=4:
             matches.append({"source":name,"decoded_index":i,"mean_absolute_luma_error":round(score,3)})
             if not (out/"live-decoded-match.png").exists():image.save(out/"live-decoded-match.png")
-report={"scope":"Live QGE Binder from foreground disposable nested VM to production encoder; no full guest boot, phone or vehicle proof",
+report={"scope":"Live QGE Binder from foreground disposable nested VM through production encoder and CarLife session to a test transport",
         "source_count":len(refs),"decoded_count":len(raw)//size,"matches":matches,"passed":bool(matches)}
 (out/"live-decode-report.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps(report))

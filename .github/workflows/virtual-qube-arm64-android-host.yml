@@ -7,6 +7,8 @@ on:
       - 'tools/qube-lab/boot-arm64-android-host.py'
       - 'tools/qube-lab/source/arm64/DriveBridgeFrameLabService.java'
       - 'tools/qube-lab/verify-live-qge.py'
+      - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestQgeLiveProbe.kt'
+      - 'android/app/src/androidTest/java/com/headswap/desk/qa/GuestCarLifeReplay.kt'
   workflow_dispatch:
 permissions:
   contents: read

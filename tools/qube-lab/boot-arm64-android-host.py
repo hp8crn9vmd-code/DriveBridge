@@ -233,7 +233,7 @@ def main():
             (OUT/"live-instrumentation.txt").write_text(live.stdout+live.stderr)
             print(live.stdout,flush=True)
             report["live_binder_verified"]=False
-            if live.returncode==0 and "QGE_LIVE_BINDER_ENCODED_REQUIRES_DECODE" in live.stdout and "INSTRUMENTATION_CODE: -1" in live.stdout:
+            if live.returncode==0 and "QGE_LIVE_CARLIFE_ENCODED_REQUIRES_DECODE" in live.stdout and "INSTRUMENTATION_CODE: -1" in live.stdout:
                 match=re.search(r"INSTRUMENTATION_RESULT: liveSources=(\d+)",live.stdout)
                 if not match or not 1<=int(match[1])<=3:raise RuntimeError("Invalid live source count")
                 for name in ["qge-live.h264"]+[f"qge-live-source-{n}.png" for n in range(int(match[1]))]:

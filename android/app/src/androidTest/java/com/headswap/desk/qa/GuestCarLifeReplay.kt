@@ -3,6 +3,7 @@ package com.headswap.desk.qa
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.SystemClock
+import android.view.Surface
 import com.headswap.desk.CarLifeSession
 import com.headswap.desk.Ch
 import com.headswap.desk.Msg
@@ -24,7 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** Replay actual guest frames through the production CarLife session to a disposable receiver. */
+/** Deliver guest frames through the production CarLife session to a disposable receiver. */
 internal object GuestCarLifeReplay {
     private class Receiver : CarTransport {
         override val caps = TransportCaps.USB_AOA
@@ -73,7 +74,7 @@ internal object GuestCarLifeReplay {
         @Synchronized fun streamBytes() = stream.toByteArray()
     }
 
-    fun run(frames: List<Bitmap>, output: File): Int {
+    fun record(output: File, produce: (Surface, () -> Int) -> Unit): Int {
         val receiver = Receiver()
         val core = AaBridgeCore(log = { _, _ -> })
         val selection = DesktopVideoSelection(DesktopResolution.CUSTOM, 0, 640, 480)
@@ -94,28 +95,8 @@ internal object GuestCarLifeReplay {
             }
             check(surface.width == 640 && surface.height == 480)
             check(core.desktopSurfaceReady(generation))
-            var selected = 0
-            val source = object : GuestFramebufferPump.Source {
-                override fun size() = GuestFramebufferPump.Size(1280, 800)
-                override fun copyFrame(target: Bitmap): Int {
-                    Canvas(target).drawBitmap(frames[selected], 0f, 0f, null)
-                    return selected + 1
-                }
-            }
-            GuestFramebufferPump(source, GuestBitmapSurfaceWriter(surface.surface)).use { pump ->
-                for (index in frames.indices) {
-                    selected = index
-                    val before = receiver.packets()
-                    check(pump.pull(true) == GuestFramebufferPump.Result.PUBLISHED)
-                    val deadline = SystemClock.elapsedRealtime() + 8000
-                    while (receiver.packets() == before && SystemClock.elapsedRealtime() < deadline) {
-                        check(pump.pull(true) == GuestFramebufferPump.Result.UNCHANGED)
-                        SystemClock.sleep(200)
-                    }
-                    check(receiver.packets() > before) { "No CarLife video received for source $index" }
-                    SystemClock.sleep(650)
-                }
-            }
+            produce(surface.surface, receiver::packets)
+            check(receiver.packets() > 0) { "No video received on the CarLife channel" }
             output.writeBytes(receiver.streamBytes())
             return receiver.packets()
         } finally {
@@ -123,6 +104,31 @@ internal object GuestCarLifeReplay {
             val stopped = CountDownLatch(1)
             core.stopDesktopSurface { stopped.countDown() }
             check(stopped.await(10, TimeUnit.SECONDS)) { "CarLife surface closure did not complete" }
+        }
+    }
+
+    fun run(frames: List<Bitmap>, output: File): Int = record(output) { surface, packets ->
+        var selected = 0
+        val source = object : GuestFramebufferPump.Source {
+            override fun size() = GuestFramebufferPump.Size(1280, 800)
+            override fun copyFrame(target: Bitmap): Int {
+                Canvas(target).drawBitmap(frames[selected], 0f, 0f, null)
+                return selected + 1
+            }
+        }
+        GuestFramebufferPump(source, GuestBitmapSurfaceWriter(surface)).use { pump ->
+            for (index in frames.indices) {
+                selected = index
+                val before = packets()
+                check(pump.pull(true) == GuestFramebufferPump.Result.PUBLISHED)
+                val deadline = SystemClock.elapsedRealtime() + 8000
+                while (packets() == before && SystemClock.elapsedRealtime() < deadline) {
+                    check(pump.pull(true) == GuestFramebufferPump.Result.UNCHANGED)
+                    SystemClock.sleep(200)
+                }
+                check(packets() > before) { "No CarLife video received for source $index" }
+                SystemClock.sleep(650)
+            }
         }
     }
 }
