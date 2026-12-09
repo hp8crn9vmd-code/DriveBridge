@@ -19,8 +19,21 @@ Run `python3 phone-preflight.py --out phone-preflight.json`. The command
 only reads ABI, API, SELinux mode, memory totals, data space and the exact lab
 package presence. It refuses non-USB, emulator, multiple or unauthorized
 devices. It never changes permissions, installs packages or records serials.
-The RAM and storage thresholds are conservative LAB admission criteria,
-not proof that Android 17 runs within 2 GiB.
+For the separately packaged unified host, run:
+`python3 phone-preflight.py --profile unified --out unified-phone-preflight.json`.
+This requires API 37 exactly, at least two online CPUs, and checks only the
+exact `com.headswap.desk.vmlab` package. The standalone profile remains the
+default and accepts API 30 or newer. Both require ARM64, SELinux Enforcing,
+6,000,000 KiB total RAM, 2,621,440 KiB available RAM, and 7,000,000,000
+free bytes on /data. These conservative thresholds are not proof that
+Android 17 runs within 2 GiB. Package presence is reported separately from
+resource admission. The report is created exclusively; choose a new output
+name for each measurement.
+
+Local self-test on source blob `0e41278c2ce815221a6be9b450a1afc3fbf37000`
+(commit [2147afeb](https://github.com/hp8crn9vmd-code/DriveBridge/commit/2147afeb2f4400eeb5631cdc1a82b5a169c86cb5)):
+`python3 phone-preflight.py --self-test` passed 14/14 tests using Python 3.13.5.
+No physical phone connected; no USB enumeration or boot certified.
 
 ## Manual preparation
 1. Verify the APK against the build artifact SHA256SUMS.txt and signature.
