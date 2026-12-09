@@ -58,11 +58,22 @@ public final class GuestArm64FirstBoot {
         for(int i=0;i<NAMES.length;i++)verify(files,NAMES[i],LENGTHS[i],DIGESTS[i]);
         return arguments(files,cache);
     }
+    // Only the immutable firmware is compared to its original digest on resume.
+    static void verifyImmutableFirmware(Path files) throws Exception {
+        verify(files,NAMES[2],LENGTHS[2],DIGESTS[2]);
+    }
+    static String[] resumeArguments(Path files,Path cache) throws IOException {
+        return arguments(files,cache,cache.resolve("guest-uart.log"));
+    }
     // Kept package-private: tests exercise argument construction without faking pinned input hashes.
     static String[] arguments(Path files,Path cache) throws IOException {
+        return arguments(files,cache,files.resolve("guest-uart.log"));
+    }
+    private static String[] arguments(Path files,Path cache,Path serial) throws IOException {
         directory(files);directory(cache);
+        if(files.equals(cache) || files.startsWith(cache) || cache.startsWith(files))
+            throw new IOException("Separate data and runtime directories required");
         Path socket=cache.resolve("qmp.sock");
-        Path serial=files.resolve("guest-uart.log");
         if(socket.toString().length()>=104 || Files.exists(socket,LinkOption.NOFOLLOW_LINKS)
                 || Files.exists(serial,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Stale or invalid runtime endpoint");
