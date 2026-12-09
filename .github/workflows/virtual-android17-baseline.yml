@@ -36,7 +36,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -r /dev/kvm && test -w /dev/kvm
           qemu-system-x86_64 --version > android17-evidence/qemu-version.txt
-      - name: Record ISO boot metadata and capture actual guest across display transitions
+      - name: Record actual guest setup screen and test verified Start action
         run: |
           set -euo pipefail
           xorriso -indev "$RUNNER_TEMP/$ISO_NAME" -report_el_torito plain > android17-evidence/iso-boot.txt 2>&1
