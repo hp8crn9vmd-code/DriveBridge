@@ -1,0 +1,28 @@
+name: Virtual guest producer coordinator contract tests
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - 'android/app/src/main/java/com/headswap/desk/virtualguest/**'
+      - 'tools/qube-lab/GuestSurfaceCoordinatorTest.java'
+      - '.github/workflows/virtual-guest-producer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile actual Android source and exercise producer contract with test double
+        run: |
+          mkdir -p "$RUNNER_TEMP/guest-test"
+          javac --release 17 -d "$RUNNER_TEMP/guest-test" android/app/src/main/java/com/headswap/desk/virtualguest/*.java tools/qube-lab/GuestSurfaceCoordinatorTest.java
+          java -cp "$RUNNER_TEMP/guest-test" com.headswap.desk.virtualguest.GuestSurfaceCoordinatorTest
