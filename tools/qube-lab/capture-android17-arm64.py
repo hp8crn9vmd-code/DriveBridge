@@ -201,7 +201,10 @@ with (out/"qemu.log").open("wb") as log:
                 (out/f"qmp-{name}.json").write_text(json.dumps(qmp(command),indent=2)+"\n")
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
-            for i in range(31):
+            samples=int(os.environ.get("DB_ARM64_SAMPLES","31"))
+            if not 31<=samples<=91:raise RuntimeError("Invalid capture sample count")
+            report["capture_window_seconds"]=(samples-1)*30
+            for i in range(samples):
                 if i:time.sleep(30)
                 if proc.poll() is not None:raise RuntimeError(f"QEMU exited {proc.returncode}")
                 ppm=out/f"guest-{i:02d}.ppm"
@@ -232,11 +235,11 @@ with (out/"qemu.log").open("wb") as log:
                     ppm.unlink(missing_ok=True)
                 with Image.open(png) as img:
                     report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method,"pixel_sha256":hashlib.sha256(img.convert("RGB").tobytes()).hexdigest()})
-                if i in (0,5,15,30):
+                if i in (0,5,15,30,60,samples-1):
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
-                if adb_started and i in (2,5,10,20,30):
+                if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
                 save()
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})

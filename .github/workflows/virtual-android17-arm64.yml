@@ -13,10 +13,11 @@ jobs:
   boot:
     if: github.ref == 'refs/heads/research/virtual-qube'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 65
     env:
       DB_GUEST_ADB_PROBE: "1"
       DB_ARM64_PROFILE: "diagnostic"
+      DB_ARM64_SAMPLES: "91"
     steps:
       - uses: actions/checkout@v4
         with:
