@@ -16,6 +16,7 @@ final class GuestArm64Import {
     private static final String ARCHIVE_SHA="a3f70a6fb2b354fe15a18daeaaeae55617d0436c5e4a1e40b710adf51fcc2480";
     private static final long RESERVE=5L*1024*1024*1024;
     private static final String ROOT="arm64-first-boot";
+    private static final Set<String> STAGING_FILES=Set.of("source.zip","vda.qcow2","vdb.qcow2","uefi-code.fd","uefi-vars.fd");
     interface Progress { void update(String phase, long done, long total); }
     private GuestArm64Import() {}
 
@@ -32,6 +33,7 @@ final class GuestArm64Import {
         try(InputStream input=source;
             FileChannel out=FileChannel.open(destination,StandardOpenOption.CREATE_NEW,
                     StandardOpenOption.WRITE,LinkOption.NOFOLLOW_LINKS)) {
+            active(cancelled);
             byte[] buffer=new byte[1024*1024];
             for(int n;(n=input.read(buffer))!=-1;) {
                 active(cancelled);
@@ -42,6 +44,7 @@ final class GuestArm64Import {
                 while(bytes.hasRemaining())out.write(bytes);
                 if(count-last>=16L*1024*1024){progress.update(phase,count,size);last=count;}
             }
+            active(cancelled);
             require(count==size,"Incomplete input: "+phase);
             StringBuilder digest=new StringBuilder(64);
             for(byte b:sha.digest())digest.append(String.format(Locale.ROOT,"%02x",b&255));
@@ -76,6 +79,35 @@ final class GuestArm64Import {
         copy(context.getAssets().open("db-guest-firmware/"+asset),stage.resolve(name),
                 67108864L,digest,cancelled,progress,name);
     }
+    // Called only under the import mutex, after confirming that no committed
+    // guest exists. Never follow symlinks, recurse into directories, or remove
+    // unknown names. An interrupted import has no user/VM data, only pinned
+    // source files and firmware; reject an unexpected layout instead of guessing.
+    static void reclaimInterruptedImports(Path parent,AtomicBoolean cancelled) throws IOException {
+        List<Path> abandoned=new ArrayList<>();
+        try(DirectoryStream<Path> dirs=Files.newDirectoryStream(parent,".arm64-import-*")){
+            for(Path dir:dirs){
+                active(cancelled);
+                require(dir.getFileName().toString().matches("\\.arm64-import-[0-9]+") &&
+                        Files.isDirectory(dir,LinkOption.NOFOLLOW_LINKS),
+                        "Unexpected interrupted import directory; nothing removed");
+                try(DirectoryStream<Path> children=Files.newDirectoryStream(dir)){
+                    for(Path child:children)require(STAGING_FILES.contains(child.getFileName().toString()) &&
+                            Files.isRegularFile(child,LinkOption.NOFOLLOW_LINKS),
+                            "Unexpected interrupted import contents; nothing removed");
+                }
+                abandoned.add(dir);
+            }
+        }
+        // Prevalidate every candidate before deleting any. The lock excludes
+        // other cooperative imports, including an older Activity's worker.
+        for(Path dir:abandoned){
+            active(cancelled);
+            for(String name:STAGING_FILES)Files.deleteIfExists(dir.resolve(name));
+            Files.delete(dir);
+        }
+    }
+
     static void install(Context context,Uri uri,AtomicBoolean cancelled,Progress progress) throws Exception {
         require("content".equals(uri.getScheme()),"Use Android's document picker");
         Path parent=context.getFilesDir().getCanonicalFile().toPath();
@@ -87,6 +119,9 @@ final class GuestArm64Import {
             try(FileLock lock=lockChannel.tryLock()) {
                 require(lock!=null,"Another guest import is active");
                 require(!Files.exists(target,LinkOption.NOFOLLOW_LINKS),"Existing guest; import cannot overwrite");
+                active(cancelled);
+                progress.update("Recovering interrupted import",0,1);
+                reclaimInterruptedImports(parent,cancelled);
                 require(parent.toFile().getUsableSpace()>=RESERVE,"At least 5 GiB free private storage required");
                 Path stage=Files.createTempDirectory(parent,".arm64-import-");
                 Path archive=stage.resolve("source.zip");
@@ -117,7 +152,7 @@ final class GuestArm64Import {
                 } finally {
                     if(!committed) {
                         // Only fixed children of this import's fresh private staging directory.
-                        for(String name:List.of("source.zip","vda.qcow2","vdb.qcow2","uefi-code.fd","uefi-vars.fd"))
+                        for(String name:STAGING_FILES)
                             Files.deleteIfExists(stage.resolve(name));
                         Files.deleteIfExists(stage);
                     }
