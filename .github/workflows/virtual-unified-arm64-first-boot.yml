@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/qube-lab/verify-unified-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk guest-native-evidence/inventory.json guest-native-evidence/unified-apk-native-inventory.json
-      # Run 8: verify both private VirtIO console ports and capture Android userspace logs.
+      # Run 9: retain the verified hvc topology and observe ten minutes after a real boot action.
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
