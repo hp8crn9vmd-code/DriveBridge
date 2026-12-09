@@ -80,6 +80,26 @@ def collect():
         with (evidence/name).open("wb") as out:
             subprocess.run(["adb","exec-out","run-as",app,"cat",remote],stdout=out,
                            stderr=subprocess.DEVNULL,timeout=60)
+    # Fresh disposable guest only. Never collect a physical phone's logcat
+    # or any signed-in user session. Keep bounded head/tail evidence separately.
+    remote_log="cache/arm64-first-boot/guest-android-logcat.log"
+    try:
+        length=int(read("shell","run-as",app,"stat","-c","%s",remote_log))
+        limit=8*1024*1024
+        with (evidence/"guest-android-logcat.log").open("wb") as out:
+            adb("exec-out","run-as",app,"head","-c",str(limit),remote_log,stdout=out,timeout=90)
+        if length>limit:
+            with (evidence/"guest-android-logcat-tail.log").open("wb") as out:
+                adb("exec-out","run-as",app,"tail","-c",str(limit),remote_log,stdout=out,timeout=90)
+        import json
+        (evidence/"guest-android-logcat-capture.json").write_text(json.dumps({
+            "source":"private hvc1 file backend","source_bytes":length,
+            "capture_limit_per_segment":limit,"truncated":length>2*limit,
+            "scope":"fresh disposable guest only; capture does not establish Android boot"
+        },indent=2)+"\n")
+        print("GUEST_ANDROID_LOGCAT_CAPTURE_BYTES",length,flush=True)
+    except (subprocess.SubprocessError,ValueError,OSError) as error:
+        print("GUEST_ANDROID_LOGCAT_CAPTURE_UNAVAILABLE",type(error).__name__,flush=True)
     try:
         names=read("shell","run-as",app,"ls","cache/arm64-first-boot/frames").splitlines()
         for name in names:
