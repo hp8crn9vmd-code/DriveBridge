@@ -7,7 +7,12 @@ import sys
 import zipfile
 
 source, apk, preset = map(pathlib.Path, sys.argv[1:4])
-EXPECTED = "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628"
+abi = sys.argv[4] if len(sys.argv) > 4 else "x86_64"
+donors = {
+    "x86_64": "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628",
+    "arm64-v8a": "37c633b161182e7c600f8401f74429ef6914abb6bef293ab67fb9d72916cb727",
+}
+EXPECTED = donors[abi]
 with apk.open("rb") as stream:
     assert hashlib.file_digest(stream, "sha256").hexdigest() == EXPECTED
 lib = source / "qube-android-lib"
@@ -77,8 +82,8 @@ with zipfile.ZipFile(apk) as archive:
         p = pathlib.PurePosixPath(item.filename)
         if item.is_dir() or p.is_absolute() or ".." in p.parts:
             continue
-        if len(p.parts) == 3 and p.parts[:2] == ("lib","x86_64") and p.suffix == ".so":
-            dest = app / "src/main/jniLibs/x86_64" / p.name
+        if len(p.parts) == 3 and p.parts[:2] == ("lib",abi) and p.suffix == ".so":
+            dest = app / "src/main/jniLibs" / abi / p.name
         elif p.parts[0] == "assets":
             relative = pathlib.Path(*p.parts[1:])
             if (app / "src/main/assets" / relative).exists() or (lib / "src/main/assets" / relative).exists():
@@ -93,7 +98,8 @@ with zipfile.ZipFile(apk) as archive:
         else:
             dest.write_bytes(data)
         inventory.append(hashlib.sha256(data).hexdigest()+"  "+str(dest.relative_to(source)))
-assert any("libqemu-system-x86_64.so" in x for x in inventory)
+guest_lib = "libqemu-system-aarch64.so" if abi == "arm64-v8a" else "libqemu-system-x86_64.so"
+assert any(guest_lib in x for x in inventory)
 assert any("libqube.so" in x for x in inventory)
 (source / "REUSED-BINARY-INVENTORY.txt").write_text("\n".join(sorted(inventory)) + "\n")
-print("SOURCE_LAB_FRONTEND_PREPARED", flush=True)
+print("SOURCE_LAB_FRONTEND_PREPARED", abi, flush=True)
