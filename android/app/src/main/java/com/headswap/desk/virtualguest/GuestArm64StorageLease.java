@@ -30,16 +30,18 @@ public final class GuestArm64StorageLease implements AutoCloseable {
     private final FileChannel channel;
     private final FileLock lock;
     private final String[] arguments;
+    private final String profileVersion;
     private boolean checkpointed;
     private boolean closed;
 
     private GuestArm64StorageLease(Path files,Path journal,FileChannel channel,FileLock lock,
-                                   String[] arguments) {
+                                   String[] arguments,String profileVersion) {
         this.files=files;
         this.journal=journal;
         this.channel=channel;
         this.lock=lock;
         this.arguments=arguments;
+        this.profileVersion=profileVersion;
     }
     private static boolean exists(Path p) {
         return Files.exists(p,LinkOption.NOFOLLOW_LINKS);
@@ -98,9 +100,9 @@ public final class GuestArm64StorageLease implements AutoCloseable {
         for(byte b:sha.digest())hex.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
         return size+" "+hex;
     }
-    private static String stoppedRecord(Path files) throws Exception {
+    private static String stoppedRecord(Path files,String profileVersion) throws Exception {
         GuestArm64FirstBoot.verifyImmutableFirmware(files);
-        StringBuilder record=new StringBuilder(VERSION+"\nNATIVE_RETURN\n");
+        StringBuilder record=new StringBuilder(profileVersion+"\nNATIVE_RETURN\n");
         for(String name:MUTABLE) {
             Path path=regular(files,name);
             if(name.endsWith(".qcow2"))checkQcowHeader(path);
@@ -135,6 +137,13 @@ public final class GuestArm64StorageLease implements AutoCloseable {
 
     public static GuestArm64StorageLease begin(Path privateFiles,Path privateCache,
                                               boolean resume) throws Exception {
+        return begin(privateFiles,privateCache,resume,false);
+    }
+    public static GuestArm64StorageLease begin(Path privateFiles,Path privateCache,
+                                              boolean resume,boolean diagnostic) throws Exception {
+        require(!resume || !diagnostic,"Diagnostic profile is a fresh disposable boot only");
+        // Keep diagnostic disk checkpoints distinct from the phone baseline.
+        String profileVersion=diagnostic?VERSION+"_DIAGNOSTIC_4096_4":VERSION;
         Path files=GuestArm64FirstBoot.directory(privateFiles);
         Path cache=GuestArm64FirstBoot.directory(privateCache);
         require(!files.equals(cache) && !files.startsWith(cache) && !cache.startsWith(files),
@@ -155,18 +164,18 @@ public final class GuestArm64StorageLease implements AutoCloseable {
                 Path record=regular(files,"vm-lifecycle.txt");
                 require(Files.size(record)<=1024,"Invalid VM lifecycle record");
                 String prior=new String(Files.readAllBytes(record),StandardCharsets.UTF_8);
-                require(prior.startsWith(VERSION+"\nNATIVE_RETURN\n"),
+                require(prior.startsWith(profileVersion+"\nNATIVE_RETURN\n"),
                         "VM was interrupted or never checkpointed; recovery required");
-                require(prior.equals(stoppedRecord(files)),"VM storage checkpoint mismatch");
+                require(prior.equals(stoppedRecord(files,profileVersion)),"VM storage checkpoint mismatch");
                 args=GuestArm64FirstBoot.resumeArguments(files,cache);
             } else {
                 require(!exists(journal),"Existing VM lifecycle; use explicit resume");
-                args=GuestArm64FirstBoot.verifiedArguments(files,cache);
+                args=GuestArm64FirstBoot.verifiedArguments(files,cache,diagnostic);
             }
             // Commit ACTIVE before entering JNI. A failure or process death leaves
             // this state intact, and cannot be mistaken for a completed checkpoint.
-            writeRecord(journal,VERSION+"\nACTIVE\n",resume);
-            return new GuestArm64StorageLease(files,journal,channel,lock,args);
+            writeRecord(journal,profileVersion+"\nACTIVE\n",resume);
+            return new GuestArm64StorageLease(files,journal,channel,lock,args,profileVersion);
         } catch(Exception failure) {
             try {if(lock!=null)lock.release();}finally {channel.close();}
             throw failure;
@@ -180,10 +189,10 @@ public final class GuestArm64StorageLease implements AutoCloseable {
     public void recordNativeReturn() throws Exception {
         require(!closed && !checkpointed && lock.isValid(),"VM storage lease inactive");
         require(Files.isRegularFile(journal,LinkOption.NOFOLLOW_LINKS) &&
-                Files.size(journal)==(VERSION+"\nACTIVE\n").length() &&
+                Files.size(journal)==(profileVersion+"\nACTIVE\n").length() &&
                 new String(Files.readAllBytes(journal),StandardCharsets.UTF_8)
-                        .equals(VERSION+"\nACTIVE\n"),"VM lifecycle changed");
-        writeRecord(journal,stoppedRecord(files),true);
+                        .equals(profileVersion+"\nACTIVE\n"),"VM lifecycle changed");
+        writeRecord(journal,stoppedRecord(files,profileVersion),true);
         checkpointed=true;
     }
     @Override public void close() throws IOException {
