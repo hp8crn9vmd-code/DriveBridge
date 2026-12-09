@@ -70,6 +70,7 @@ public final class GuestArm64FirstBoot {
             "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp","2","-m","2048",
             "-nodefaults","-display","qube-qge","-device","virtio-gpu-pci",
             "-device","qemu-xhci","-device","usb-kbd","-device","usb-tablet",
+            "-device","virtio-rng-pci","-device","virtio-serial",
             "-drive","if=none,format=qcow2,id=dbdisk0,file="+files.resolve(NAMES[0]),
             "-device","virtio-blk-pci,drive=dbdisk0,bootindex=0",
             "-drive","if=none,format=qcow2,id=dbdisk1,file="+files.resolve(NAMES[1]),
