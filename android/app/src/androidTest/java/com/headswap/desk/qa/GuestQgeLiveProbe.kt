@@ -31,8 +31,7 @@ internal object GuestQgeLiveProbe {
         var bound=false
         try {
             check(Build.HARDWARE in listOf("ranchu","goldfish") && Build.VERSION.SDK_INT==37)
-            bound=context.bindService(Intent().setComponent(ComponentName("com.qubevm.main.lab",
-                "com.max2idea.android.qube.main.DriveBridgeFrameLabService")),connection,Context.BIND_AUTO_CREATE)
+            bound=context.bindService(GuestQgeBinderSource.verifiedBindIntent(context),connection,Context.BIND_AUTO_CREATE)
             check(bound && connected.await(15,TimeUnit.SECONDS))
             val remote=checkNotNull(binder.get())
             val stream=ByteArrayOutputStream()
