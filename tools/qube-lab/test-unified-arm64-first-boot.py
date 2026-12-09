@@ -75,15 +75,41 @@ try:
         for name,path in paths.items():
             size,digest=expected[name]
             require(path.stat().st_size==size and sha(path)==digest,"Host input mismatch: "+name)
+        # A newly installed APK may not have called Context.getFilesDir() yet.
+        # Initialize the parent under its own UID, but never reuse a guest root.
+        uid=read("shell","run-as",app,"id","-u")
+        require(uid.isdecimal() and int(uid)>=10000,"Expected application UID")
+        private_root=read("shell","run-as",app,"pwd")
+        require(private_root in ("/data/user/0/"+app,"/data/data/"+app),
+                "Unexpected run-as working directory")
+        adb("shell","run-as",app,"test","!","-L","files")
+        adb("shell","run-as",app,"mkdir","-p","files")
+        adb("shell","run-as",app,"test","-d","files")
+        adb("shell","run-as",app,"test","!","-L","files")
+        # Deliberately omit -p here: an existing VM or interrupted import must
+        # not be silently overwritten or reused by a first-boot task.
         adb("shell","run-as",app,"mkdir","files/arm64-first-boot")
+        adb("shell","run-as",app,"test","!","-L","files/arm64-first-boot")
+        print("PRIVATE_GUEST_STORAGE_INITIALIZED",flush=True)
         for name,path in paths.items():
             # Raw stdin, not an external-storage permission or guest file share.
+            remote="files/arm64-first-boot/"+name
+            partial=remote+".partial"
+            # Exclusive partial file creation; verify bytes before committing.
+            # All file names are fixed by the pinned manifest above.
             with path.open("rb") as stream:
-                adb("shell","-T",f"run-as {app} sh -c 'cat > files/arm64-first-boot/{name}'",
+                adb("shell","-T",f"run-as {app} sh -c 'umask 077; set -C; cat > {partial}'",
                     stdin=stream,timeout=600)
-            size=read("shell","run-as",app,"stat","-c","%s","files/arm64-first-boot/"+name)
+            size=read("shell","run-as",app,"stat","-c","%s",partial)
             require(size==str(expected[name][0]),"Staged input length mismatch: "+name)
-            print("PRIVATE_GUEST_INPUT_STAGED",name,size,flush=True)
+            digest=read("shell","run-as",app,"sha256sum",partial).split()
+            require(bool(digest) and digest[0]==expected[name][1],
+                    "Staged input hash mismatch: "+name)
+            adb("shell","run-as",app,"test","!","-e",remote)
+            adb("shell","run-as",app,"mv",partial,remote)
+            print("PRIVATE_GUEST_INPUT_STAGED",name,size,digest[0],flush=True)
+        # The native first-boot gate independently re-verifies every file.
+        print("ALL_PINNED_PRIVATE_GUEST_INPUTS_VERIFIED",flush=True)
     with (evidence/"instrumentation.txt").open("wb") as log:
         adb("shell","am","instrument","-w","-r","-e","probe","guest-arm64-first-boot",
             "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,timeout=1800)
