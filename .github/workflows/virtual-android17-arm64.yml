@@ -33,8 +33,13 @@ jobs:
         run: |
           set -euo pipefail
           code=/usr/share/AAVMF/AAVMF_CODE.fd
-          test -r "$code"
-          xvfb-run -a -s '-screen 0 1280x720x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code"
+          vars=/usr/share/AAVMF/AAVMF_VARS.fd
+          test -r "$code" && test -r "$vars"
+          test "$(stat -c '%s' "$code")" = 67108864
+          test "$(stat -c '%s' "$vars")" = 67108864
+          cp "$vars" "$RUNNER_TEMP/AAVMF_VARS.fd"
+          sha256sum "$code" "$RUNNER_TEMP/AAVMF_VARS.fd" > android17-arm64-evidence/firmware-sha256.txt
+          xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code" "$RUNNER_TEMP/AAVMF_VARS.fd"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
