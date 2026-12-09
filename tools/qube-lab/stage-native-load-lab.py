@@ -77,6 +77,28 @@ with zipfile.ZipFile(apk) as z:
         rom_inventory.append({"name":name,"bytes":size,"sha256":digest})
 (out/"rom-inventory.json").write_text(json.dumps({"host_abi":abi,"roms":rom_inventory},indent=2)+"\n")
 print("PINNED_GUEST_ROMS_STAGED",len(rom_inventory))
+# The phone import path requires the same two pinned firmware inputs as CI.
+# Do not add the large firmware assets to ordinary x86_64 observation builds.
+if abi=="arm64-v8a":
+    firmware_dest=app/"src/debug/assets/db-guest-firmware"
+    assert not firmware_dest.exists()
+    firmware_dest.mkdir(parents=True)
+    firmware={
+        "QUBE_ARM_EFI.fd":"87881a90c57a8526e87415d33ccdb5babef9161f7fdad1bbc277e8c7fbf54482",
+        "QUBE_ARM_VARS.fd":"b3b855c5a80310168051164986855692d1bdb06e67619856177965cd87c6774f",
+    }
+    firmware_inventory=[]
+    with zipfile.ZipFile(apk) as z:
+        for name,digest in firmware.items():
+            entry=z.getinfo("assets/roms/"+name)
+            assert entry.file_size==67108864,name
+            target=firmware_dest/name
+            with z.open(entry) as source,target.open("xb") as sink:
+                shutil.copyfileobj(source,sink,1024*1024)
+            with target.open("rb") as source:
+                assert hashlib.file_digest(source,"sha256").hexdigest()==digest,name
+            firmware_inventory.append({"name":name,"bytes":67108864,"sha256":digest})
+    (out/"firmware-inventory.json").write_text(json.dumps({"firmware":firmware_inventory},indent=2)+"\n")
 source=upstream/"qube-android-lib/src/main/java/com/max2idea/android/qube/jni/QubeGfx.java"
 target=app/"src/debug/java/com/max2idea/android/qube/jni/QubeGfx.java"
 assert not target.exists()
