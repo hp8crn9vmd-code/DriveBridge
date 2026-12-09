@@ -1,0 +1,25 @@
+name: ARM64 guest disk import verification
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-arm64-disk-import.yml'
+      - 'tools/qube-lab/test-arm64-disk-import.py'
+      - 'tools/qube-lab/source/arm64/DriveBridgeLabPreset.java'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exercise exact production disk-copy method on JVM
+        run: python3 tools/qube-lab/test-arm64-disk-import.py
