@@ -145,6 +145,38 @@ def probe_guest(i):
     report["adb_observations"].append(entry)
     print("GUEST_ADB_OBSERVATION",json.dumps(entry),flush=True)
 
+def input_guest_observation(stage):
+    """Bounded read-only snapshot on the existing isolated, authorized ADB endpoint."""
+    entry={"stage":stage,"status":"unavailable","delivery_verified":False}
+    if not adb_started:
+        entry["reason"]="isolated_adb_not_ready"
+        return entry
+    endpoint=f"127.0.0.1:{probe_port}"
+    try:
+        state=subprocess.run(["adb","-s",endpoint,"get-state"],env=adb_env,
+                             capture_output=True,text=True,timeout=4)
+        if state.returncode!=0 or state.stdout.strip()!="device":
+            entry["reason"]="guest_not_authorized_or_not_ready"
+            return entry
+        # Never enable adbd, accept a key, or send additional Android input.
+        command="dumpsys input; echo DB_ACTIVITY_SNAPSHOT; dumpsys activity activities"
+        result=subprocess.run(["adb","-s",endpoint,"shell",command],env=adb_env,
+                              capture_output=True,text=True,timeout=12)
+        raw=result.stdout
+        filename=f"arm64-input-{stage}.txt"
+        (out/filename).write_text(raw[:262144])
+        entry.update(status="observed" if result.returncode==0 else "command_failed",
+                     returncode=result.returncode,file=filename,
+                     truncated=len(raw)>262144,stderr=result.stderr[:500])
+        # Focus/dispatch state is diagnostic evidence, not proof of a particular event.
+        entry["focus_lines"]=[line.strip()[:500] for line in raw.splitlines()
+            if any(marker in line for marker in ("FocusedApplication","FocusedWindow",
+                "FocusedApplications","FocusedWindows","DispatchEnabled","DispatchFrozen",
+                "topResumedActivity","mResumedActivity"))][:40]
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        entry["reason"]=str(exc)[:300]
+    return entry
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -349,6 +381,17 @@ with (out/"qemu.log").open("wb") as log:
                                     save()
                                     # Keep screen crop immutable; QMP coordinates are separate.
                                     report["welcome_input"]["capture_box"]=list(capture_box)
+                                    report["welcome_input"]["guest_delivery_verified"]=False
+                                    report["welcome_input"]["guest_observations"]=[input_guest_observation("before-start")]
+                                    save()
+                                    # A slow diagnostic must not cause an unreviewed click.
+                                    before=welcome_shot()
+                                    if welcome_hashes(before)!=expected:
+                                        report["welcome_input"]["status"]="not_attempted"
+                                        report["welcome_input"]["guard_invalidated"]=True
+                                        save()
+                                        continue
+                                    before.save(out/"arm64-before-start.png")
                                     guarded_absolute_click(1130,687,width,height,report["welcome_input"])
                                     save()
                                     print("ARM64_QMP_ABSOLUTE_INPUT_ACKNOWLEDGED",flush=True)
@@ -366,6 +409,11 @@ with (out/"qemu.log").open("wb") as log:
                                             "file":name,"target_delay_seconds":delay,"actual_delay_seconds":actual_delay,
                                             "region_sha256":list(hashes),"regions_changed":hashes!=expected})
                                         save()
+                                    report["welcome_input"]["guest_observations"].append(input_guest_observation("after-start"))
+                                    report["welcome_input"]["persistent_visual_change_candidate"]=all(
+                                        f["regions_changed"] for f in report["welcome_input"]["after_frames"]
+                                        if f["target_delay_seconds"] in (10,30))
+                                    save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
@@ -373,6 +421,8 @@ with (out/"qemu.log").open("wb") as log:
             if welcome_enabled and (report["welcome_input"]["status"]!="input_sent_visual_review_required" or
                 not any(f["regions_changed"] for f in report["welcome_input"].get("after_frames",[]))):
                 raise RuntimeError("Reviewed ARM64 welcome page transition not observed")
+            # A changed screenshot can be a dialog or animation; never mark boot
+            # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
             report["outcome"]="STATIC_DISPLAY_BOOT_UNVERIFIED" if report["distinct_frames"]<=1 else "CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             print("ARM64_DISTINCT_FRAMES",report["distinct_frames"],flush=True)
