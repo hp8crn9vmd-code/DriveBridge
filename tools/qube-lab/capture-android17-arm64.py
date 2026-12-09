@@ -221,6 +221,28 @@ with (out/"qemu.log").open("wb") as log:
                     if "error" in r:raise RuntimeError(str(r["error"]))
                     if "return" in r:return r["return"]
             receive();qmp("qmp_capabilities")
+            def guarded_absolute_click(pixel_x,pixel_y,width,height,evidence):
+                # QMP acknowledgement proves transport acceptance, not Android delivery.
+                evidence["transport"]="qmp-absolute"
+                evidence["guest_pixel"]=[pixel_x,pixel_y]
+                evidence["qmp_mice"]=qmp("query-mice")
+                pointers=[m for m in evidence["qmp_mice"] if m.get("current") and m.get("absolute")]
+                if len(pointers)!=1:
+                    raise RuntimeError("No unique active absolute guest pointer")
+                def absolute_axis(pixel,extent):
+                    if extent<2 or not 0<=pixel<extent:raise ValueError("Input outside guest screen")
+                    return round(pixel*32767/(extent-1))
+                norm_x,norm_y=absolute_axis(pixel_x,width),absolute_axis(pixel_y,height)
+                evidence["normalized_pointer"]=[norm_x,norm_y]
+                evidence["qmp_acknowledged"]=False
+                qmp("input-send-event",{"events":[
+                    {"type":"abs","data":{"axis":"x","value":norm_x}},
+                    {"type":"abs","data":{"axis":"y","value":norm_y}}]})
+                time.sleep(0.15)
+                qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":True}}]})
+                try:time.sleep(0.15)
+                finally:qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":False}}]})
+                evidence["qmp_acknowledged"]=True
             from PIL import Image, ImageGrab
             report["capture_errors"]=[]
             welcome_enabled=os.environ.get("DB_ARM64_WELCOME_INPUT")=="1"
@@ -284,10 +306,14 @@ with (out/"qemu.log").open("wb") as log:
                         report["welcome_input"]["last_window_geometry"]=geometry
                         fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
                         if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
-                            x,y,width,height=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
-                            if (width,height)==(1280,800) and x+width<=2560 and y+height<=1440:
+                            window_x,window_y,width,height=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
+                            if (width,height)==(1280,800) and window_x+width<=2560 and window_y+height<=1440:
+                                capture_box=(window_x,window_y,window_x+width,window_y+height)
                                 def welcome_shot():
-                                    return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((x,y,x+width,y+height))
+                                    screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
+                                    if capture_box[0]<0 or capture_box[1]<0 or capture_box[2]>screen.width or capture_box[3]>screen.height:
+                                        raise RuntimeError("Reviewed guest capture rectangle outside host display")
+                                    return screen.crop(capture_box)
                                 def welcome_hashes(img):
                                     return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
                                                  for r in ((45,665,660,740),(1028,635,1238,741)))
@@ -304,8 +330,12 @@ with (out/"qemu.log").open("wb") as log:
                                         before.save(out/"systemui-anr-before-wait.png")
                                         report["systemui_anr"]["wait_attempted"]=True
                                         save()
-                                        subprocess.run(["xdotool","windowfocus",win],check=True,timeout=5)
-                                        subprocess.run(["xdotool","mousemove","--window",win,"463","466","click","1"],check=True,timeout=5)
+                                        try:
+                                            guarded_absolute_click(463,466,width,height,report["systemui_anr"])
+                                        except (RuntimeError,ValueError,OSError,EOFError) as exc:
+                                            report["systemui_anr"]["input_error"]=str(exc)[:500]
+                                            save()
+                                            raise
                                         print("ARM64_SYSTEMUI_ANR_WAIT_SENT",flush=True)
                                         time.sleep(10)
                                         before=welcome_shot()
@@ -317,37 +347,24 @@ with (out/"qemu.log").open("wb") as log:
                                     before.save(out/"arm64-before-start.png")
                                     report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"after_frames":[]}
                                     save()
-                                    # Direct absolute guest input, independent of SDL/X11 focus.
-                                    # Start remains guarded by the two reviewed pixel hashes.
-                                    mice=qmp("query-mice")
-                                    report["welcome_input"]["qmp_mice"]=mice
-                                    current_mice=[m for m in mice if m.get("current") and m.get("absolute")]
-                                    if len(current_mice)!=1:
-                                        raise RuntimeError("No unique active absolute guest pointer")
-                                    def absolute_axis(pixel,extent):
-                                        if not 0<=pixel<extent:raise ValueError("Input outside guest screen")
-                                        return round(pixel*32767/(extent-1))
-                                    x,y=absolute_axis(1130,1280),absolute_axis(687,800)
-                                    qmp("input-send-event",{"events":[
-                                        {"type":"abs","data":{"axis":"x","value":x}},
-                                        {"type":"abs","data":{"axis":"y","value":y}}]})
-                                    time.sleep(0.15)
-                                    qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":True}}]})
-                                    try:time.sleep(0.15)
-                                    finally:qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":False}}]})
-                                    report["welcome_input"]["transport"]="qmp-absolute"
-                                    report["welcome_input"]["guest_pixel"]=[1130,687]
-                                    report["welcome_input"]["normalized_pointer"]=[x,y]
+                                    # Keep screen crop immutable; QMP coordinates are separate.
+                                    report["welcome_input"]["capture_box"]=list(capture_box)
+                                    guarded_absolute_click(1130,687,width,height,report["welcome_input"])
                                     save()
                                     print("ARM64_QMP_ABSOLUTE_INPUT_ACKNOWLEDGED",flush=True)
                                     report["welcome_input"]["status"]="input_sent_visual_review_required"
                                     print("ARM64_GUEST_WELCOME_START_CLICK_SENT",flush=True)
+                                    click_finished=time.monotonic()
                                     for delay in (3,10,30):
-                                        time.sleep(delay)
+                                        time.sleep(max(0,click_finished+delay-time.monotonic()))
                                         observed=welcome_shot()
+                                        actual_delay=round(time.monotonic()-click_finished,3)
                                         name=f"arm64-after-start-{delay}s.png"
                                         observed.save(out/name)
-                                        report["welcome_input"]["after_frames"].append({"file":name,"regions_changed":welcome_hashes(observed)!=expected})
+                                        hashes=welcome_hashes(observed)
+                                        report["welcome_input"]["after_frames"].append({
+                                            "file":name,"target_delay_seconds":delay,"actual_delay_seconds":actual_delay,
+                                            "region_sha256":list(hashes),"regions_changed":hashes!=expected})
                                         save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
