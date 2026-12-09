@@ -1,7 +1,7 @@
-name: QubeVM native ARM64 phone-host LAB build
+name: Android 17 ARM64 direct-import LAB candidate
 on:
   push:
-    branches: [research/virtual-qube]
+    branches: [work/arm64-guest-import]
     paths:
       - '.github/workflows/virtual-qube-arm64-frontend.yml'
       - 'tools/qube-lab/source/arm64/DriveBridgeLabPreset.java'
@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   build:
-    if: github.ref == 'refs/heads/research/virtual-qube'
+    if: github.ref == 'refs/heads/work/arm64-guest-import'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -82,7 +82,8 @@ jobs:
           cp "$apk" frontend-output/QubeVM-DriveBridge-ARM64-LAB.apk
           cp upstream/COPYING upstream/REUSED-BINARY-INVENTORY.txt frontend-output/
           printf '%s\n' "$UPSTREAM_SHA" > frontend-output/UPSTREAM-COMMIT.txt
-          printf '%s\n' 'ARM64 Android host frontend build; upstream native QEMU libraries reused and verified; includes pinned ARM64 Android 17 disk import preset; no Android 17 boot or phone runtime claim.' > frontend-output/BUILD-SCOPE.txt
+          printf '%s\n' 'ARM64 Android host frontend candidate with direct pinned Android 17 ZIP import; upstream native libraries reused; build only, no stable boot or phone runtime claim.' > frontend-output/BUILD-SCOPE.txt
+          git rev-parse HEAD > frontend-output/DRIVEBRIDGE-COMMIT.txt
           git -C upstream diff > frontend-output/frontend.patch
           cp tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
