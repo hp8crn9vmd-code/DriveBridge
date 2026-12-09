@@ -4,6 +4,7 @@ import json
 import hashlib
 import os
 import pathlib
+import platform
 import socket
 import shutil
 import subprocess
@@ -28,8 +29,35 @@ memory_mib,vcpus=profiles[profile]
 # QEMU virt RAM starts at 1 GiB; highmem=off cannot map 6 GiB.
 # Preserve the known-working low-memory baseline and enable highmem only for the diagnostic.
 machine="virt,gic-version=3,highmem="+("on" if memory_mib>3072 else "off")
-cmd=["qemu-system-aarch64","-machine",machine,"-cpu","cortex-a76",
-     "-accel","tcg,tb-size=1024,thread=multi","-smp",str(vcpus),"-m",str(memory_mib),
+host_arch=platform.machine()
+requested_accel=os.environ.get("DB_ARM64_ACCEL","tcg")
+if requested_accel not in ("tcg","auto-native"):
+    raise RuntimeError("Unsupported acceleration policy")
+accel="tcg"
+kvm_probe="not_requested"
+if requested_accel=="auto-native":
+    if host_arch not in ("aarch64","arm64"):
+        raise RuntimeError("Native ARM64 experiment requires an ARM64 runner")
+    if not os.access("/dev/kvm",os.R_OK|os.W_OK):
+        kvm_probe="device_missing_or_inaccessible"
+    else:
+        # Validate actual KVM initialization with a disposable paused machine.
+        # No guest image, networking, or permissions changes during the probe.
+        try:
+            result=subprocess.run(["qemu-system-aarch64","-machine","virt,gic-version=3",
+                                   "-cpu","host","-accel","kvm","-m","128","-nodefaults",
+                                   "-display","none","-serial","none","-monitor","none","-S"],
+                                  capture_output=True,timeout=5)
+            kvm_probe=f"initialization_exited_{result.returncode}"
+            (out/"kvm-probe.log").write_bytes(result.stderr)
+        except subprocess.TimeoutExpired:
+            accel="kvm"
+            kvm_probe="paused_machine_initialized"
+cpu="host" if accel=="kvm" else "cortex-a76"
+accel_arg="kvm" if accel=="kvm" else "tcg,tb-size=1024,thread=multi"
+print("ARM64_HOST_ACCELERATION",host_arch,accel,kvm_probe,flush=True)
+cmd=["qemu-system-aarch64","-machine",machine,"-cpu",cpu,
+     "-accel",accel_arg,"-smp",str(vcpus),"-m",str(memory_mib),
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device","virtio-gpu-pci","-display","sdl,gl=off",
      "-device","qemu-xhci,id=usb-bus","-device","usb-tablet,bus=usb-bus.0",
@@ -68,9 +96,9 @@ if probe_enabled:
     adb_env.pop("ANDROID_USER_HOME",None)
     adb_env.pop("ANDROID_SDK_HOME",None)
 
-report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android phone host proof",
+report={"scope":"Linux host ARM64 guest experiment; not Android phone host proof","host_arch":host_arch,"kvm_probe":kvm_probe,
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
-        "memory_mib":memory_mib,"vcpus":vcpus,"resource_profile":profile,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
+        "memory_mib":memory_mib,"vcpus":vcpus,"resource_profile":profile,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":accel.upper(),"network":"none","frames":[],"boot_verified":False}
 report["network"]="restricted user-mode; loopback-only ADB forward" if probe_enabled else "none"
 report["adb_observations"]=[]
 report["adb_server_status"]="not_requested" if not probe_enabled else "pending"
@@ -167,8 +195,8 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             report["observations"]=[]
             report["qemu_machine"]=machine
-            report["cpu_model"]="cortex-a76"
-            report["firmware_workaround"]="EDK2 #11962 / Ubuntu #2173906: avoid LPA2-capable max CPU with 2025.11 firmware"
+            report["cpu_model"]=cpu
+            report["firmware_workaround"]="Cortex-A76 TCG baseline avoids max CPU LPA2 issue" if accel=="tcg" else "native KVM host CPU; compatibility requires review"
             for name, command in (("block","query-block"),("cpus","query-cpus-fast")):
                 (out/f"qmp-{name}.json").write_text(json.dumps(qmp(command),indent=2)+"\n")
             # A virgl/GL guest may temporarily have no QMP display surface.
