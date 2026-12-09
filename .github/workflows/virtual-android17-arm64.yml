@@ -6,6 +6,7 @@ on:
       - '.github/workflows/virtual-android17-arm64.yml'
       - 'tools/qube-lab/capture-android17-arm64.py'
       - 'tools/qube-lab/prepare-arm64-guest.py'
+      - 'tools/qube-lab/summarize_arm64_serial.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,7 +17,7 @@ jobs:
     timeout-minutes: 65
     env:
       DB_GUEST_ADB_PROBE: "1"
-      DB_ARM64_PROFILE: "diagnostic"
+      DB_ARM64_PROFILE: "scheduler-ab"
       DB_ARM64_SAMPLES: "91"
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +31,7 @@ jobs:
           qemu-system-aarch64 --version > android17-arm64-evidence/qemu-version.txt
           command -v adb
           adb version | tee android17-arm64-evidence/adb-version.txt
+          python3 tools/qube-lab/summarize_arm64_serial.py --self-test
           python3 -m py_compile tools/qube-lab/prepare-arm64-guest.py tools/qube-lab/capture-android17-arm64.py tools/qube-lab/verify-guest-runtime.py
       - name: Verify full pinned Android 17 ARM64 system and prepare VM disks
         run: |

@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import time
+from summarize_arm64_serial import summarize
 
 data=pathlib.Path(sys.argv[1]).resolve()
 out=pathlib.Path("android17-arm64-evidence").resolve()
@@ -23,7 +24,7 @@ if sock.exists():raise RuntimeError("Unexpected existing QMP socket")
 # Keep the 2 GiB baseline as the default; a separate diagnostic profile
 # provides more resources without changing guest services or security.
 profile=os.environ.get("DB_ARM64_PROFILE","baseline")
-profiles={"baseline":(2048,2),"diagnostic":(6144,4)}
+profiles={"baseline":(2048,2),"diagnostic":(6144,4),"scheduler-ab":(6144,2)}
 if profile not in profiles:raise RuntimeError("Unknown ARM64 lab profile")
 memory_mib,vcpus=profiles[profile]
 # QEMU virt RAM starts at 1 GiB; highmem=off cannot map 6 GiB.
@@ -128,6 +129,14 @@ def save():
 save()
 with (out/"qemu.log").open("wb") as log:
     proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
+    started=time.monotonic()
+    report["host_available_cpus"]=len(os.sched_getaffinity(0))
+    report["host_cpu_count"]=os.cpu_count()
+    report["qemu_command"]=cmd
+    for name in ("cpu.max","memory.max","cpu.stat"):
+        p=pathlib.Path("/sys/fs/cgroup")/name
+        if p.is_file(): (out/("host-"+name+".txt")).write_text(p.read_text())
+    save()
     try:
         if probe_enabled:
             # ADB_SERVER_SOCKET selects a remote client endpoint; it does not
@@ -210,7 +219,7 @@ with (out/"qemu.log").open("wb") as log:
                 ppm=out/f"guest-{i:02d}.ppm"
                 png=ppm.with_suffix(".png")
                 status=qmp("query-status")
-                report["observations"].append({"elapsed_seconds":i*30,"vm_status":status})
+                report["observations"].append({"elapsed_seconds":round(time.monotonic()-started,2),"vm_status":status})
                 try:
                     qmp("screendump",{"filename":str(ppm)})
                     if not ppm.is_file() or ppm.stat().st_size<=32:
@@ -234,7 +243,7 @@ with (out/"qemu.log").open("wb") as log:
                 finally:
                     ppm.unlink(missing_ok=True)
                 with Image.open(png) as img:
-                    report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method,"pixel_sha256":hashlib.sha256(img.convert("RGB").tobytes()).hexdigest()})
+                    report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":round(time.monotonic()-started,2),"method":method,"pixel_sha256":hashlib.sha256(img.convert("RGB").tobytes()).hexdigest()})
                 if i in (0,5,15,30,60,samples-1):
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
@@ -258,4 +267,11 @@ with (out/"qemu.log").open("wb") as log:
         proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        serial=out/"serial.log"
+        if serial.is_file():
+            report["serial_boot_diagnostics"]=summarize(serial.read_text(errors="replace"))
+            print("ARM64_SERIAL_BOOT_DIAGNOSTICS",json.dumps(report["serial_boot_diagnostics"]),flush=True)
+        report["actual_elapsed_seconds"]=round(time.monotonic()-started,2)
+        p=pathlib.Path("/sys/fs/cgroup/cpu.stat")
+        if p.is_file(): (out/"host-cpu.stat-final.txt").write_text(p.read_text())
         save()
