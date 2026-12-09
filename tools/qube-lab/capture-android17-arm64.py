@@ -18,7 +18,7 @@ sock=work/"qmp.sock"
 if sock.exists():raise RuntimeError("Unexpected existing QMP socket")
 # Match upstream's ARM64 TCG profile, without networking, port forwarding,
 # shared host files, guest root or recovery modifications.
-cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","max,pauth-impdef=on",
+cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","cortex-a76",
      "-accel","tcg,tb-size=1024,thread=multi","-smp","2","-m","2048",
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device","virtio-gpu-pci","-display","sdl,gl=off",
@@ -67,6 +67,8 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             report["observations"]=[]
             report["qemu_machine"]="virt,gic-version=3,highmem=off"
+            report["cpu_model"]="cortex-a76"
+            report["firmware_workaround"]="EDK2 #11962 / Ubuntu #2173906: avoid LPA2-capable max CPU with 2025.11 firmware"
             for name, command in (("block","query-block"),("cpus","query-cpus-fast")):
                 (out/f"qmp-{name}.json").write_text(json.dumps(qmp(command),indent=2)+"\n")
             # A virgl/GL guest may temporarily have no QMP display surface.
