@@ -1,0 +1,22 @@
+name: Live QGE content continuity acceptance tests
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - 'tools/qube-lab/live_qge_continuity.py'
+      - '.github/workflows/virtual-qge-continuity-tests.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify ordered distinct-frame acceptance and negative controls
+        run: |
+          python3 -m py_compile tools/qube-lab/live_qge_continuity.py
+          python3 tools/qube-lab/live_qge_continuity.py --self-test
