@@ -64,7 +64,7 @@ with (out/"qemu.log").open("wb") as log:
             report["input_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
-            for i in range(9):
+            for i in range(13):
                 if i:time.sleep(30)
                 if proc.poll() is not None:raise RuntimeError(f"QEMU exited {proc.returncode}")
                 ppm=out/f"guest-{i:02d}.ppm"
@@ -117,8 +117,13 @@ with (out/"qemu.log").open("wb") as log:
                             window=im.convert("RGB").crop((0,0,1280,720))
                         button=hashlib.sha256(window.crop((1035,600,1225,695)).tobytes()).hexdigest()
                         title=hashlib.sha256(window.crop((45,635,665,689)).tobytes()).hexdigest()
-                        if (button=="c14866f3ff88aa801e360b3a8325c02e6bf24730f862f53d8c8892cc9952acaf" and
-                            title=="76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"):
+                        report["input_test"]["last_candidate"]={"button_sha256":button,"title_sha256":title,"frame":i}
+                        save()
+                        # Both pairs are independently reviewed welcome screens; never mix pairs.
+                        if (button,title) in {
+                            ("c14866f3ff88aa801e360b3a8325c02e6bf24730f862f53d8c8892cc9952acaf","76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"),
+                            ("7062c2a2369413e6436b713c80f8e4577bfe2cc15fdca689afc6ee9e3ee92a56","b0ffbfdb5a97be516c301366f30fa9a790250f08eecf3d5000b488ff6af12d7e"),
+                        }:
                             window.save(out/"before-start.png")
                             report["input_test"]={"status":"welcome_matched","frame":i}
                             save()
@@ -131,6 +136,7 @@ with (out/"qemu.log").open("wb") as log:
                                 time.sleep(seconds)
                                 observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
                                 observed.save(out/f"after-start-{seconds}s.png")
+                                report["input_test"].setdefault("frame_changes",[]).append({"wait_seconds":seconds,"welcome_regions_changed":(hashlib.sha256(observed.crop((1035,600,1225,695)).tobytes()).hexdigest(),hashlib.sha256(observed.crop((45,635,665,689)).tobytes()).hexdigest())!=(button,title)})
                                 report["input_test"].setdefault("after_frames",[]).append(f"after-start-{seconds}s.png")
                                 save()
                             report["input_test"]["status"]="input_sent_visual_review_required"
