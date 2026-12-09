@@ -1,6 +1,13 @@
 name: Unified DriveBridge ARM64 phone host build LAB
 on:
   workflow_dispatch:
+  push:
+    branches: [work/unified-arm64-first-boot]
+    paths:
+      - '.github/workflows/virtual-unified-phone-host-build.yml'
+concurrency:
+  group: unified-arm64-phone-host-build-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
