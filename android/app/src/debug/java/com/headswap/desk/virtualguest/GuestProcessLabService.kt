@@ -11,6 +11,33 @@ class GuestProcessLabService : Service() {
     @Volatile private var fullGuestStarted = false
     @Volatile private var activeRuntime: java.io.File? = null
     private val frameLock = Any()
+    /** LAB admission only: verify capacity from inside the actual VM worker. */
+    private fun checkWorkerCapacity(diagnostic: Boolean, runtime: java.io.File) {
+        val guestCpus = if (diagnostic) 4 else 2
+        val guestBytes = (if (diagnostic) 4096L else 2048L) * 1024 * 1024
+        val cpus = Runtime.getRuntime().availableProcessors()
+        val manager = getSystemService(android.app.ActivityManager::class.java)
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        // Retain the Android low-memory threshold plus a conservative 512 MiB
+        // for the host, native translation cache and frame capture. Admission
+        // does not guarantee that later allocations will succeed.
+        val reserve = maxOf(memory.threshold, 512L * 1024 * 1024)
+        val admitted = cpus >= guestCpus && !memory.lowMemory &&
+            memory.availMem >= guestBytes + reserve
+        java.io.File(runtime, "worker-capacity.json").writeText(
+            org.json.JSONObject()
+                .put("workerAvailableProcessors", cpus)
+                .put("hostTotalMemoryBytes", memory.totalMem)
+                .put("hostAvailableMemoryBytes", memory.availMem)
+                .put("hostLowMemory", memory.lowMemory)
+                .put("hostReserveBytes", reserve)
+                .put("requestedGuestMemoryBytes", guestBytes)
+                .put("requestedGuestVcpus", guestCpus)
+                .put("admitted", admitted).toString()+"\n")
+        check(admitted) { "LAB worker capacity insufficient; native guest not started" }
+    }
+
     /** Prepare the same private QEMU data directory for first boot and resume. */
     private fun prepareNativeRoms(runtime: java.io.File) {
         val roms=listOf(
@@ -85,6 +112,7 @@ class GuestProcessLabService : Service() {
                     Thread({
                         try {
                             android.util.Log.i("GuestProcessLab",if(diagnostic) "ARM64_PROFILE_DIAGNOSTIC_4096_4" else "ARM64_PROFILE_BASELINE_2048_2")
+                            checkWorkerCapacity(diagnostic, runtime)
                             prepareNativeRoms(runtime)
                             method.invoke(null,files.canonicalPath,runtime.canonicalPath,
                                 applicationInfo.nativeLibraryDir)
