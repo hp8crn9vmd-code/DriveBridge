@@ -184,18 +184,20 @@ internal object GuestProcessProbe {
                     check(evidence.mkdir())
                     val digests=linkedSetOf<String>()
                     var captured=0
-                    // Run 8 emitted a real boot-completed init action at guest
-                    // 1079.73s, less than two minutes before our old fixed cutoff.
-                    // Observe ten further minutes after the first such action,
-                    // never equating it with the launcher or stable Android.
-                    // The baseline's 20-minute contract remains unchanged.
+                    // Run 10's fourth Zygote starts at guest 904.95s and no
+                    // boot action appears before the old 20-minute cutoff.
+                    // Give the diagnostic guest 35 minutes even if the action
+                    // never appears. Keep a 10-minute post-action observation
+                    // when possible, bounded by a 45-minute absolute ceiling.
+                    // Baseline remains 20 minutes; no stable boot inferred.
                     val serial=java.io.File(context.filesDir,"arm64-first-boot/guest-uart.log")
                     var serialOffset=0L
                     var incompleteLine=""
                     var firstBootSample=-1
-                    var lastSample=40
+                    var lastSample=if(diagnostic)70 else 40
                     var i=0
                     val observationStart=SystemClock.elapsedRealtime()
+                    result.putInt("plannedLastSample",lastSample)
                     fun inspectBootAction(sample:Int) {
                         if(!diagnostic || firstBootSample>=0 || !serial.isFile)return
                         java.io.RandomAccessFile(serial,"r").use { file ->
@@ -213,7 +215,7 @@ internal object GuestProcessProbe {
                                 Regex("^\\[\\s*\\d+(?:\\.\\d+)?\\].*init: processing action \\(sys\\.boot_completed=1\\) from ").containsMatchIn(line)
                             }) {
                                 firstBootSample=sample
-                                lastSample=minOf(70,maxOf(40,sample+20))
+                                lastSample=minOf(90,maxOf(70,sample+20))
                                 result.putInt("firstBootActionSample",sample)
                                 result.putInt("plannedLastSample",lastSample)
                                 result.putLong("bootActionObservedAtHostMs",SystemClock.elapsedRealtime()-observationStart)
@@ -249,6 +251,7 @@ internal object GuestProcessProbe {
                             i++
                         }
                         result.putString("bootActionObservedDuringCapture",(firstBootSample>=0).toString())
+                        result.putString("postBootWindowComplete",(firstBootSample>=0 && i-1-firstBootSample>=20).toString())
                         check(captured>=2) { "No changing native guest framebuffer" }
                     } finally {
                         // This is a disposable first-boot observation, not a clean
