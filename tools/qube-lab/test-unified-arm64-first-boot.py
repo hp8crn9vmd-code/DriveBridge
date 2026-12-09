@@ -55,6 +55,20 @@ def collect():
                 with (evidence/name).open("wb") as out:
                     adb("exec-out","run-as",app,"cat","cache/arm64-first-boot/frames/"+name,stdout=out)
     except subprocess.SubprocessError:pass
+    # Native QEMU may exit from C before Java's catch/finally or stdio flush.
+    # Preserve all tags for the exact dedicated worker PID, plus Android's
+    # process-exit record, rather than relying only on selected Java log tags.
+    report=evidence/"instrumentation.txt"
+    worker=re.search(r"^INSTRUMENTATION_RESULT: workerPid=([0-9]+)$",
+                     report.read_text(errors="replace"),re.MULTILINE) if report.exists() else None
+    if worker:
+        with (evidence/"worker-all-logcat.txt").open("wb") as out:
+            subprocess.run(["adb","logcat","-b","all","-d","-v","threadtime",
+                            "--pid="+worker.group(1),"-t","4000"],stdout=out,
+                           stderr=subprocess.STDOUT,timeout=60)
+    with (evidence/"app-exit-info.txt").open("wb") as out:
+        subprocess.run(["adb","shell","dumpsys","activity","exit-info",app],
+                       stdout=out,stderr=subprocess.STDOUT,timeout=60)
     for args,name in [(["logcat","-d","-v","threadtime","-s","GuestProcessLab","AndroidRuntime","libc","DEBUG"],"native-logcat.txt"),
                       (["logcat","-b","crash","-d","-v","threadtime"],"crash-logcat.txt")]:
         with (evidence/name).open("wb") as out:
