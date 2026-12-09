@@ -1,0 +1,32 @@
+name: Validate cold-boot desktop recognition from real guest evidence
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - 'tools/qube-lab/verify-x86-cold-reboot.py'
+      - '.github/workflows/virtual-x86-reboot-contract.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48280794951
+          artifact-ids: 16273238728
+          merge-multiple: true
+          path: prior-guest
+      - name: Check real desktop and negative controls
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 -m py_compile tools/qube-lab/verify-x86-cold-reboot.py
+          /usr/bin/python3 tools/qube-lab/verify-x86-cold-reboot.py --self-test prior-guest
