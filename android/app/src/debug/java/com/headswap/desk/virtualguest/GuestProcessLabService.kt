@@ -11,6 +11,12 @@ class GuestProcessLabService : Service() {
     @Volatile private var fullGuestStarted = false
     @Volatile private var activeRuntime: java.io.File? = null
     private val frameLock = Any()
+    @Volatile private var phoneSession = false
+    private fun phoneLabAllowed(): Boolean = Build.VERSION.SDK_INT == 37 &&
+        Process.is64Bit() && Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" &&
+        (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 &&
+        assets.list("")?.contains("allow-phone-arm64-lab") == true
+
     /** LAB admission only: verify capacity from inside the actual VM worker. */
     private fun checkWorkerCapacity(diagnostic: Boolean, runtime: java.io.File) {
         val guestCpus = if (diagnostic) 4 else 2
@@ -76,11 +82,15 @@ class GuestProcessLabService : Service() {
 
     private val endpoint = object : Binder() {
         override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
-            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+7)
+            if (code !in IBinder.FIRST_CALL_TRANSACTION..IBinder.FIRST_CALL_TRANSACTION+9)
                 return super.onTransact(code,data,reply,flags)
             check(Binder.getCallingUid()==Process.myUid())
             check(Application.getProcessName()==packageName+":guest_vm_lab")
-            check(Build.HARDWARE in listOf("ranchu","goldfish") && Build.VERSION.SDK_INT==37)
+            val emulator = Build.HARDWARE in listOf("ranchu","goldfish") && Build.VERSION.SDK_INT==37
+            val offset=code-IBinder.FIRST_CALL_TRANSACTION
+            // Preserve the existing emulator-only commands; real ARM64 LAB builds
+            // may explicitly start/resume and inspect their own framebuffer only.
+            check(if(emulator) offset in 0..7 else phoneLabAllowed() && offset in listOf(0,5,8,9))
             data.enforceInterface("com.drivebridge.lab.IGuestProcess.v1")
             data.enforceNoDataAvail()
             val response=checkNotNull(reply)
@@ -89,15 +99,17 @@ class GuestProcessLabService : Service() {
                 response.writeInt(Process.myPid())
                 response.writeInt(Process.myUid())
                 response.writeString(Application.getProcessName())
-            } else if(code==IBinder.FIRST_CALL_TRANSACTION+4 || code==IBinder.FIRST_CALL_TRANSACTION+6 || code==IBinder.FIRST_CALL_TRANSACTION+7) {
+            } else if(code==IBinder.FIRST_CALL_TRANSACTION+4 || code==IBinder.FIRST_CALL_TRANSACTION+6 || code==IBinder.FIRST_CALL_TRANSACTION+7 || offset==8 || offset==9) {
                 synchronized(this@GuestProcessLabService) {
                     check(!startedNative)
                     // Paths cannot be supplied by the binder caller. These are
                     // fixed private directories in the disposable debug install.
                     val files=java.io.File(filesDir,"arm64-first-boot")
-                    val resume=code==IBinder.FIRST_CALL_TRANSACTION+6
-                    val diagnostic=code==IBinder.FIRST_CALL_TRANSACTION+7
+                    val resume=offset==6 || offset==9
+                    val diagnostic=offset==7
+                    val isPhone=offset==8 || offset==9
                     val runtimeName=if(resume) "arm64-resume-"+java.util.UUID.randomUUID().toString().take(12)
+                        else if(isPhone) "arm64-phone-"+java.util.UUID.randomUUID().toString().take(12)
                         else "arm64-first-boot"
                     val runtime=java.io.File(cacheDir,runtimeName)
                     check(files.isDirectory && runtime.mkdir())
@@ -108,6 +120,7 @@ class GuestProcessLabService : Service() {
                         String::class.java,String::class.java,String::class.java)
                     startedNative=true
                     activeRuntime=runtime
+                    phoneSession=isPhone
                     fullGuestStarted=true
                     Thread({
                         try {
@@ -128,7 +141,7 @@ class GuestProcessLabService : Service() {
                             Process.killProcess(Process.myPid())
                         }
                     },"guest-arm64-first-boot").start()
-                    response.writeString(socket.absolutePath)
+                    response.writeString(if(isPhone) socket.canonicalPath else socket.absolutePath)
                 }
             } else if(code==IBinder.FIRST_CALL_TRANSACTION+5) {
                 // A bounded private snapshot, not a Binder bitmap and not a
@@ -213,4 +226,14 @@ class GuestProcessLabService : Service() {
         }
     }
     override fun onBind(intent: Intent): IBinder = endpoint
+    override fun onUnbind(intent: Intent): Boolean {
+        // Last controller disappeared without finishing QMP cleanup. Kill only
+        // this disposable phone worker; its ACTIVE journal blocks unsafe reuse.
+        if(phoneSession && fullGuestStarted) Process.killProcess(Process.myPid())
+        return super.onUnbind(intent)
+    }
+    override fun onDestroy() {
+        if(phoneSession && fullGuestStarted) Process.killProcess(Process.myPid())
+        super.onDestroy()
+    }
 }
