@@ -25,6 +25,7 @@ jobs:
           run-id: 48264099994
           artifact-ids: 16266941696
           path: native-qge-input
+          merge-multiple: true
       - name: Verify pinned native frame inputs
         run: |
           sudo apt-get update -qq
