@@ -1,0 +1,22 @@
+name: Android guest runtime verification gate self-tests
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-guest-verifier.yml'
+      - 'tools/qube-lab/verify-guest-runtime.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  gate-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Syntax and rejection cases (not a guest boot certification)
+        run: |
+          python3 -m py_compile tools/qube-lab/verify-guest-runtime.py
+          python3 tools/qube-lab/verify-guest-runtime.py --self-test
