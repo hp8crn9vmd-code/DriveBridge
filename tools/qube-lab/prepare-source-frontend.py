@@ -37,7 +37,8 @@ if abi == "x86_64" and guest_preset == "arm64":
         for old, new in (
             ("machine.setMemory(2048);", "machine.setMemory(4096);"),
             ("machine.setCpuNum(2);", "machine.setCpuNum(4);"),
-            ("saved.getMemory() != 2048", "saved.getMemory() != 4096 || saved.getCpuNum() != 4"),
+            ("saved.getMemory() != 2048", "saved.getMemory() != 4096"),
+            ("saved.getCpuNum() != 2", "saved.getCpuNum() != 4"),
         ):
             assert s.count(old) == 1
             s = s.replace(old, new, 1)
@@ -93,9 +94,9 @@ assert s.count(a) == 1
 if guest_preset == "arm64":
     s = s.replace("Prepare Android 13 LAB", "Prepare Android 17 ARM64 LAB")
     b = b.replace("Prepare complete Android 13", "Prepare Android 17 ARM64")
-    b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import two verified ARM64 disks into private storage and create a 2048 MB offline research VM. Requires the pinned files in Download/DriveBridge-Android17-ARM64.")
+    b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import the pinned Android 17 UTM ZIP from Downloads, or the two verified disk files in Download/DriveBridge-Android17-ARM64. Create a 2048 MB offline research VM in private storage.")
     b = b.replace("2048 MB offline research VM", f"{guest_ram} MB offline research VM ({guest_cpus} CPUs)")
-    b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks and saved VM settings.")
+    b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks, private storage and saved VM settings.")
 activity.write_text(s.replace(a, b, 1))
 # ARM64 lab-specific launch arguments, leaving other VMs and x86 unchanged.
 if guest_preset == "arm64":
