@@ -63,6 +63,7 @@ with (out/"qemu.log").open("wb") as log:
             report["observations"]=[]
             report["input_test"]={"status":"not_attempted"}
             report["language_test"]={"status":"not_attempted"}
+            report["offline_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -177,6 +178,37 @@ with (out/"qemu.log").open("wb") as log:
                                 report["language_test"]["after_frames"].append({"file":filename,"language_regions_changed":language_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Offline Internet page independently inspected in artifact 16254490122.
+                # Select only the visible Skip button after matching both regions.
+                if (report["language_test"]["status"]=="input_sent_visual_review_required" and
+                    report["offline_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geom=out/"window-geometry.txt"
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        def offline_hashes(im):
+                            return (hashlib.sha256(im.crop((42,119,210,172)).tobytes()).hexdigest(),
+                                    hashlib.sha256(im.crop((665,650,955,719)).tobytes()).hexdigest())
+                        candidate=offline_hashes(current)
+                        report["offline_test"]["last_candidate"]=list(candidate)
+                        if candidate==("b705e2ec787146064685570a45b0560cfba5afc8a44ab0085f677b548e4a768f",
+                                       "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23"):
+                            current.save(out/"before-offline-skip.png")
+                            report["offline_test"]={"status":"internet_page_matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812","684","click","1"],check=True,timeout=5)
+                            report["offline_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_OFFLINE_SKIP_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-offline-skip-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["offline_test"]["after_frames"].append({"file":filename,"internet_regions_changed":offline_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -186,6 +218,10 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("No verified Language match; English selection not attempted")
             if not any(f["language_regions_changed"] for f in report["language_test"].get("after_frames",[])):
                 raise RuntimeError("No observed change in language regions after input")
+            if report["offline_test"]["status"]=="not_attempted":
+                raise RuntimeError("No verified Internet page match; offline Skip not attempted")
+            if not any(f["internet_regions_changed"] for f in report["offline_test"].get("after_frames",[])):
+                raise RuntimeError("No observed change after offline Skip")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
