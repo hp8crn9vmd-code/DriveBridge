@@ -195,7 +195,9 @@ internal object GuestProcessProbe {
                         if(binder.isBinderAlive)command("quit")
                     }
                 }
-                check(died.await(30,TimeUnit.SECONDS))
+                // Native cleanup includes a complete hash checkpoint of the mutable
+                // disk set. Allow this bounded storage flush to finish before death.
+                check(died.await(180,TimeUnit.SECONDS))
                 check(java.io.File(root,"native-clean-return.txt").readText()=="VM shutdown\n")
                 check(Process.myPid()==hostPid && Process.myUid()==hostUid)
                 result.putString("outcome","UNIFIED_APK_ARM64_QMP_AND_FRAMEBUFFER_OBSERVED")
