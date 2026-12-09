@@ -284,13 +284,20 @@ with (out/"qemu.log").open("wb") as log:
                                     hashlib.sha256(im.crop((665,650,955,719)).tobytes()).hexdigest())
                         candidate=restore_hashes(current)
                         report["restore_test"]["last_candidate"]=list(candidate)
-                        if candidate==("0bf8f67d7ace8786a247e34a253e5b55a7fe57cb83470a2b96dfff20845046c5",
-                                       "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23"):
+                        # Compact Skip variant verified against five actual
+                        # captures in writable-media artifact 16277245249.
+                        variants={
+                            ("0bf8f67d7ace8786a247e34a253e5b55a7fe57cb83470a2b96dfff20845046c5",
+                             "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23"):"684",
+                            ("0bf8f67d7ace8786a247e34a253e5b55a7fe57cb83470a2b96dfff20845046c5",
+                             "7261024714f9b35ac98feeec2b9b764c059e06e9ea8bca62aa00f7ebb7daf08e"):"660",
+                        }
+                        if candidate in variants:
                             current.save(out/"before-restore-skip.png")
                             report["restore_test"]={"status":"matched","frame":i,"after_frames":[]}
                             save()
                             subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
-                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812","684","click","1"],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812",variants[candidate],"click","1"],check=True,timeout=5)
                             report["restore_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_RESTORE_SKIP_CLICK_SENT",flush=True)
                             for seconds in (3,10,20):
