@@ -104,6 +104,122 @@ internal object GuestProcessProbe {
             command("quit",4)
         }
     }
+    // One complete native boot/observation/cleanup task, separate from the
+    // empty-machine process probe. QGE frames never establish guest setup.
+    @JvmStatic fun runArm64FirstBoot(test:Instrumentation) {
+        val result=Bundle()
+        val context=test.targetContext
+        val hostPid=Process.myPid()
+        val hostUid=Process.myUid()
+        val root=java.io.File(context.cacheDir,"arm64-first-boot")
+        try {
+            check(Build.HARDWARE in listOf("ranchu","goldfish") && Build.VERSION.SDK_INT==37)
+            check(test.context.assets.list("")?.contains("require-native-lab")==true)
+            Connection(context).use { connection ->
+                val binder=connection.connect()
+                val identity=checkNotNull(transact(binder))
+                check(identity.first!=hostPid && identity.second==hostUid)
+                result.putInt("workerPid",identity.first)
+                val died=CountDownLatch(1)
+                binder.linkToDeath({died.countDown()},0)
+                val socketPath=call(binder,4) { reply -> checkNotNull(reply.readString()) }
+                check(socketPath==java.io.File(root,"qmp.sock").absolutePath)
+                val deadline=SystemClock.elapsedRealtime()+180000
+                var socket:android.net.LocalSocket?=null
+                while(SystemClock.elapsedRealtime()<deadline && binder.isBinderAlive) {
+                    val attempt=android.net.LocalSocket()
+                    try {
+                        attempt.connect(android.net.LocalSocketAddress(socketPath,android.net.LocalSocketAddress.Namespace.FILESYSTEM))
+                        socket=attempt
+                        break
+                    } catch(_:java.io.IOException) { attempt.close(); SystemClock.sleep(500) }
+                }
+                checkNotNull(socket).use { qmp ->
+                    qmp.soTimeout=15000
+                    val input=qmp.inputStream.bufferedReader()
+                    val output=qmp.outputStream.bufferedWriter()
+                    fun receive()=org.json.JSONObject(checkNotNull(input.readLine()))
+                    check(receive().has("QMP"))
+                    var id=0
+                    fun command(name:String):org.json.JSONObject {
+                        val expected=++id
+                        output.write(org.json.JSONObject().put("execute",name).put("id",expected).toString()+"\r\n")
+                        output.flush()
+                        repeat(100) {
+                            val msg=receive()
+                            if(msg.optInt("id",-1)==expected) {
+                                check(!msg.has("error")) { msg.toString() }
+                                return msg.getJSONObject("return")
+                            }
+                        }
+                        error("Missing QMP response: "+name)
+                    }
+                    command("qmp_capabilities")
+                    val version=command("query-version").getJSONObject("qemu")
+                    check(version.getInt("major")==11 && version.getInt("minor")==1 && version.getInt("micro")==3)
+                    val status=command("query-status")
+                    check(status.getBoolean("running"))
+                    result.putString("nativeLoop","FULL_ARM64_GUEST_RUNNING_QMP")
+                    val evidence=java.io.File(root,"frames")
+                    check(evidence.mkdir())
+                    val digests=linkedSetOf<String>()
+                    var captured=0
+                    try {
+                        // 20 minutes maximum; save bounded guest frames, not phone screenshots.
+                        for(i in 0..40) {
+                            check(binder.isBinderAlive)
+                            val state=command("query-status")
+                            check(state.getBoolean("running")) { state.toString() }
+                            val frame=call(binder,5) { reply ->
+                                val generation=reply.readInt()
+                                if(generation==0)null else Triple(generation,reply.readInt(),reply.readInt())
+                            }
+                            if(frame!=null) {
+                                val current=java.io.File(root,"guest-frame.png")
+                                check(current.length() in 1..(20L*1024*1024))
+                                val bytes=current.readBytes()
+                                val digest=java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                                    .joinToString("") { "%02x".format(it.toInt() and 255) }
+                                if(digests.add(digest)) {
+                                    java.io.File(evidence,"frame-"+i+".png").writeBytes(bytes)
+                                    captured++
+                                }
+                            }
+                            result.putInt("distinctGuestFrames",captured)
+                            if(i<40)SystemClock.sleep(30000)
+                        }
+                        check(captured>=2) { "No changing native guest framebuffer" }
+                    } finally {
+                        // This is a disposable first-boot observation, not a clean
+                        // guest shutdown or persistence verification.
+                        if(binder.isBinderAlive)command("quit")
+                    }
+                }
+                check(died.await(30,TimeUnit.SECONDS))
+                check(java.io.File(root,"native-clean-return.txt").readText()=="VM shutdown\n")
+                check(Process.myPid()==hostPid && Process.myUid()==hostUid)
+                result.putString("outcome","UNIFIED_APK_ARM64_QMP_AND_FRAMEBUFFER_OBSERVED")
+            }
+            result.putString("guestBootVerified","false")
+            result.putString("persistentStorageVerified","false")
+        } catch(failure:Throwable) {
+            result.putString("error",android.util.Log.getStackTraceString(failure))
+        } finally {
+            test.finish(if(result.containsKey("error"))Activity.RESULT_CANCELED else Activity.RESULT_OK,result)
+        }
+    }
+    private fun <T> call(binder:IBinder,offset:Int,decode:(Parcel)->T):T {
+        val data=Parcel.obtain()
+        val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken("com.drivebridge.lab.IGuestProcess.v1")
+            check(binder.transact(IBinder.FIRST_CALL_TRANSACTION+offset,data,reply,0))
+            reply.readException()
+            val value=decode(reply)
+            reply.enforceNoDataAvail()
+            return value
+        } finally {data.recycle();reply.recycle()}
+    }
     @JvmStatic fun run(test:Instrumentation){
         val result=Bundle()
         try{
