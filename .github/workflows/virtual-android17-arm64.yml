@@ -14,6 +14,8 @@ jobs:
     if: github.ref == 'refs/heads/research/virtual-qube'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    env:
+      DB_GUEST_ADB_PROBE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -24,7 +26,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil
           mkdir -p android17-arm64-evidence
           qemu-system-aarch64 --version > android17-arm64-evidence/qemu-version.txt
-          python3 -m py_compile tools/qube-lab/prepare-arm64-guest.py tools/qube-lab/capture-android17-arm64.py
+          command -v adb
+          python3 -m py_compile tools/qube-lab/prepare-arm64-guest.py tools/qube-lab/capture-android17-arm64.py tools/qube-lab/verify-guest-runtime.py
       - name: Verify full pinned Android 17 ARM64 system and prepare VM disks
         run: |
           set -euo pipefail

@@ -5,6 +5,7 @@ import hashlib
 import os
 import pathlib
 import socket
+import shutil
 import subprocess
 import sys
 import time
@@ -33,15 +34,65 @@ cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","c
      "-drive",f"file={data/'vdb.qcow2'},format=qcow2,if=none,id=vdb,discard=unmap,detect-zeroes=unmap",
      "-qmp",f"unix:{sock},server=on,wait=off","-serial",f"file:{out/'serial.log'}",
      "-monitor","none","-no-reboot"]
+# Optional CI-only diagnostic transport. The guest cannot initiate external
+# network connections, and the forwarded ADB port is bound only to loopback.
+probe_enabled=os.environ.get("DB_GUEST_ADB_PROBE")=="1"
+adb_env=os.environ.copy()
+adb_started=False
+probe_port=15555
+server_port=15038
+if probe_enabled:
+    if not shutil.which("adb"):raise RuntimeError("ADB executable missing")
+    for port in (probe_port,server_port):
+        with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as check:
+            check.bind(("127.0.0.1",port))
+    cmd[cmd.index("-nic"):cmd.index("-nic")+2]=[
+        "-device","virtio-net-pci,netdev=isolated",
+        "-netdev",f"user,id=isolated,restrict=on,hostfwd=tcp:127.0.0.1:{probe_port}-:5555"]
+    adb_env.pop("ANDROID_ADB_SERVER_PORT",None)
+    adb_env.pop("ANDROID_SERIAL",None)
+    adb_env["ADB_SERVER_SOCKET"]=f"tcp:127.0.0.1:{server_port}"
+    adb_env["HOME"]=str(work/"adb-home")
+    pathlib.Path(adb_env["HOME"]).mkdir(exist_ok=False)
+    adb_env.pop("ADB_VENDOR_KEYS",None)
+    adb_env.pop("ANDROID_USER_HOME",None)
+    adb_env.pop("ANDROID_SDK_HOME",None)
+
 report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android phone host proof",
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
         "memory_mib":2048,"vcpus":2,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
+report["network"]="restricted user-mode; loopback-only ADB forward" if probe_enabled else "none"
+report["adb_observations"]=[]
+def probe_guest(i):
+    entry={"frame":i}
+    try:
+        endpoint=f"127.0.0.1:{probe_port}"
+        connected=subprocess.run(["adb","connect",endpoint],env=adb_env,text=True,capture_output=True,timeout=10)
+        entry["connect"]=connected.stdout.strip()[:300]
+        state=subprocess.run(["adb","-s",endpoint,"get-state"],env=adb_env,text=True,capture_output=True,timeout=10)
+        entry["state"]=(state.stdout.strip() or state.stderr.strip())[:300]
+        if state.returncode==0 and state.stdout.strip()=="device":
+            dest=out/f"adb-probe-{i:02d}"
+            verifier=pathlib.Path(__file__).with_name("verify-guest-runtime.py")
+            result=subprocess.run([sys.executable,str(verifier),"--probe-only","--serial",endpoint,"--out",str(dest)],
+                                  env=adb_env,text=True,capture_output=True,timeout=60)
+            entry["probe_exit"]=result.returncode
+            if (dest/"report.json").is_file():
+                entry["guest_report"]=str(dest.relative_to(out)/"report.json")
+    except (OSError,subprocess.TimeoutExpired) as exc:
+        entry["error"]=str(exc)[:300]
+    report["adb_observations"].append(entry)
+    print("GUEST_ADB_OBSERVATION",json.dumps(entry),flush=True)
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
 with (out/"qemu.log").open("wb") as log:
     proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
     try:
+        if probe_enabled:
+            subprocess.run(["adb","start-server"],env=adb_env,check=True,timeout=15)
+            adb_started=True
         for _ in range(40):
             if proc.poll() is not None: raise RuntimeError(f"QEMU exited {proc.returncode}")
             if sock.exists():break
@@ -108,6 +159,8 @@ with (out/"qemu.log").open("wb") as log:
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
+                if probe_enabled and i in (2,5,10,20,30):
+                    probe_guest(i)
                 save()
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
             report["outcome"]="STATIC_DISPLAY_BOOT_UNVERIFIED" if report["distinct_frames"]<=1 else "CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
@@ -118,6 +171,9 @@ with (out/"qemu.log").open("wb") as log:
         report["error"]=str(exc)[:500]
         raise
     finally:
+        if adb_started:
+            try:subprocess.run(["adb","kill-server"],env=adb_env,timeout=10,check=False)
+            except (OSError,subprocess.TimeoutExpired):pass
         proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
