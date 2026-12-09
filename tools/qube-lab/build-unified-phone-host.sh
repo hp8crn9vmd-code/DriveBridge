@@ -24,7 +24,7 @@ printf 'foreground-only ARM64 debug LAB\n' > android/app/src/debug/assets/allow-
 cd android
 for attempt in 1 2 3; do
     log="$evidence/gradle-attempt-$attempt.log"
-    if ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
+    if ./gradlew --no-daemon -Pdrivebridge.phoneVmLab=true :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
         break
     fi
     if ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" ||
@@ -67,6 +67,7 @@ with zipfile.ZipFile(apk) as z:
                 raise RuntimeError("Packaged firmware digest differs: "+name)
 (out/"build-scope.json").write_text(json.dumps({
     "host_abi":"arm64-v8a","guest_arch":"aarch64",
+    "expected_package":"com.headswap.desk.vmlab",
     "native_packaging_verified":True,"rom_assets_verified":len(roms),
     "firmware_assets_verified":len(firmware),"user_import_runtime_verified":False,
     "phone_runtime_verified":False,"stable_guest_boot_verified":False,
@@ -80,6 +81,7 @@ aapt="$(find "$sdk/build-tools" -type f -name aapt | sort -V | tail -1)"
 test -x "$signer" && test -x "$aapt"
 "$signer" verify --verbose --print-certs "$apk" > "$evidence/apk-signature.txt"
 "$aapt" dump badging "$apk" > "$evidence/apk-metadata.txt"
-grep -Fq "package: name='com.headswap.desk'" "$evidence/apk-metadata.txt"
+grep -Fq "package: name='com.headswap.desk.vmlab'" "$evidence/apk-metadata.txt"
 grep -Fq "targetSdkVersion:'37'" "$evidence/apk-metadata.txt"
+"$aapt" dump xmltree "$apk" AndroidManifest.xml > "$evidence/apk-manifest.txt"
 echo "UNIFIED_ARM64_PHONE_HOST_BUILD_VERIFIED_NOT_EXECUTED"
