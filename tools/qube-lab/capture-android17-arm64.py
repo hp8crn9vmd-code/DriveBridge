@@ -48,7 +48,7 @@ if probe_enabled:
         with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as check:
             check.bind(("127.0.0.1",port))
     cmd[cmd.index("-nic"):cmd.index("-nic")+2]=[
-        "-device","virtio-net-pci,netdev=isolated",
+        "-device","virtio-net-pci,netdev=isolated,romfile=",
         "-netdev",f"user,id=isolated,restrict=on,hostfwd=tcp:127.0.0.1:{probe_port}-:5555"]
     adb_env.pop("ANDROID_ADB_SERVER_PORT",None)
     adb_env.pop("ANDROID_SERIAL",None)
@@ -100,7 +100,7 @@ with (out/"qemu.log").open("wb") as log:
             server_env.pop("ADB_SERVER_SOCKET",None)
             try:
                 with (out/"adb-daemon.log").open("wb") as adb_log:
-                    adb_daemon=subprocess.Popen(["adb","-L",f"tcp:127.0.0.1:{server_port}","server","nodaemon"],
+                    adb_daemon=subprocess.Popen(["adb","-L",f"tcp:{server_port}","server","nodaemon"],
                                                env=server_env,stdout=adb_log,stderr=subprocess.STDOUT)
                 deadline=time.monotonic()+15
                 while time.monotonic()<deadline:
@@ -111,6 +111,14 @@ with (out/"qemu.log").open("wb") as log:
                             pass
                         response=subprocess.run(["adb","devices"],env=adb_env,capture_output=True,text=True,timeout=3)
                         if response.returncode==0 and "List of devices attached" in response.stdout:
+                            # Without -a, ADB defaults to loopback. Verify the actual
+                            # listener rather than assuming it is private.
+                            listeners=subprocess.check_output(["ss","-H","-ltn",f"sport = :{server_port}"],text=True,timeout=3)
+                            addresses=[line.split()[3] for line in listeners.splitlines() if line.strip()]
+                            if not addresses or not all(a in (f"127.0.0.1:{server_port}",f"[::1]:{server_port}") for a in addresses):
+                                adb_daemon.terminate()
+                                raise RuntimeError("ADB listener is not confined to loopback")
+                            report["adb_listeners"]=addresses
                             adb_started=True
                             break
                     except (OSError,subprocess.TimeoutExpired):
