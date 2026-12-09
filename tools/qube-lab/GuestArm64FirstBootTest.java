@@ -37,6 +37,17 @@ public final class GuestArm64FirstBootTest {
             pass("private socket and no network or host share");
             if(!list.contains("-S"))throw new AssertionError("Guest CPUs must remain paused until QMP verification");
             pass("controlled initial CPU start");
+            var diagnostic=Arrays.asList(GuestArm64FirstBoot.diagnosticArguments(files,cache));
+            if(!diagnostic.contains("virt,gic-version=3,highmem=on") ||
+                    !diagnostic.get(diagnostic.indexOf("-smp")+1).equals("4") ||
+                    !diagnostic.get(diagnostic.indexOf("-m")+1).equals("4096") ||
+                    !diagnostic.contains("-S") ||
+                    !diagnostic.get(diagnostic.indexOf("-nic")+1).equals("none"))
+                throw new AssertionError("Invalid diagnostic profile");
+            if(!list.get(list.indexOf("-smp")+1).equals("2") ||
+                    !list.get(list.indexOf("-m")+1).equals("2048"))
+                throw new AssertionError("Baseline changed");
+            pass("explicit diagnostic profile preserves baseline");
             Files.createFile(cache.resolve("qmp.sock"));
             reject("stale socket",()->GuestArm64FirstBoot.arguments(files,cache));
             Files.delete(cache.resolve("qmp.sock"));
@@ -44,8 +55,8 @@ public final class GuestArm64FirstBootTest {
             reject("existing serial file",()->GuestArm64FirstBoot.arguments(files,cache));
             Path bad=Files.createDirectory(root.resolve("bad,path"));
             reject("comma in argument path",()->GuestArm64FirstBoot.arguments(files,bad));
-            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/13");
-            if(count!=13)throw new AssertionError(count);
+            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/14");
+            if(count!=14)throw new AssertionError(count);
         }finally{
             try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}
         }
