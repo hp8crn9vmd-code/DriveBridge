@@ -70,6 +70,7 @@ with (out/"qemu.log").open("wb") as log:
             report["features_test"]={"status":"not_attempted"}
             report["protect_test"]={"status":"not_attempted"}
             report["lock_confirmation_test"]={"status":"not_attempted"}
+            report["theme_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -420,6 +421,36 @@ with (out/"qemu.log").open("wb") as log:
                                 report["lock_confirmation_test"]["after_frames"].append({"file":filename,"regions_changed":lock_dialog_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Theme page, reviewed from artifact 16265461692; retain current Light theme.
+                if (report["lock_confirmation_test"]["status"]=="input_sent_visual_review_required" and
+                    report["theme_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geometry=(out/"window-geometry.txt").read_text()
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def theme_hashes(im):
+                            return tuple(hashlib.sha256(im.crop(rect).tobytes()).hexdigest() for rect in
+                                         ((42,115,350,175),(675,650,1235,718),(675,488,1232,548)))
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        candidate=theme_hashes(current)
+                        report["theme_test"]["last_candidate"]=list(candidate)
+                        if candidate==("da6bea13f4b9474f822007306d7611fab5731daed895bff08716685d09c9b18c",
+                                       "fd3e704f8cb5436c277850203eac44dcce7dac0c537bdc54b4094fc2bd160f06",
+                                       "d5e94486d7ff9e7e436ea9b2e182a029360628ea2ca9c1d95a62caf843d20d34"):
+                            current.save(out/"before-theme.png")
+                            report["theme_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            report["theme_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_THEME_NEXT_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-theme-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["theme_test"]["after_frames"].append({"file":filename,"regions_changed":theme_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -445,6 +476,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("New lab screen lock choice transition not observed")
             if report["lock_confirmation_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["lock_confirmation_test"].get("after_frames",[])):
                 raise RuntimeError("Fresh guest lock confirmation transition not observed")
+            if report["theme_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["theme_test"].get("after_frames",[])):
+                raise RuntimeError("Theme page transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
