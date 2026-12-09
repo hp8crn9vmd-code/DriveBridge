@@ -1,0 +1,61 @@
+name: Single APK native QEMU load in private worker LAB
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-guest-native-load.yml'
+      - 'tools/qube-lab/stage-native-load-lab.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Stage pinned native inputs only in disposable build directory
+        run: |
+          set -euo pipefail
+          mkdir -p guest-native-evidence
+          git init "$RUNNER_TEMP/qube-source"
+          git -C "$RUNNER_TEMP/qube-source" remote add origin https://github.com/rhn-1k/QubeVM.git
+          git -C "$RUNNER_TEMP/qube-source" fetch --depth=1 origin 7723b0feaab3b24a62b0c2da6959ce02adbd8f86
+          git -C "$RUNNER_TEMP/qube-source" checkout --detach FETCH_HEAD
+          curl --fail --location --retry 3 --connect-timeout 30 --max-time 600 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/qube.apk" https://github.com/rhn-1k/QubeVM/releases/download/7.1.6/qube-q11.1.3-android-x86_64-release.apk
+          python3 tools/qube-lab/stage-native-load-lab.py "$RUNNER_TEMP/qube.apk" "$RUNNER_TEMP/qube-source" android/app guest-native-evidence
+      - name: Build single debug APK with native worker
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: '37.0'
+          target: google_apis
+          arch: x86_64
+          channel: stable
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: DB_REQUIRE_NATIVE_LAB=1 bash tools/qube-lab/test-guest-process.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-load-LAB-text-evidence-only
+          path: |
+            guest-native-evidence/
+            guest-process-evidence/
+          if-no-files-found: warn

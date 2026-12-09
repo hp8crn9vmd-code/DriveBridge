@@ -39,6 +39,18 @@ internal object GuestProcessProbe {
             return value
         }finally{data.recycle();reply.recycle()}
     }
+    private fun checkNative(binder: IBinder) {
+        val data=Parcel.obtain()
+        val reply=Parcel.obtain()
+        try {
+            data.writeInterfaceToken("com.drivebridge.lab.IGuestProcess.v1")
+            check(binder.transact(IBinder.FIRST_CALL_TRANSACTION+2,data,reply,0))
+            reply.readException()
+            check(reply.readInt()==0 && reply.readInt()==0 && reply.readInt()==0)
+            check(reply.readString()=="PINNED_NATIVE_LIBRARIES_LOADED_NO_VM")
+            reply.enforceNoDataAvail()
+        } finally {data.recycle();reply.recycle()}
+    }
     @JvmStatic fun run(test:Instrumentation){
         val result=Bundle()
         try{
@@ -55,6 +67,11 @@ internal object GuestProcessProbe {
                 val first=checkNotNull(transact(binder))
                 oldPid=first.first
                 check(oldPid!=hostPid && first.second==hostUid && first.third==info.processName)
+                val requireNative=test.context.assets.list("")?.contains("require-native-lab") == true
+                if(requireNative) {
+                    checkNative(binder)
+                    result.putString("nativeLoad","PINNED_NATIVE_LIBRARIES_LOADED_NO_VM")
+                }
                 val died=CountDownLatch(1)
                 binder.linkToDeath({died.countDown()},0)
                 transact(binder,true)
