@@ -35,6 +35,22 @@ Local self-test on source blob `0e41278c2ce815221a6be9b450a1afc3fbf37000`
 `python3 phone-preflight.py --self-test` passed 14/14 tests using Python 3.13.5.
 No physical phone connected; no USB enumeration or boot certified.
 
+## Verified import contracts
+
+[CI run 48395936432](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48395936432),
+commit `7403eacfacbc184bd3b4c2cb2c09f5c79bb9f4f1`: 20/20 archive
+selection and verified-copy checks plus 14/14 phone preflight self-tests,
+zero failures. Evidence artifact 16328639696, ZIP SHA-256
+`79a5500d73fdcee1fa409cdeb1b3943334b938c1437605e3027bfb2c35b680b8`.
+The JVM harness compiles the exact Android-independent preset methods with
+small local fixtures. This is not a physical-device import of the 1.12 GB
+archive, storage permission or VM registration test.
+
+```sh
+python3 tools/qube-lab/test-arm64-import-contracts.py
+python3 tools/qube-lab/phone-preflight.py --self-test
+```
+
 ## Manual preparation
 1. Verify the APK against the build artifact SHA256SUMS.txt and signature.
 2. Install the lab APK using Android's normal package installer.
