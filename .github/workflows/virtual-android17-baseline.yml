@@ -4,6 +4,7 @@ on:
     branches: [research/virtual-qube]
     paths:
       - '.github/workflows/virtual-android17-baseline.yml'
+      - 'tools/qube-lab/capture-android17.py'
   workflow_dispatch:
 permissions:
   contents: read
