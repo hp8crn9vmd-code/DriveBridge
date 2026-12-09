@@ -1,59 +1,76 @@
-name: Android 17 on native ARM64 Linux host
+name: Android 17 native ARM64 host runtime lab
 on:
   push:
-    branches: [research/virtual-qube]
+    branches: [lab/native-arm64-runtime]
     paths:
       - '.github/workflows/virtual-android17-native-arm64.yml'
+      - 'tools/qube-lab/capture-android17-arm64.py'
+      - 'tools/qube-lab/prepare-arm64-guest.py'
+      - 'tools/qube-lab/summarize_arm64_serial.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   boot:
-    if: github.ref == 'refs/heads/research/virtual-qube'
-    runs-on: ubuntu-24.04-arm
+    if: github.ref == 'refs/heads/lab/native-arm64-runtime'
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 65
     env:
-      DB_GUEST_ADB_PROBE: "1"
+      # Isolate setup responsiveness from the restricted ADB trade-in transport.
+      DB_GUEST_ADB_PROBE: "0"
       DB_ARM64_PROFILE: "diagnostic"
+      DB_ARM64_GRAPHICS: "virgl-software-host"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      DB_ARM64_SAMPLES: "61"
       DB_ARM64_ACCEL: "auto-native"
-      DB_ARM64_SAMPLES: "91"
+      DB_ARM64_WELCOME_INPUT: "1"
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Confirm native ARM64 host and install dependencies
+      - name: Verify actual ARM64 host and install virtualization tools
         run: |
-          set -euo pipefail
-          test "$(uname -m)" = aarch64
-          mkdir -p android17-arm64-evidence
-          uname -m | tee android17-arm64-evidence/host-arch.txt
-          free -m > android17-arm64-evidence/host-memory.txt
-          if test -e /dev/kvm; then ls -l /dev/kvm; else echo NO_KVM_DEVICE; fi | tee android17-arm64-evidence/kvm-device.txt
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil adb
+          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil adb libgl1-mesa-dri mesa-utils xdotool
+          mkdir -p android17-arm64-evidence
+          test "$(uname -m)" = aarch64
+          uname -a | tee android17-arm64-evidence/native-host.txt
+          df -h "$RUNNER_TEMP" | tee -a android17-arm64-evidence/native-host.txt
+          if test -e /dev/kvm; then ls -l /dev/kvm | tee -a android17-arm64-evidence/native-host.txt; else echo 'KVM device absent; native TCG fallback' | tee -a android17-arm64-evidence/native-host.txt; fi
           qemu-system-aarch64 --version > android17-arm64-evidence/qemu-version.txt
-          adb version > android17-arm64-evidence/adb-version.txt
-          python3 -m py_compile tools/qube-lab/{prepare-arm64-guest,capture-android17-arm64,verify-guest-runtime}.py
-      - name: Verify exact pinned full ARM64 guest disks
+          command -v adb
+          adb version | tee android17-arm64-evidence/adb-version.txt
+          python3 tools/qube-lab/summarize_arm64_serial.py --self-test
+          python3 -m py_compile tools/qube-lab/prepare-arm64-guest.py tools/qube-lab/capture-android17-arm64.py tools/qube-lab/verify-guest-runtime.py
+      - name: Verify full pinned Android 17 ARM64 system and prepare VM disks
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/arm64-lineage.zip" https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip
           python3 tools/qube-lab/prepare-arm64-guest.py "$RUNNER_TEMP/arm64-lineage.zip" "$RUNNER_TEMP/arm64-lineage" android17-arm64-evidence
           rm "$RUNNER_TEMP/arm64-lineage.zip"
-      - name: Attempt native ARM64 guest boot with measured acceleration
+      - name: Boot full ARM64 guest using native KVM if verified, otherwise native TCG
         run: |
           set -euo pipefail
           code=/usr/share/AAVMF/AAVMF_CODE.fd
+          test -r "$code"
+          ls -lL /usr/share/AAVMF/ | tee android17-arm64-evidence/firmware-layout.txt
+          stat -Lc 'Firmware code: %s bytes' "$code" | tee -a android17-arm64-evidence/firmware-layout.txt
+          # Use matching AAVMF firmware and its native variable-store layout.
+          # The pinned UTM variable store is kept unchanged as evidence.
           template=/usr/share/AAVMF/AAVMF_VARS.fd
-          test -r "$code" && test -r "$template"
+          test -r "$template"
           test "$(stat -Lc %s "$code")" = "$(stat -Lc %s "$template")"
           cp "$template" "$RUNNER_TEMP/AAVMF_VARS.fd"
-          sha256sum "$code" "$RUNNER_TEMP/AAVMF_VARS.fd" "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" > android17-arm64-evidence/firmware-sha256.txt
+          printf '%s\n' 'AAVMF native variable store; GICv3; highmem follows resource profile; native host; actual acceleration recorded in report' > android17-arm64-evidence/boot-profile.txt
+          printf 'Resource profile: %s\n' "$DB_ARM64_PROFILE" >> android17-arm64-evidence/boot-profile.txt
+          sha256sum "$code" "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" "$RUNNER_TEMP/AAVMF_VARS.fd" > android17-arm64-evidence/firmware-sha256.txt
+          xvfb-run -a -s '-screen 0 1280x720x24' glxinfo -B | tee android17-arm64-evidence/host-renderer.txt
+          grep -Ei 'llvmpipe|softpipe|software rasterizer' android17-arm64-evidence/host-renderer.txt
           xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code" "$RUNNER_TEMP/AAVMF_VARS.fd"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Android17-native-ARM64-guest-evidence
+          name: Android17-native-ARM64-host-guest-evidence
           path: android17-arm64-evidence/
           if-no-files-found: warn
           retention-days: 7
