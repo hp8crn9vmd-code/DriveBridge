@@ -1,0 +1,41 @@
+name: Android x86 pinned live media persistence audit
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-x86-persistence-audit.yml'
+      - 'tools/qube-lab/audit-x86-live-media.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      ISO_NAME: lineage-pc-microg-20261208-1001.iso
+      ISO_SHA256: fee8b5e457c646f7b6f2f0c8cfe3463f3fae733f8f9056ae86ca90acbe5b17a3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/${{ env.ISO_NAME }}
+          key: android17-x86-iso-v1-${{ env.ISO_SHA256 }}
+      - name: Inspect cached pinned ISO without starting another VM
+        run: |
+          set -euo pipefail
+          iso="$RUNNER_TEMP/$ISO_NAME"
+          test -s "$iso"
+          echo "$ISO_SHA256  $iso" | sha256sum -c -
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xorriso initramfs-tools-core cpio
+          python3 -m py_compile tools/qube-lab/audit-x86-live-media.py
+          python3 tools/qube-lab/audit-x86-live-media.py "$iso" x86-persistence-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x86-pinned-media-persistence-evidence
+          path: x86-persistence-evidence/
+          if-no-files-found: error
