@@ -21,16 +21,19 @@ public final class VMExecutor {
      * The service must own both directories for the lifetime of this process.
      */
     public static void runArm64FirstBoot(String files,String runtime,String nativeDir) throws Exception {
-        runArm64(files,runtime,nativeDir,false);
+        runArm64(files,runtime,nativeDir,false,false);
     }
     /** Explicit cold relaunch of a checkpointed private disk set. */
     public static void runArm64Resume(String files,String runtime,String nativeDir) throws Exception {
-        runArm64(files,runtime,nativeDir,true);
+        runArm64(files,runtime,nativeDir,true,false);
     }
-    private static void runArm64(String files,String runtime,String nativeDir,boolean resume) throws Exception {
+    public static void runArm64Diagnostic(String files,String runtime,String nativeDir) throws Exception {
+        runArm64(files,runtime,nativeDir,false,true);
+    }
+    private static void runArm64(String files,String runtime,String nativeDir,boolean resume,boolean diagnostic) throws Exception {
         try(com.headswap.desk.virtualguest.GuestArm64StorageLease lease=
                 com.headswap.desk.virtualguest.GuestArm64StorageLease.begin(
-                        java.nio.file.Paths.get(files),java.nio.file.Paths.get(runtime),resume)) {
+                        java.nio.file.Paths.get(files),java.nio.file.Paths.get(runtime),resume,diagnostic)) {
             runArm64WithLease(files,runtime,nativeDir,lease);
         }
     }
