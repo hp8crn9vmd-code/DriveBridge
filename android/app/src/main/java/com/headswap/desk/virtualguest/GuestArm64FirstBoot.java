@@ -89,7 +89,8 @@ public final class GuestArm64FirstBoot {
             "-drive","if=pflash,unit=0,format=raw,readonly=on,file="+files.resolve(NAMES[2]),
             "-drive","if=pflash,unit=1,format=raw,file="+files.resolve(NAMES[3]),
             "-L",cache+"/","-nic","none","-audiodev","none,id=dbnone",
-            "-qmp","unix:"+socket+",server=on,wait=off","-monitor","none",
+            // Hold vCPUs until the private QMP control channel is verified.
+            "-S","-qmp","unix:"+socket+",server=on,wait=off","-monitor","none",
             "-serial","file:"+serial,"-no-reboot"};
     }
 }
