@@ -207,6 +207,31 @@ if abi == "x86_64" and guest_preset == "arm64":
         }
     }
 """, 1)
+    # Signature-restricted live-frame endpoint, compiled only in cross-ABI debug CI.
+    # The physical ARM64 phone build and normal Qube APK do not expose it.
+    bridge = pathlib.Path(__file__).with_name("source") / "arm64" / "DriveBridgeFrameLabService.java"
+    shutil.copyfile(bridge, java / "main/DriveBridgeFrameLabService.java")
+    manifest = app / "src/main/AndroidManifest.xml"
+    m = manifest.read_text()
+    anchor = '    <application android:label="@string/app_name">'
+    assert m.count(anchor) == 1
+    m = m.replace(anchor, '''    <permission android:name="com.drivebridge.lab.permission.READ_QGE" android:protectionLevel="signature"/>
+    <application android:label="@string/app_name">
+        <service android:name="com.max2idea.android.qube.main.DriveBridgeFrameLabService"
+            android:exported="true" android:permission="com.drivebridge.lab.permission.READ_QGE"/>''', 1)
+    manifest.write_text(m)
+    pause = "    protected void onPause() {"
+    assert text.count(pause) == 1
+    text = text.replace(pause, pause + "\n        DriveBridgeFrameLabService.revoke(this);", 1)
+    # Poll even when the framebuffer generation is unchanged so the client can
+    # request the current frame after binding. No publication without a recent poll.
+    old = "        int generation = QubeGfx.nativeCopyFrame(frameBitmap);"
+    assert text.count(old) == 1
+    text = text.replace(old, old + """
+        if (generation != 0 && "com.qubevm.main.lab".equals(getPackageName())
+                && "DriveBridge Android 17 ARM64 LAB".equals(MachineController.getInstance().getMachineName())) {
+            DriveBridgeFrameLabService.publish(this, frameBitmap);
+        }""", 1)
     a = "        lastGfxGeneration = generation;\n        mSurface.postInvalidate();"
     assert text.count(a) == 1
     activity.write_text(text.replace(a, "        lastGfxGeneration = generation;\n        captureDbGuestEvidence(generation);\n        mSurface.postInvalidate();", 1))
