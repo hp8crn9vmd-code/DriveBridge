@@ -120,6 +120,13 @@ class InputTests(unittest.TestCase):
         self.assertIsNone(match((first[0], later[1])))
         self.assertIsNone(match((later[0], first[1])))
 
+    def test_native_arm64_language_dialog_wait(self):
+        match = load_function("reviewed_anr_match")
+        signature = ("db1653e22d4927bf546e40a26c113b8bd8465a9a25367b5010e215d7af6f9e9a",
+                     "a3ff139211376322dab726475382900d1f0e2b6ebea04faa02c7dfd1653de374")
+        self.assertEqual(match(signature), ("systemui", 463, 452))
+        self.assertIsNone(match((signature[0], "0" * 64)))
+
     def test_run22_isolated_rectangle(self):
         guard=load_function("reviewed_xvfb_rectangle")
         self.assertTrue(guard((2560,1440),(960,480,2240,1280)))

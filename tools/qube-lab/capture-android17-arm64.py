@@ -191,6 +191,9 @@ def reviewed_anr_match(signature):
          "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("system_process",463,466),
         ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
          "2fd022b1170e6346bb73fd56d558c92ab93bebb12756b44f2bee60b41e180a56"):("system_process",463,449),
+        # Artifact 16295104813: System UI dialog over the Language screen.
+        ("db1653e22d4927bf546e40a26c113b8bd8465a9a25367b5010e215d7af6f9e9a",
+         "a3ff139211376322dab726475382900d1f0e2b6ebea04faa02c7dfd1653de374"):("systemui",463,452),
     }.get(tuple(signature))
 
 def reviewed_xvfb_rectangle(size,bbox):
@@ -380,8 +383,10 @@ with (out/"qemu.log").open("wb") as log:
                 if i in (0,5,15,30,60,samples-1):
                     diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
-                # Normal setup interaction only, on the exact reviewed ARM64 welcome page.
-                if welcome_enabled and report["welcome_input"]["status"]=="not_attempted":
+                welcome_pending=report["welcome_input"]["status"]=="not_attempted"
+                language_pending=report["language_input"]["status"]=="not_attempted"
+                # Keep observing the same verified guest window through both setup screens.
+                if welcome_enabled and (welcome_pending or language_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -485,7 +490,7 @@ with (out/"qemu.log").open("wb") as log:
                                 save()
                         expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
                                   "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
-                        if welcome_hashes(before)==expected:
+                        if welcome_pending and welcome_hashes(before)==expected:
                             before.save(out/"arm64-before-start.png")
                             report["welcome_input"]={"status":"matched","frame":i,"window_geometry":geometry,"capture_method":method,"after_frames":[]}
                             save()
@@ -524,33 +529,28 @@ with (out/"qemu.log").open("wb") as log:
                                 f["regions_changed"] for f in report["welcome_input"]["after_frames"]
                                 if f["target_delay_seconds"] in (10,30))
                             save()
-                            if language_enabled:
-                                lang=report["language_input"]
-                                # Re-read the same verified guest display immediately before input.
-                                # Allow slow 30-second transitions without tapping unknown content.
-                                for _ in range(6):
-                                    current=welcome_shot()
-                                    target=reviewed_language_target(current)
-                                    if target is not None:
-                                        current.save(out/"arm64-before-language.png")
-                                        guarded_absolute_click(*target,width,height,lang)
-                                        lang["status"]="input_sent_visual_review_required"
-                                        lang["after_frames"]=[]
-                                        print("ARM64_GUEST_ENGLISH_CLICK_SENT",flush=True)
-                                        save()
-                                        after_click=time.monotonic()
-                                        for delay in (3,10,30):
-                                            time.sleep(max(0,after_click+delay-time.monotonic()))
-                                            followup=welcome_shot()
-                                            name=f"arm64-after-language-{delay}s.png"
-                                            followup.save(out/name)
-                                            lang["after_frames"].append({
-                                                "file":name, "target_delay_seconds":delay,
-                                                "regions_changed":reviewed_language_target(followup) is None,
-                                            })
-                                            save()
-                                        break
-                                    time.sleep(5)
+                        if language_pending and report["welcome_input"]["status"]=="input_sent_visual_review_required":
+                            lang=report["language_input"]
+                            current=welcome_shot()
+                            target=reviewed_language_target(current)
+                            if target is not None:
+                                current.save(out/"arm64-before-language.png")
+                                guarded_absolute_click(*target,width,height,lang)
+                                lang["status"]="input_sent_visual_review_required"
+                                lang["after_frames"]=[]
+                                print("ARM64_GUEST_ENGLISH_CLICK_SENT",flush=True)
+                                save()
+                                after_click=time.monotonic()
+                                for delay in (3,10,30):
+                                    time.sleep(max(0,after_click+delay-time.monotonic()))
+                                    followup=welcome_shot()
+                                    name=f"arm64-after-language-{delay}s.png"
+                                    followup.save(out/name)
+                                    lang["after_frames"].append({
+                                        "file":name, "target_delay_seconds":delay,
+                                        "regions_changed":reviewed_language_target(followup) is None,
+                                    })
+                                    save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)

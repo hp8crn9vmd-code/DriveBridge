@@ -24,6 +24,7 @@ jobs:
       DB_ARM64_SAMPLES: "61"
       DB_ARM64_ACCEL: "auto-native"
       DB_ARM64_WELCOME_INPUT: "1"
+      DB_ARM64_LANGUAGE_INPUT: "1"
     steps:
       - uses: actions/checkout@v4
         with:
