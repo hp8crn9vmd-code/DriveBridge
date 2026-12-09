@@ -4,6 +4,7 @@ on:
     branches: [research/virtual-qube]
     paths:
       - '.github/workflows/virtual-qube-preset.yml'
+      - 'tools/qube-lab/boot-compiled-preset.py'
   workflow_dispatch:
 permissions:
   contents: read
