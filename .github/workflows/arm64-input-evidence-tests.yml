@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/arm64-input-delivery-evidence
+      - fix/arm64-active-tablet
     paths:
       - tools/qube-lab/capture-android17-arm64.py
       - tools/qube-lab/test-arm64-input-evidence.py

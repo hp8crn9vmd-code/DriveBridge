@@ -80,7 +80,8 @@ cmd=["qemu-system-aarch64","-machine",machine,"-cpu",cpu,
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device",gpu,"-display",display,
      "-device","qemu-xhci,id=usb-bus","-device","usb-tablet,bus=usb-bus.0",
-     "-device","usb-mouse,bus=usb-bus.0","-device","usb-kbd,bus=usb-bus.0",
+     # Run 19 proved the relative USB mouse displaced the absolute tablet.
+     "-device","usb-kbd,bus=usb-bus.0",
      "-device","virtio-serial","-device","virtio-rng-pci","-nic","none",
      "-drive",f"if=pflash,unit=0,format=raw,readonly=on,file={sys.argv[2]}",
      "-drive",f"if=pflash,unit=1,format=raw,file={sys.argv[3]}",
@@ -258,9 +259,25 @@ with (out/"qemu.log").open("wb") as log:
                 evidence["transport"]="qmp-absolute"
                 evidence["guest_pixel"]=[pixel_x,pixel_y]
                 evidence["qmp_mice"]=qmp("query-mice")
-                pointers=[m for m in evidence["qmp_mice"] if m.get("current") and m.get("absolute")]
+                pointers=[m for m in evidence["qmp_mice"] if m.get("absolute") is True]
                 if len(pointers)!=1:
-                    raise RuntimeError("No unique active absolute guest pointer")
+                    raise RuntimeError("No unique absolute guest pointer")
+                selected=pointers[0]
+                if selected.get("current") is not True:
+                    index=selected.get("index")
+                    if type(index) is not int or index<0:
+                        raise RuntimeError("Invalid absolute pointer index")
+                    # QEMU HMP mouse_set selects a mouse by query-mice index.
+                    evidence["pointer_selection_response"]=qmp("human-monitor-command",{"command-line":f"mouse_set {index}"})
+                    evidence["qmp_mice_after_selection"]=qmp("query-mice")
+                    active=[m for m in evidence["qmp_mice_after_selection"] if m.get("current") is True]
+                    if len(active)!=1 or active[0].get("absolute") is not True or active[0].get("index")!=index:
+                        raise RuntimeError("Absolute pointer selection not verified")
+                    selected=active[0]
+                elif sum(m.get("current") is True for m in evidence["qmp_mice"])!=1:
+                    raise RuntimeError("Ambiguous active guest pointer")
+                evidence["selected_pointer"]=selected
+                print("ARM64_SELECTED_ABSOLUTE_POINTER",json.dumps(selected),flush=True)
                 def absolute_axis(pixel,extent):
                     if extent<2 or not 0<=pixel<extent:raise ValueError("Input outside guest screen")
                     return round(pixel*32767/(extent-1))

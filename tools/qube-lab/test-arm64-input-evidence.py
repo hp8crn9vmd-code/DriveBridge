@@ -1,5 +1,6 @@
 """Unit tests for the actual ARM64 capture functions, without starting a VM."""
 import ast
+import json
 import pathlib
 import types
 import unittest
@@ -22,12 +23,16 @@ class InputTests(unittest.TestCase):
         self.calls = []
         self.mice = [{"current": True, "absolute": True}]
         self.sleep = Mock()
+        self.selection_works = True
         def qmp(command, arguments=None):
             self.calls.append((command, arguments))
             if command == "query-mice":
                 return self.mice
+            if command == "human-monitor-command" and self.selection_works:
+                index = int(arguments["command-line"].split()[-1])
+                self.mice = [dict(m,current=m.get("index")==index) for m in self.mice]
             return {}
-        self.click = load_function("guarded_absolute_click", qmp=qmp,
+        self.click = load_function("guarded_absolute_click", qmp=qmp, json=json,
                                    time=types.SimpleNamespace(sleep=self.sleep))
 
     def test_normalization_and_event_order(self):
@@ -63,6 +68,24 @@ class InputTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 self.click(1,1,1280,800,{})
             self.assertEqual([c[0] for c in self.calls], ["query-mice"])
+
+    def test_run19_relative_mouse_conflict_recovered(self):
+        self.mice = [{"index":1,"name":"QEMU HID Tablet","current":False,"absolute":True},
+                     {"index":2,"name":"QEMU HID Mouse","current":True,"absolute":False}]
+        evidence = {}
+        self.click(1130,687,1280,800,evidence)
+        self.assertEqual(self.calls[1],("human-monitor-command",{"command-line":"mouse_set 1"}))
+        self.assertEqual(self.calls[2][0],"query-mice")
+        self.assertEqual(evidence["selected_pointer"]["index"],1)
+        self.assertTrue(evidence["qmp_acknowledged"])
+
+    def test_selection_failure_never_sends_input(self):
+        self.selection_works=False
+        self.mice=[{"index":1,"current":False,"absolute":True},
+                   {"index":2,"current":True,"absolute":False}]
+        with self.assertRaises(RuntimeError):
+            self.click(1,1,1280,800,{})
+        self.assertEqual([c[0] for c in self.calls],["query-mice","human-monitor-command","query-mice"])
 
     def test_release_even_on_interrupted_hold(self):
         self.sleep.side_effect = [None, RuntimeError("interrupted")]
