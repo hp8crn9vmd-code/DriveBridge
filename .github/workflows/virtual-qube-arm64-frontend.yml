@@ -42,7 +42,7 @@ jobs:
       - name: Prepare actual source frontend and compile APK
         run: |
           set -euo pipefail
-          python3 tools/qube-lab/prepare-source-frontend.py upstream "$RUNNER_TEMP/qube-original.apk" tools/qube-lab/source/DriveBridgeLabPreset.java arm64-v8a
+          python3 tools/qube-lab/prepare-source-frontend.py upstream "$RUNNER_TEMP/qube-original.apk" tools/qube-lab/source/arm64/DriveBridgeLabPreset.java arm64-v8a
           git -C upstream diff --check
           cd upstream
           chmod +x gradlew
@@ -67,9 +67,9 @@ jobs:
           cp "$apk" frontend-output/QubeVM-DriveBridge-ARM64-LAB.apk
           cp upstream/COPYING upstream/REUSED-BINARY-INVENTORY.txt frontend-output/
           printf '%s\n' "$UPSTREAM_SHA" > frontend-output/UPSTREAM-COMMIT.txt
-          printf '%s\n' 'ARM64 Android host frontend build; upstream native QEMU libraries reused and verified; x86 preset unavailable on ARM64; no Android 17 boot or phone runtime claim.' > frontend-output/BUILD-SCOPE.txt
+          printf '%s\n' 'ARM64 Android host frontend build; upstream native QEMU libraries reused and verified; includes pinned ARM64 Android 17 disk import preset; no Android 17 boot or phone runtime claim.' > frontend-output/BUILD-SCOPE.txt
           git -C upstream diff > frontend-output/frontend.patch
-          cp tools/qube-lab/source/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
+          cp tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
           (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4

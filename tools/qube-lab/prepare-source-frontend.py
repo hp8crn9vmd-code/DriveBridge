@@ -66,6 +66,11 @@ b = """    public boolean onOptionsItemSelected(final MenuItem item) {
 
         super.onOptionsItemSelected(item);"""
 assert s.count(a) == 1
+if abi == "arm64-v8a":
+    s = s.replace("Prepare Android 13 LAB", "Prepare Android 17 ARM64 LAB")
+    b = b.replace("Prepare complete Android 13", "Prepare Android 17 ARM64")
+    b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import two verified ARM64 disks into private storage and create a 2048 MB offline research VM. Requires the pinned files in Download/DriveBridge-Android17-ARM64.")
+    b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks and saved VM settings.")
 activity.write_text(s.replace(a, b, 1))
 gradle = app / "build.gradle"
 s = gradle.read_text()
