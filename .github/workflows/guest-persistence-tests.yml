@@ -1,0 +1,24 @@
+name: Guest persistence gate tests
+on:
+  push:
+    branches:
+      - test/arm64-cold-boot-persistence
+      - research/virtual-qube
+    paths:
+      - tools/qube-lab/verify-guest-persistence.py
+      - tools/qube-lab/verify-guest-runtime.py
+      - .github/workflows/guest-persistence-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test guest verification gates
+        run: |
+          python3 -m py_compile tools/qube-lab/verify-guest-persistence.py
+          python3 tools/qube-lab/verify-guest-runtime.py --self-test
+          python3 tools/qube-lab/verify-guest-persistence.py --self-test
