@@ -16,7 +16,7 @@ class GuestProcessLabService : Service() {
         val guestCpus = if (diagnostic) 4 else 2
         val guestBytes = (if (diagnostic) 4096L else 2048L) * 1024 * 1024
         val cpus = Runtime.getRuntime().availableProcessors()
-        val manager = getSystemService(android.app.ActivityManager::class.java)
+        val manager = checkNotNull(getSystemService(android.app.ActivityManager::class.java))
         val memory = android.app.ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
         // Retain the Android low-memory threshold plus a conservative 512 MiB
