@@ -1,0 +1,21 @@
+name: Embedded welcome recognition tests
+on:
+  push:
+    branches:
+      - fix/embedded-welcome-recognition
+    paths:
+      - tools/qube-lab/boot-compiled-preset.py
+      - tools/qube-lab/test-embedded-welcome.py
+      - .github/workflows/embedded-welcome-tests.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m py_compile tools/qube-lab/boot-compiled-preset.py
+          python3 tools/qube-lab/test-embedded-welcome.py
