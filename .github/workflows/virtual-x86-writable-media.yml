@@ -1,0 +1,39 @@
+name: Prepare verified writable x86 guest LAB media
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-x86-writable-media.yml'
+      - 'tools/qube-lab/prepare-x86-writable-media.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ISO_NAME: lineage-pc-microg-20261208-1001.iso
+      ISO_SHA256: fee8b5e457c646f7b6f2f0c8cfe3463f3fae733f8f9056ae86ca90acbe5b17a3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/${{ env.ISO_NAME }}
+          key: android17-x86-iso-v1-${{ env.ISO_SHA256 }}
+      - name: Prepare writable regular disk image and verify content
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xorriso fdisk dosfstools mtools
+          mkdir -p x86-writable-media-evidence
+          python3 -m py_compile tools/qube-lab/prepare-x86-writable-media.py
+          python3 tools/qube-lab/prepare-x86-writable-media.py "$RUNNER_TEMP/$ISO_NAME" "$RUNNER_TEMP/db-writable-lab.img" x86-writable-media-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-writable-x86-media-evidence
+          path: x86-writable-media-evidence/
+          if-no-files-found: warn
