@@ -40,9 +40,18 @@ public final class VMExecutor {
         File folder=new File(runtime);
         String lib=args[0];
         File nativeLibrary=new File(nativeDir,lib);
-        if(!"libqemu-system-aarch64.so".equals(lib) || !nativeLibrary.isFile())
-            throw new IllegalStateException("Pinned ARM64 library missing");
+        if(!"libqemu-system-aarch64.so".equals(lib))
+            throw new IllegalStateException("Unexpected ARM64 library name");
+        // Android can load uncompressed native libraries directly from the APK.
+        // nativeLibraryDir is then only a possible fallback, not proof of absence.
+        // The upstream JNI loader first uses dlopen(lib_filename), then the path.
         System.loadLibrary("qube");
+        try {
+            System.loadLibrary("qemu-system-aarch64");
+        } catch(UnsatisfiedLinkError failure) {
+            throw new IllegalStateException("Packaged ARM64 QEMU could not be loaded",failure);
+        }
+        Log.i("GuestProcessLab","ARM64_NATIVE_LIBRARY_LOADED_BY_NAME extracted="+nativeLibrary.isFile());
         File log=new File(folder,"native-stdio.log");
         if(!log.createNewFile())throw new IllegalStateException("Existing native log");
         try(FileOutputStream nativeLog=new FileOutputStream(log)) {
