@@ -1,0 +1,28 @@
+name: Virtual guest surface ownership unit tests
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - 'android/app/src/main/java/com/headswap/desk/virtualguest/GuestSurfaceLeaseGate.java'
+      - 'tools/qube-lab/GuestSurfaceLeaseGateTest.java'
+      - '.github/workflows/virtual-guest-surface-lease.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test actual app source against stale callbacks and OEM pause
+        run: |
+          mkdir -p "$RUNNER_TEMP/lease-test"
+          javac --release 17 -d "$RUNNER_TEMP/lease-test" android/app/src/main/java/com/headswap/desk/virtualguest/GuestSurfaceLeaseGate.java tools/qube-lab/GuestSurfaceLeaseGateTest.java
+          java -cp "$RUNNER_TEMP/lease-test" com.headswap.desk.virtualguest.GuestSurfaceLeaseGateTest
