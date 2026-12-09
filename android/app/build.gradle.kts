@@ -10,6 +10,9 @@ val releaseProps = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// A side-by-side debug-only VM package must never replace the normal app.
+val phoneVmLab = providers.gradleProperty("drivebridge.phoneVmLab").orNull == "true"
+
 android {
     namespace = "com.headswap.desk"
     compileSdk = 37
@@ -50,6 +53,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (phoneVmLab) {
+                applicationIdSuffix = ".vmlab"
+                versionNameSuffix = "-vm-lab"
+            }
+            manifestPlaceholders["dbNormalEntryEnabled"] = (!phoneVmLab).toString()
+            manifestPlaceholders["dbPhoneVmLabel"] = if (phoneVmLab) "DriveBridge VM LAB" else "HeadSwap Desktop"
+        }
         release {
             // The existing local activation architecture requires run-as. Opt in explicitly.
             isDebuggable = providers.gradleProperty("drivebridge.activationCompatibility").orNull == "true"
