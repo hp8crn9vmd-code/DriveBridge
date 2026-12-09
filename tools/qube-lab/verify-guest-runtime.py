@@ -45,6 +45,34 @@ def run(*args, timeout=60, binary=False):
     p = subprocess.run(args, capture_output=True, check=True, timeout=timeout)
     return p.stdout if binary else p.stdout.decode("utf-8", errors="replace").strip()
 
+def read_guest(shell):
+    observed = {key:shell("getprop", prop) for key,prop in {
+        "fingerprint":"ro.build.fingerprint", "abi":"ro.product.cpu.abi", "sdk":"ro.build.version.sdk",
+        "release":"ro.build.version.release", "boot":"sys.boot_completed"}.items()}
+    observed["provisioned"] = shell("settings","get","global","device_provisioned")
+    observed["setup"] = shell("settings","get","secure","user_setup_complete")
+    return observed
+
+def probe(args):
+    """Read-only observation. Never authorizes installation or pins its own identity."""
+    validate_serial(args.serial)
+    out = pathlib.Path(args.out)
+    out.mkdir(parents=True, exist_ok=False)
+    report = {"scope":"Read-only lab guest observation", "boot_verified":False,
+              "desktop_verified":False, "apps_verified":False}
+    def adb(*cmd):
+        return run("adb", "-s", args.serial, *cmd)
+    try:
+        require(adb("get-state") == "device", "Guest ADB is not authorized or ready")
+        report["guest"] = read_guest(lambda *cmd: adb("shell", *cmd))
+        report["outcome"] = "OBSERVED_IDENTITY_NOT_INDEPENDENTLY_PINNED"
+        print(json.dumps(report, indent=2))
+    except Exception as exc:
+        report["error"] = str(exc)[:500]
+        raise
+    finally:
+        (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+
 def verify(args):
     validate_serial(args.serial)
     out = pathlib.Path(args.out)
@@ -64,11 +92,7 @@ def verify(args):
     save()
     try:
         require(adb("get-state") == "device", "Guest ADB is not authorized or ready")
-        observed = {key:shell("getprop", prop) for key,prop in {
-            "fingerprint":"ro.build.fingerprint", "abi":"ro.product.cpu.abi", "sdk":"ro.build.version.sdk",
-            "release":"ro.build.version.release", "boot":"sys.boot_completed"}.items()}
-        observed["provisioned"] = shell("settings","get","global","device_provisioned")
-        observed["setup"] = shell("settings","get","secure","user_setup_complete")
+        observed = read_guest(shell)
         report["guest"] = observed
         save()
         validate_guest(observed, args.fingerprint, args.abi)
@@ -130,6 +154,15 @@ class GateTests(unittest.TestCase):
         for key in good:
             with self.assertRaises(RuntimeError):
                 validate_guest(dict(good,**{key:"wrong"}),"test","arm64-v8a")
+    def test_read_guest_is_read_only(self):
+        calls = []
+        def shell(*args):
+            calls.append(args)
+            return "value"
+        result = read_guest(shell)
+        self.assertEqual(len(result),7)
+        self.assertEqual(len(calls),7)
+        self.assertTrue(all(c[0]=="getprop" or c[:2]==("settings","get") for c in calls))
     def test_component(self):
         self.assertEqual(component_from("priority=0\ncom.example/.Main","com.example"),"com.example/.Main")
         for text in ("No activity found","other/.Main","com.example/.Main\ncom.example/.Other"):
@@ -142,7 +175,9 @@ class GateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--self-test",action="store_true")
+    modes=p.add_mutually_exclusive_group()
+    modes.add_argument("--self-test",action="store_true")
+    modes.add_argument("--probe-only",action="store_true")
     p.add_argument("--serial")
     p.add_argument("--fingerprint")
     p.add_argument("--abi",choices=("arm64-v8a","x86_64"))
@@ -152,6 +187,10 @@ if __name__ == "__main__":
     a=p.parse_args()
     if a.self_test:
         unittest.main(argv=[__file__])
+    elif a.probe_only:
+        if not all((a.serial,a.out)):
+            p.error("probe requires explicit loopback guest endpoint and new evidence directory")
+        probe(a)
     else:
         if not all((a.serial,a.fingerprint,a.abi,a.apk_dir,a.out)):
             p.error("runtime requires explicit guest endpoint, independently pinned fingerprint, ABI, APK directory, and new evidence directory")
