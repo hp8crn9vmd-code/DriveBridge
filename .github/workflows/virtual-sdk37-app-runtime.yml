@@ -1,0 +1,61 @@
+name: Android 17 SDK desktop and app runtime baseline
+on:
+  push:
+    branches: [research/virtual-qube]
+    paths:
+      - '.github/workflows/virtual-sdk37-app-runtime.yml'
+      - 'tools/qube-lab/verify-sdk37-runtime.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  boot:
+    if: github.ref == 'refs/heads/research/virtual-qube'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 48236189399
+          name: verified-guest-app-inputs
+          path: guest-app-inputs
+      - name: Check exact app artifacts and SDK image availability
+        run: |
+          set -euo pipefail
+          mkdir -p sdk37-evidence
+          (cd guest-app-inputs && sha256sum -c SHA256SUMS.txt)
+          python3 -m py_compile tools/qube-lab/verify-sdk37-runtime.py
+          sdkmanager --list --channel=3 > sdk37-evidence/sdk-packages.txt
+          grep -F 'system-images;android-37;google_apis;x86_64' sdk37-evidence/sdk-packages.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          test -x "$signer"
+          echo "DB_APKSIGNER=$signer" >> "$GITHUB_ENV"
+      - name: Enable KVM for disposable SDK emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 37
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 10G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          channel: canary
+          script: python3 tools/qube-lab/verify-sdk37-runtime.py guest-app-inputs "$DB_APKSIGNER"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android17-direct-SDK-desktop-app-evidence
+          path: sdk37-evidence/
+          if-no-files-found: warn
+          retention-days: 7
