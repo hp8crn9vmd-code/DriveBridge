@@ -65,6 +65,7 @@ with (out/"qemu.log").open("wb") as log:
             report["language_test"]={"status":"not_attempted"}
             report["offline_test"]={"status":"not_attempted"}
             report["datetime_test"]={"status":"not_attempted"}
+            report["restore_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -241,6 +242,37 @@ with (out/"qemu.log").open("wb") as log:
                                 report["datetime_test"]["after_frames"].append({"file":filename,"regions_changed":datetime_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Fresh lab guest: do not import any personal backups. The
+                # Restore apps and data page was reviewed in artifact 16255369503.
+                if (report["datetime_test"]["status"]=="input_sent_visual_review_required" and
+                    report["restore_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geom=out/"window-geometry.txt"
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        def restore_hashes(im):
+                            return (hashlib.sha256(im.crop((42,119,445,172)).tobytes()).hexdigest(),
+                                    hashlib.sha256(im.crop((665,650,955,719)).tobytes()).hexdigest())
+                        candidate=restore_hashes(current)
+                        report["restore_test"]["last_candidate"]=list(candidate)
+                        if candidate==("0bf8f67d7ace8786a247e34a253e5b55a7fe57cb83470a2b96dfff20845046c5",
+                                       "3cb9f945424f212be932f76b7c504b1eeefe18e89ee19c8f6791844ebd717b23"):
+                            current.save(out/"before-restore-skip.png")
+                            report["restore_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"812","684","click","1"],check=True,timeout=5)
+                            report["restore_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_RESTORE_SKIP_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-restore-skip-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["restore_test"]["after_frames"].append({"file":filename,"regions_changed":restore_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -256,6 +288,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("No observed change after offline Skip")
             if report["datetime_test"]["status"]=="not_attempted" or not any(f["regions_changed"] for f in report["datetime_test"].get("after_frames",[])):
                 raise RuntimeError("Date and time transition not observed")
+            if report["restore_test"]["status"]=="not_attempted" or not any(f["regions_changed"] for f in report["restore_test"].get("after_frames",[])):
+                raise RuntimeError("Restore skip transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
