@@ -19,8 +19,14 @@ sock=work/"qmp.sock"
 if sock.exists():raise RuntimeError("Unexpected existing QMP socket")
 # Match upstream's ARM64 TCG profile, without networking, port forwarding,
 # shared host files, guest root or recovery modifications.
+# Keep the 2 GiB baseline as the default; a separate diagnostic profile
+# provides more resources without changing guest services or security.
+profile=os.environ.get("DB_ARM64_PROFILE","baseline")
+profiles={"baseline":(2048,2),"diagnostic":(6144,4)}
+if profile not in profiles:raise RuntimeError("Unknown ARM64 lab profile")
+memory_mib,vcpus=profiles[profile]
 cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","cortex-a76",
-     "-accel","tcg,tb-size=1024,thread=multi","-smp","2","-m","2048",
+     "-accel","tcg,tb-size=1024,thread=multi","-smp",str(vcpus),"-m",str(memory_mib),
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device","virtio-gpu-pci","-display","sdl,gl=off",
      "-device","qemu-xhci,id=usb-bus","-device","usb-tablet,bus=usb-bus.0",
@@ -61,7 +67,7 @@ if probe_enabled:
 
 report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android phone host proof",
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
-        "memory_mib":2048,"vcpus":2,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
+        "memory_mib":memory_mib,"vcpus":vcpus,"resource_profile":profile,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
 report["network"]="restricted user-mode; loopback-only ADB forward" if probe_enabled else "none"
 report["adb_observations"]=[]
 report["adb_server_status"]="not_requested" if not probe_enabled else "pending"
