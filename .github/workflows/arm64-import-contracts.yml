@@ -1,0 +1,42 @@
+name: ARM64 Android 17 import and phone preflight contracts
+on:
+  push:
+    branches: [work/arm64-guest-import]
+    paths:
+      - '.github/workflows/arm64-import-contracts.yml'
+      - 'tools/qube-lab/test-arm64-import-contracts.py'
+      - 'tools/qube-lab/phone-preflight.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    if: github.ref == 'refs/heads/work/arm64-guest-import'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exercise actual archive selection and verified copy methods
+        run: |
+          set -euo pipefail
+          mkdir -p contract-evidence
+          git rev-parse HEAD > contract-evidence/commit.txt
+          sha256sum tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/test-arm64-import-contracts.py tools/qube-lab/phone-preflight.py > contract-evidence/source-sha256.txt
+          python3 tools/qube-lab/test-arm64-import-contracts.py | tee contract-evidence/import.txt
+      - name: Test read-only phone admission logic
+        run: |
+          set -euo pipefail
+          python3 tools/qube-lab/phone-preflight.py --self-test 2>&1 | tee contract-evidence/preflight.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm64-import-preflight-contract-evidence
+          path: contract-evidence/
+          if-no-files-found: warn
+          retention-days: 30
