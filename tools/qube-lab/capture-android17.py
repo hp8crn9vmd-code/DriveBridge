@@ -347,8 +347,8 @@ with (out/"qemu.log").open("wb") as log:
                                 report["location_test"]["after_frames"].append({"file":filename,"regions_changed":location_hashes(observed)!=candidate})
                                 save()
                         save()
-                # Exact screenshot fingerprints from after-location-20s.png,
-                # verified independently in artifact 16257788014.
+                # Exact screenshot fingerprints from after-location-20s.png.
+                # The writable run in artifact 16280881052 uses the compact footer.
                 if (report["location_test"]["status"]=="input_sent_visual_review_required" and
                     report["features_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
                     geom=out/"window-geometry.txt"
@@ -364,8 +364,13 @@ with (out/"qemu.log").open("wb") as log:
                         candidate=features_hashes(current)
                         option=hashlib.sha256(current.crop((665,100,1260,300)).tobytes()).hexdigest()
                         report["features_test"]["last_candidate"]=list(candidate)+[option]
-                        if candidate==("18bc098ee06db114bea87defcde05dcbda0664f2f3d8e24e80669c3144196f2c",
-                                       "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532") and option=="ce0a0d80065cdeb64ec0489d62cfe52c7446cb20908f7961716dfe459a5117ba":
+                        next_by_footer={
+                            "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532":"684",
+                            "25d5c41a921bc8f1d8a97f5a7044787c51a110fca89e25d038f855aeae539477":"660",
+                        }
+                        next_y=next_by_footer.get(candidate[1])
+                        if (candidate[0]=="18bc098ee06db114bea87defcde05dcbda0664f2f3d8e24e80669c3144196f2c" and
+                            next_y is not None and option=="ce0a0d80065cdeb64ec0489d62cfe52c7446cb20908f7961716dfe459a5117ba"):
                             current.save(out/"before-features.png")
                             report["features_test"]={"status":"matched","frame":i,"after_frames":[]}
                             save()
@@ -380,7 +385,7 @@ with (out/"qemu.log").open("wb") as log:
                             if features_hashes(changed)!=candidate or new_option==option:
                                 raise RuntimeError("Unexpected features page state after diagnostic opt-out input")
                             print("GUEST_DIAGNOSTICS_OPT_OUT_INPUT_SENT_REVIEW_REQUIRED",flush=True)
-                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954",next_y,"click","1"],check=True,timeout=5)
                             report["features_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_FEATURES_NEXT_CLICK_SENT",flush=True)
                             for seconds in (3,10,20):
