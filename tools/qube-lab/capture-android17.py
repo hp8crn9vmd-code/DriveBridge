@@ -64,6 +64,7 @@ with (out/"qemu.log").open("wb") as log:
             report["input_test"]={"status":"not_attempted"}
             report["language_test"]={"status":"not_attempted"}
             report["offline_test"]={"status":"not_attempted"}
+            report["datetime_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -209,6 +210,37 @@ with (out/"qemu.log").open("wb") as log:
                                 report["offline_test"]["after_frames"].append({"file":filename,"internet_regions_changed":offline_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Date & time page verified visually in artifact 16254558178.
+                # Stable title/button regions exclude changing time/date values.
+                if (report["offline_test"]["status"]=="input_sent_visual_review_required" and
+                    report["datetime_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geom=out/"window-geometry.txt"
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        def datetime_hashes(im):
+                            return (hashlib.sha256(im.crop((42,119,240,172)).tobytes()).hexdigest(),
+                                    hashlib.sha256(im.crop((665,650,1260,719)).tobytes()).hexdigest())
+                        candidate=datetime_hashes(current)
+                        report["datetime_test"]["last_candidate"]=list(candidate)
+                        if candidate==("7d7d2d4022406373730523d21414ad927e031e0c8e3fb71052c2f704d50cca15",
+                                       "5264b2804db2d7b845f5d5199b0a4728ca51845bf7276a5243067817a1701532"):
+                            current.save(out/"before-datetime.png")
+                            report["datetime_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"954","684","click","1"],check=True,timeout=5)
+                            report["datetime_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_DATETIME_NEXT_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-datetime-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["datetime_test"]["after_frames"].append({"file":filename,"regions_changed":datetime_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -222,6 +254,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("No verified Internet page match; offline Skip not attempted")
             if not any(f["internet_regions_changed"] for f in report["offline_test"].get("after_frames",[])):
                 raise RuntimeError("No observed change after offline Skip")
+            if report["datetime_test"]["status"]=="not_attempted" or not any(f["regions_changed"] for f in report["datetime_test"].get("after_frames",[])):
+                raise RuntimeError("Date and time transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
