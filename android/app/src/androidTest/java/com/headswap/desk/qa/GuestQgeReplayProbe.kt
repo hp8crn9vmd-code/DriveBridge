@@ -10,6 +10,8 @@ import android.os.SystemClock
 import com.headswap.desk.aa.AaTranscoder
 import com.headswap.desk.aa.TranscodeOutput
 import com.headswap.desk.virtualguest.GuestBitmapSurfaceWriter
+import com.headswap.desk.virtualguest.GuestFramebufferPump
+import android.graphics.Canvas
 import java.io.File
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicReference
@@ -52,16 +54,49 @@ internal object GuestQgeReplayProbe {
             try {
                 codec.start()
                 GuestBitmapSurfaceWriter(checkNotNull(codec.surfaceInput).surface).use { writer ->
-                    frames.forEachIndexed { i, bitmap ->
-                        val before = count.get()
-                        repeat(10) {
-                            check(errors.get()==null) { errors.get() ?: "codec error" }
-                            check(writer.write(bitmap))
-                            SystemClock.sleep(240)
+                    var selected = 0
+                    var reads = 0
+                    var available = false
+                    var resizeDuringCopy = false
+                    var reportedSize = GuestFramebufferPump.Size(1280,800)
+                    val source = object : GuestFramebufferPump.Source {
+                        override fun size() = reportedSize
+                        override fun copyFrame(target: Bitmap): Int {
+                            reads++
+                            if (!available) return 0
+                            Canvas(target).drawBitmap(frames[selected],0f,0f,null)
+                            if (resizeDuringCopy) reportedSize = GuestFramebufferPump.Size(1280,799)
+                            return selected + 1
                         }
-                        check(count.get() > before) { "No encoded output during source $i" }
                     }
-                    SystemClock.sleep(600)
+                    GuestFramebufferPump(source,writer).use { pump ->
+                        check(pump.pull(false)==GuestFramebufferPump.Result.PAUSED && reads==0)
+                        check(pump.pull(true)==GuestFramebufferPump.Result.UNAVAILABLE)
+                        available = true
+                        resizeDuringCopy = true
+                        check(pump.pull(true)==GuestFramebufferPump.Result.RESIZED)
+                        resizeDuringCopy = false
+                        reportedSize = GuestFramebufferPump.Size(1280,800)
+                        frames.forEachIndexed { i, _ ->
+                            selected = i
+                            val before = count.get()
+                            check(pump.pull(true)==GuestFramebufferPump.Result.PUBLISHED)
+                            repeat(9) {
+                                check(errors.get()==null) { errors.get() ?: "codec error" }
+                                check(pump.pull(true)==GuestFramebufferPump.Result.UNCHANGED)
+                                SystemClock.sleep(240)
+                            }
+                            check(count.get() > before) { "No encoded output during source $i" }
+                        }
+                        val readsBeforePause = reads
+                        check(pump.pull(false)==GuestFramebufferPump.Result.PAUSED && reads==readsBeforePause)
+                        check(pump.pull(true)==GuestFramebufferPump.Result.PUBLISHED)
+                        SystemClock.sleep(600)
+                        pump.close()
+                        check(pump.pull(true)==GuestFramebufferPump.Result.CLOSED)
+                        result.putString("framePump","PASS unavailable, resize race, duplicate suppression, pause, resume, close")
+                        result.putInt("sourceCopies",reads)
+                    }
                 }
             } finally {
                 codec.stop()
