@@ -21,15 +21,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
-          run-id: 48140755601
+          run-id: 48238783532
           name: QubeVM-DriveBridge-source-frontend-LAB
           path: compiled
-      - name: Verify compiled lab APK and full Android 13 engine baseline (same-version modal correction)
+      - name: Verify exact rebuilt max-CPU / 3 GiB lab APK and pinned Android 13 ISO
         run: |
           set -euo pipefail
           python3 -m py_compile tools/qube-lab/boot-compiled-preset.py
           (cd compiled && sha256sum -c SHA256SUMS.txt)
           test -s compiled/QubeVM-DriveBridge-LAB.apk
+          echo '301a20b205f41a936af69fa7dba47642e64973ee7f94f8708e3c1450f94f24fd  compiled/QubeVM-DriveBridge-LAB.apk' | sha256sum -c -
+          cmp compiled/DriveBridgeLabPreset.java tools/qube-lab/source/DriveBridgeLabPreset.java
+          grep -F 'machine.setCpu("max");' compiled/DriveBridgeLabPreset.java
+          grep -F 'machine.setMemory(3072);' compiled/DriveBridgeLabPreset.java
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           aapt=$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -1)
           "$signer" verify --verbose compiled/QubeVM-DriveBridge-LAB.apk
@@ -50,7 +54,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          ram-size: 6144M
+          ram-size: 8192M
           disk-size: 14G
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
