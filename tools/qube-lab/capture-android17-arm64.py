@@ -217,6 +217,21 @@ def reviewed_language_target(frame):
     return None
 
 
+def reviewed_offline_setup_target(frame):
+    # Artifact 16325066685: Internet heading, Skip, and disabled Next.
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    regions = ((40,104,225,160), (668,695,955,771), (955,695,1240,771))
+    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
+    if signature == (
+        "06ab12292f126b53d05708efd7952314e3336b30316077542f59b378b379e553",
+        "ea73fc3aca9ac87198431b2ecd881e25ad602abf3fde611ee653aaa6a9629966",
+        "ae5004aeb0077bfee35d50913905d8349ce1cc06a67307a69ddbfceef52a94ae",
+    ):
+        return 813, 732
+    return None
+
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -337,6 +352,9 @@ with (out/"qemu.log").open("wb") as log:
             report["welcome_input"]={"status":"not_attempted" if welcome_enabled else "disabled"}
             language_enabled=welcome_enabled and os.environ.get("DB_ARM64_LANGUAGE_INPUT")=="1"
             report["language_input"]={"status":"not_attempted" if language_enabled else "disabled"}
+            offline_enabled=(language_enabled and report["network"]=="none" and
+                             os.environ.get("DB_ARM64_OFFLINE_SETUP")=="1")
+            report["offline_setup_input"]={"status":"not_attempted" if offline_enabled else "disabled"}
             report["systemui_anr"]={"observed":False,"wait_attempted":False,"dialogs":{}}
             report["observations"]=[]
             report["qemu_machine"]=machine
@@ -385,8 +403,9 @@ with (out/"qemu.log").open("wb") as log:
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 welcome_pending=report["welcome_input"]["status"]=="not_attempted"
                 language_pending=report["language_input"]["status"]=="not_attempted"
-                # Keep observing the same verified guest window through both setup screens.
-                if welcome_enabled and (welcome_pending or language_pending):
+                offline_pending=report["offline_setup_input"]["status"]=="not_attempted"
+                # Keep observing the same verified guest window through setup.
+                if welcome_enabled and (welcome_pending or language_pending or offline_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -549,6 +568,27 @@ with (out/"qemu.log").open("wb") as log:
                                     lang["after_frames"].append({
                                         "file":name, "target_delay_seconds":delay,
                                         "regions_changed":reviewed_language_target(followup) is None,
+                                    })
+                                    save()
+                        if offline_pending and report["language_input"]["status"]=="input_sent_visual_review_required":
+                            current=welcome_shot()
+                            target=reviewed_offline_setup_target(current)
+                            if target is not None:
+                                current.save(out/"arm64-before-offline-setup.png")
+                                offline=report["offline_setup_input"]
+                                guarded_absolute_click(*target,width,height,offline)
+                                offline.update(status="input_sent_visual_review_required",after_frames=[])
+                                print("ARM64_GUEST_OFFLINE_SETUP_CLICK_SENT",flush=True)
+                                save()
+                                after_click=time.monotonic()
+                                for delay in (3,10,30):
+                                    time.sleep(max(0,after_click+delay-time.monotonic()))
+                                    followup=welcome_shot()
+                                    name=f"arm64-after-offline-setup-{delay}s.png"
+                                    followup.save(out/name)
+                                    offline["after_frames"].append({
+                                        "file":name, "target_delay_seconds":delay,
+                                        "regions_changed":reviewed_offline_setup_target(followup) is None,
                                     })
                                     save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
