@@ -106,8 +106,10 @@ internal object GuestProcessProbe {
     }
     // One complete native boot/observation/cleanup task, separate from the
     // empty-machine process probe. QGE frames never establish guest setup.
-    @JvmStatic fun runArm64FirstBoot(test:Instrumentation) {
+    @JvmStatic fun runArm64FirstBoot(test:Instrumentation) = runArm64FirstBoot(test,false)
+    @JvmStatic fun runArm64FirstBoot(test:Instrumentation, diagnostic:Boolean) {
         val result=Bundle()
+        result.putString("resourceProfile",if(diagnostic) "DIAGNOSTIC_4096_4" else "BASELINE_2048_2")
         val context=test.targetContext
         val hostPid=Process.myPid()
         val hostUid=Process.myUid()
@@ -122,7 +124,7 @@ internal object GuestProcessProbe {
                 result.putInt("workerPid",identity.first)
                 val died=CountDownLatch(1)
                 binder.linkToDeath({died.countDown()},0)
-                val socketPath=call(binder,4) { reply -> checkNotNull(reply.readString()) }
+                val socketPath=call(binder,if(diagnostic)7 else 4) { reply -> checkNotNull(reply.readString()) }
                 result.putString("qmpStage","WORKER_START_REQUESTED")
                 check(socketPath==java.io.File(root,"qmp.sock").absolutePath)
                 val deadline=SystemClock.elapsedRealtime()+180000
@@ -144,7 +146,7 @@ internal object GuestProcessProbe {
                     check(receive().has("QMP"))
                     result.putString("qmpStage","GREETING_RECEIVED")
                     var id=0
-                    fun command(name:String):org.json.JSONObject {
+                    fun commandReply(name:String):org.json.JSONObject {
                         val expected=++id
                         result.putString("qmpStage","SENT_"+name)
                         output.write(org.json.JSONObject().put("execute",name).put("id",expected).toString()+"\r\n")
@@ -155,17 +157,24 @@ internal object GuestProcessProbe {
                                 result.putString("qmpLastReply",msg.toString().take(4096))
                                 check(!msg.has("error")) { msg.toString() }
                                 result.putString("qmpStage","ACK_"+name)
-                                return msg.getJSONObject("return")
+                                return msg
                             }
                         }
                         error("Missing QMP response: "+name)
                     }
+                    fun command(name:String)=commandReply(name).getJSONObject("return")
                     command("qmp_capabilities")
                     val version=command("query-version").getJSONObject("qemu")
                     check(version.getInt("major")==11 && version.getInt("minor")==1 && version.getInt("micro")==3)
                     val initial=command("query-status")
                     check(!initial.getBoolean("running") &&
                             initial.getString("status")=="prelaunch") { initial.toString() }
+                    val memory=command("query-memory-size-summary").getLong("base-memory")
+                    val cpus=commandReply("query-cpus-fast").getJSONArray("return").length()
+                    result.putLong("measuredGuestRamBytes",memory)
+                    result.putInt("measuredGuestVcpus",cpus)
+                    check(memory==(if(diagnostic)4096L else 2048L)*1024*1024 &&
+                          cpus==(if(diagnostic)4 else 2)) { "Unexpected actual guest resources" }
                     result.putString("qmpStage","VERIFIED_PAUSED_GUEST")
                     command("cont")
                     val status=command("query-status")
