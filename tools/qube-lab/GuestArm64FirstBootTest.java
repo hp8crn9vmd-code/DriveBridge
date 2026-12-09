@@ -35,6 +35,8 @@ public final class GuestArm64FirstBootTest {
             pass("separate firmware code and variable store");
             if(!list.contains("-nic") || !list.contains("none") || list.contains("-vnc") || list.contains("-virtfs") || list.contains("-fsdev") || !list.contains("unix:"+cache.resolve("qmp.sock")+",server=on,wait=off"))throw new AssertionError();
             pass("private socket and no network or host share");
+            if(!list.contains("-S"))throw new AssertionError("Guest CPUs must remain paused until QMP verification");
+            pass("controlled initial CPU start");
             Files.createFile(cache.resolve("qmp.sock"));
             reject("stale socket",()->GuestArm64FirstBoot.arguments(files,cache));
             Files.delete(cache.resolve("qmp.sock"));
@@ -42,8 +44,8 @@ public final class GuestArm64FirstBootTest {
             reject("existing serial file",()->GuestArm64FirstBoot.arguments(files,cache));
             Path bad=Files.createDirectory(root.resolve("bad,path"));
             reject("comma in argument path",()->GuestArm64FirstBoot.arguments(files,bad));
-            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/12");
-            if(count!=12)throw new AssertionError(count);
+            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/13");
+            if(count!=13)throw new AssertionError(count);
         }finally{
             try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}
         }
