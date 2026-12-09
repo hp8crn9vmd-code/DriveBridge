@@ -3,33 +3,55 @@
 Do not commit binaries, upload the combined APK, or claim source reproducibility.
 """
 import hashlib,json,pathlib,re,shutil,subprocess,sys,zipfile
-apk,upstream,app,out=map(pathlib.Path,sys.argv[1:])
+if len(sys.argv) not in (5,6):
+    raise SystemExit("usage: stage-native-load-lab.py APK UPSTREAM APP EVIDENCE [x86_64|arm64-v8a]")
+apk,upstream,app,out=map(pathlib.Path,sys.argv[1:5])
+abi=sys.argv[5] if len(sys.argv)==6 else "x86_64"
+profiles={
+    "x86_64": {
+        "donor":"0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628",
+        "elf_machine":62,
+        "engine":"979c533307035b8313cbf0616b040200f04c9a4dcad76161204b5e849f5cad05",
+    },
+    "arm64-v8a": {
+        "donor":"37c633b161182e7c600f8401f74429ef6914abb6bef293ab67fb9d72916cb727",
+        "elf_machine":183,
+        "engine":"2cebb2168b2fb75ddbf29216fe5e8f394589519fa655303724b71c33f92e5b76",
+        "jni":"586a8f3965775dfbb7d790dab40dd70c7ef140d202c7817f259c675a95cb3958",
+    },
+}
+assert abi in profiles, "Unsupported host ABI"
+profile=profiles[abi]
 out.mkdir(parents=True,exist_ok=True)
 with apk.open("rb") as f:
-    assert hashlib.file_digest(f,"sha256").hexdigest()=="0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628"
+    assert hashlib.file_digest(f,"sha256").hexdigest()==profile["donor"], "Wrong host donor APK"
 assert subprocess.check_output(["git","-C",str(upstream),"rev-parse","HEAD"],text=True).strip()=="7723b0feaab3b24a62b0c2da6959ce02adbd8f86"
 assert "GNU GENERAL PUBLIC LICENSE" in (upstream/"COPYING").read_text()
-dest=app/"src/debug/jniLibs/x86_64"
+dest=app/"src/debug/jniLibs"/abi
 assert not dest.exists()
 dest.mkdir(parents=True)
 inventory=[]
 with zipfile.ZipFile(apk) as z:
     for entry in z.infolist():
-        if not re.fullmatch(r"lib/x86_64/lib[A-Za-z0-9_.+-]+\.so",entry.filename):continue
+        if not re.fullmatch(r"lib/"+re.escape(abi)+r"/lib[A-Za-z0-9_.+-]+\.so",entry.filename):continue
         name=pathlib.PurePosixPath(entry.filename).name
         # Keep the actual native dependency family, but not unrelated QEMU architectures.
         if name.startswith("libqemu-system-") and name!="libqemu-system-aarch64.so":continue
         assert 0<entry.file_size<=256*1024*1024
         target=dest/name
         with z.open(entry) as src,target.open("xb") as dst:shutil.copyfileobj(src,dst)
-        header=subprocess.check_output(["readelf","-h",str(target)],text=True)
-        assert "Advanced Micro Devices X86-64" in header
-        with target.open("rb") as f:sha=hashlib.file_digest(f,"sha256").hexdigest()
+        with target.open("rb") as f:
+            header=f.read(20)
+            assert header[:6]==b"\x7fELF\x02\x01" and int.from_bytes(header[18:20],"little")==profile["elf_machine"], name
+            f.seek(0)
+            sha=hashlib.file_digest(f,"sha256").hexdigest()
         inventory.append({"name":name,"bytes":entry.file_size,"sha256":sha})
         (out/(name+".dynamic.txt")).write_text(subprocess.check_output(["readelf","-d",str(target)],text=True))
 names={x["name"] for x in inventory}
 assert {"libqube.so","libqemu-system-aarch64.so"}<=names
-assert next(x for x in inventory if x["name"]=="libqemu-system-aarch64.so")["sha256"]=="979c533307035b8313cbf0616b040200f04c9a4dcad76161204b5e849f5cad05"
+assert next(x for x in inventory if x["name"]=="libqemu-system-aarch64.so")["sha256"]==profile["engine"]
+if "jni" in profile:
+    assert next(x for x in inventory if x["name"]=="libqube.so")["sha256"]==profile["jni"]
 source=upstream/"qube-android-lib/src/main/java/com/max2idea/android/qube/jni/QubeGfx.java"
 target=app/"src/debug/java/com/max2idea/android/qube/jni/QubeGfx.java"
 assert not target.exists()
@@ -42,5 +64,7 @@ marker.parent.mkdir(parents=True,exist_ok=True)
 marker.write_text("CI-only native load gate\n")
 shutil.copyfile(upstream/"COPYING",out/"UPSTREAM-COPYING")
 (out/"inventory.json").write_text(json.dumps({"scope":"Pinned original binary load in CI only; no redistributed combined APK or running guest claim",
-    "source_commit":"7723b0feaab3b24a62b0c2da6959ce02adbd8f86","native_libraries":inventory},indent=2)+"\n")
-print("PINNED_NATIVE_INPUTS_STAGED",len(inventory))
+    "source_commit":"7723b0feaab3b24a62b0c2da6959ce02adbd8f86",
+    "host_abi":abi,"guest_arch":"aarch64","donor_sha256":profile["donor"],
+    "native_libraries":inventory},indent=2)+"\n")
+print("PINNED_NATIVE_INPUTS_STAGED",abi,len(inventory))
