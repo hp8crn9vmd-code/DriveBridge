@@ -81,6 +81,9 @@ def main():
     apk,media=map(pathlib.Path,sys.argv[1:3])
     adb("install",str(apk),timeout=240)
     record("QUBE_APK_INSTALLED")
+    adb("install","android/app/build/outputs/apk/debug/app-debug.apk",timeout=240)
+    adb("install","android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",timeout=240)
+    record("DRIVEBRIDGE_LIVE_CONSUMER_INSTALLED")
     # Explicit CI-only consent marker in the disposable debug app's private files.
     adb("shell","run-as",PKG,"mkdir","-p","files")
     adb("shell","run-as",PKG,"touch","files/enable-ci-guest-frame-evidence")
@@ -223,6 +226,28 @@ def main():
             except (subprocess.SubprocessError,ET.ParseError):
                 pass
         print("GUEST_FRAME_CAPTURED_FOR_REVIEW",i,flush=True)
+        if i==1:
+            live=subprocess.run(["adb","shell","am","instrument","-w","-r","-e","probe","guest-qge-live",
+                                 "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe"],
+                                capture_output=True,text=True,timeout=100)
+            (OUT/"live-instrumentation.txt").write_text(live.stdout+live.stderr)
+            print(live.stdout,flush=True)
+            report["live_binder_verified"]=False
+            if live.returncode==0 and "QGE_LIVE_BINDER_ENCODED_REQUIRES_DECODE" in live.stdout and "INSTRUMENTATION_CODE: -1" in live.stdout:
+                match=re.search(r"INSTRUMENTATION_RESULT: liveSources=(\d+)",live.stdout)
+                if not match or not 1<=int(match[1])<=3:raise RuntimeError("Invalid live source count")
+                for name in ["qge-live.h264"]+[f"qge-live-source-{n}.png" for n in range(int(match[1]))]:
+                    data=subprocess.run(["adb","exec-out","run-as","com.headswap.desk","cat","files/"+name],
+                                        check=True,capture_output=True,timeout=20).stdout
+                    if not 0<len(data)<=20*1024*1024:raise RuntimeError("Invalid live evidence size")
+                    (OUT/name).write_bytes(data)
+                check=subprocess.run([sys.executable,str(pathlib.Path(__file__).with_name("verify-live-qge.py")),str(OUT)],
+                                     capture_output=True,text=True,timeout=60)
+                (OUT/"live-decode-log.txt").write_text(check.stdout+check.stderr)
+                print(check.stdout,flush=True)
+                report["live_binder_verified"]=check.returncode==0
+            record("LIVE_QGE_BINDER_ATTEMPT_RECORDED")
+
     # Never claim boot based on a screen capture alone or a host package launch.
     # Read only the allowlisted private QGE PNGs; not Android screenshots.
     report["native_guest_frames"]=[]
@@ -250,6 +275,7 @@ def main():
     report["outcome"]="VISUAL_AND_UART_EVIDENCE_REQUIRES_REVIEW"
     record("BOOT_REQUIRES_INDEPENDENT_VISUAL_REVIEW")
     # The run captures observations, not a passing boot certification.
+    if not report.get("live_binder_verified"):raise RuntimeError("Live QGE Binder content not independently verified")
 try:
     main()
 except Exception as e:

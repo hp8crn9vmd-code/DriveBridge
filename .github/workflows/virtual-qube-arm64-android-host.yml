@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/virtual-qube-arm64-android-host.yml'
       - 'tools/qube-lab/boot-arm64-android-host.py'
+      - 'tools/qube-lab/source/arm64/DriveBridgeFrameLabService.java'
+      - 'tools/qube-lab/verify-live-qge.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +14,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/research/virtual-qube'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
     env:
       UPSTREAM_SHA: 7723b0feaab3b24a62b0c2da6959ce02adbd8f86
     steps:
@@ -91,11 +93,19 @@ jobs:
           printf '%s\n' 'nested-diagnostic: 4096 MiB, 4 vCPUs, 2D, TCG; phone baseline unchanged' > frontend-output/resource-profile.txt
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
           (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build actual DriveBridge debug consumer and instrumentation
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify and extract pinned Android 17 guest image
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-utils
+          sudo apt-get install -y --no-install-recommends qemu-utils ffmpeg python3-pil
           mkdir -p qube-arm64-android-host-evidence
           curl --fail --location --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' -o "$RUNNER_TEMP/arm64-lineage.zip" https://github.com/jqssun/android-lineage-qemu/releases/download/v2026.11.29/UTM-VM-lineage-24.0-20261129-jqssun-virtio_arm64only.zip
           python3 tools/qube-lab/prepare-arm64-guest.py "$RUNNER_TEMP/arm64-lineage.zip" "$RUNNER_TEMP/arm64-lineage" qube-arm64-android-host-evidence
@@ -117,7 +127,7 @@ jobs:
           disable-animations: true
           channel: stable
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 tools/qube-lab/boot-arm64-android-host.py frontend-output/QubeVM-DriveBridge-ARM64-guest-x86-host-LAB.apk "$RUNNER_TEMP/arm64-lineage"
+          script: /usr/bin/python3 tools/qube-lab/boot-arm64-android-host.py frontend-output/QubeVM-DriveBridge-ARM64-guest-x86-host-LAB.apk "$RUNNER_TEMP/arm64-lineage"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

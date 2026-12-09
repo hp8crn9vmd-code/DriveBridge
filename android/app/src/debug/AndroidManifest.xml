@@ -3,6 +3,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="com.drivebridge.lab.permission.READ_QGE"/>
+    <queries><package android:name="com.qubevm.main.lab"/></queries>
     <application>
         <service
             android:name=".BridgeService"

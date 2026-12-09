@@ -26,15 +26,18 @@ public final class DriveBridgeFrameLabService extends Service {
     private static final Object LOCK = new Object();
     private static long requestedAt = -1, publishedAt = -1, sequence;
     private static SharedMemory latest;
-    private static int width, height, stride;
+    private static int width, height, stride, nativeGeneration;
     private static Object owner;
 
-    public static void publish(Object activity, Bitmap bitmap) {
+    public static void publish(Object activity, Bitmap bitmap, int generation) {
         if (bitmap == null || bitmap.isRecycled() || bitmap.getConfig() != Bitmap.Config.ARGB_8888) return;
         synchronized (LOCK) {
             final long now = SystemClock.elapsedRealtime();
             if (requestedAt < 0 || now-requestedAt > 1500 || (publishedAt >= 0 && now-publishedAt < 250)) return;
             int w=bitmap.getWidth(), h=bitmap.getHeight(), row=bitmap.getRowBytes();
+            if (latest!=null && owner==activity && generation==nativeGeneration && w==width && h==height) {
+                publishedAt=now; return;
+            }
             long bytes=(long)row*h;
             if (w<1 || h<1 || w>2048 || h>2048 || row<w*4 || bytes>16*1024*1024L) return;
             SharedMemory next=null;
@@ -46,7 +49,7 @@ public final class DriveBridgeFrameLabService extends Service {
                 if (!next.setProtect(OsConstants.PROT_READ)) throw new IllegalStateException("Cannot seal read-only frame");
                 if (latest != null) latest.close();
                 latest=next; next=null;
-                width=w;height=h;stride=row;owner=activity;publishedAt=now;
+                width=w;height=h;stride=row;owner=activity;publishedAt=now;nativeGeneration=generation;
                 sequence++;
             } catch (Exception e) {
                 android.util.Log.w("DriveBridgeFrameLab","Frame publication failed",e);

@@ -216,6 +216,7 @@ if abi == "x86_64" and guest_preset == "arm64":
     anchor = '    <application android:label="@string/app_name">'
     assert m.count(anchor) == 1
     m = m.replace(anchor, '''    <permission android:name="com.drivebridge.lab.permission.READ_QGE" android:protectionLevel="signature"/>
+    <queries><package android:name="com.headswap.desk"/></queries>
     <application android:label="@string/app_name">
         <service android:name="com.max2idea.android.qube.main.DriveBridgeFrameLabService"
             android:exported="true" android:permission="com.drivebridge.lab.permission.READ_QGE"/>''', 1)
@@ -230,7 +231,7 @@ if abi == "x86_64" and guest_preset == "arm64":
     text = text.replace(old, old + """
         if (generation != 0 && "com.qubevm.main.lab".equals(getPackageName())
                 && "DriveBridge Android 17 ARM64 LAB".equals(MachineController.getInstance().getMachineName())) {
-            DriveBridgeFrameLabService.publish(this, frameBitmap);
+            DriveBridgeFrameLabService.publish(this, frameBitmap, generation);
         }""", 1)
     a = "        lastGfxGeneration = generation;\n        mSurface.postInvalidate();"
     assert text.count(a) == 1
