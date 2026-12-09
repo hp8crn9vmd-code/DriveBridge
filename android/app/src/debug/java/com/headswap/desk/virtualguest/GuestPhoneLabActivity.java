@@ -339,11 +339,42 @@ public final class GuestPhoneLabActivity extends Activity {
                         require(qmp.object("query-status").getBoolean("running"),"Guest did not enter running state");
                         say("Native VM running (2 GiB / 2 vCPUs). Preview only; Android boot not verified.");
                         int generation=0;
-                        // Bound one foreground session to 20 minutes. Do not infer Android
-                        // readiness from an animation or an active QMP connection.
-                        long until=SystemClock.elapsedRealtime()+1200000L;
+                        // Keep the phone observation bounded, but don't stop a
+                        // late-booting guest just as its framework becomes ready.
+                        // First boot writes UART in the private disk directory;
+                        // resumed boots write a fresh UART in their runtime.
+                        File uart=new File(resume?runtime:files,"guest-uart.log");
+                        long started=SystemClock.elapsedRealtime();
+                        long until=started+1200000L;
+                        long offset=0L;
+                        String trailing="";
+                        boolean bootActionSeen=false;
+                        java.util.regex.Pattern bootAction=java.util.regex.Pattern.compile(
+                            "^\\[\\s*\\d+(?:\\.\\d+)?\\].*init: processing action \\(sys\\.boot_completed=1\\) from ");
+
                         while(!stop.get() && SystemClock.elapsedRealtime()<until && binder.isBinderAlive()){
                             require(qmp.object("query-status").getBoolean("running"),"Guest no longer running");
+                            if(!bootActionSeen && uart.isFile()){
+                                try(RandomAccessFile log=new RandomAccessFile(uart,"r")){
+                                    require(log.length()>=offset,"Guest UART unexpectedly truncated");
+                                    log.seek(offset);
+                                    int count=(int)Math.min(1024L*1024,log.length()-offset);
+                                    if(count>0){
+                                        byte[] chunk=new byte[count];log.readFully(chunk);offset+=count;
+                                        String[] lines=(trailing+new String(chunk,StandardCharsets.UTF_8)).split("\\n",-1);
+                                        trailing=lines[lines.length-1];
+                                        if(trailing.length()>4096)trailing=trailing.substring(trailing.length()-4096);
+                                        for(int line=0;line<lines.length-1;line++){
+                                            if(bootAction.matcher(lines[line]).find()){
+                                                bootActionSeen=true;
+                                                until=Math.min(started+2100000L,Math.max(until,SystemClock.elapsedRealtime()+600000L));
+                                                say("Android boot action observed. Continuing bounded preview; usable Home not verified.");
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                             Tap tap=pendingTap.getAndSet(null);
                             if(tap!=null && tap.generation==generation &&
                                     SystemClock.elapsedRealtime()-tap.time<=2000 && !stop.get()){
