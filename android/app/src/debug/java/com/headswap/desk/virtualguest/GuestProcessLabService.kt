@@ -40,6 +40,7 @@ class GuestProcessLabService : Service() {
                             android.util.Log.e("GuestProcessLab","Native loop failed",failure)
                         } finally {
                             // QEMU is never reused in the same process after cleanup.
+                            android.util.Log.i("GuestProcessLab","NATIVE_WORKER_EXIT pid="+Process.myPid())
                             Process.killProcess(Process.myPid())
                         }
                     },"guest-native-loop-lab").start()

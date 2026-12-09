@@ -51,7 +51,7 @@ internal object GuestProcessProbe {
             reply.enforceNoDataAvail()
         } finally {data.recycle();reply.recycle()}
     }
-    private fun verifyNativeLoop(binder:IBinder, context:Context) {
+    private fun verifyNativeLoop(binder:IBinder, context:Context, evidence:Bundle) {
         val data=Parcel.obtain()
         val reply=Parcel.obtain()
         val socketPath=try {
@@ -76,14 +76,20 @@ internal object GuestProcessProbe {
             val input=qmp.inputStream.bufferedReader()
             val output=qmp.outputStream.bufferedWriter()
             fun receive():org.json.JSONObject=org.json.JSONObject(checkNotNull(input.readLine()))
-            check(receive().has("QMP"))
+            val greeting=receive()
+            check(greeting.has("QMP"))
+            evidence.putString("qmpStage","GREETING_RECEIVED")
+            evidence.putString("qmpGreeting",greeting.toString())
             fun command(name:String,id:Int):org.json.JSONObject {
-                output.write(org.json.JSONObject().put("execute",name).put("id",id).toString()+"\n")
+                evidence.putString("qmpStage","SENT_"+name)
+                output.write(org.json.JSONObject().put("execute",name).put("id",id).toString()+"\r\n")
                 output.flush()
                 repeat(30) {
                     val msg=receive()
                     if(msg.optInt("id",-1)==id) {
+                        evidence.putString("qmpLastReply",msg.toString())
                         check(!msg.has("error")) {msg.toString()}
+                        evidence.putString("qmpStage","ACK_"+name)
                         return msg
                     }
                 }
@@ -122,10 +128,11 @@ internal object GuestProcessProbe {
                 val died=CountDownLatch(1)
                 binder.linkToDeath({died.countDown()},0)
                 if(requireNative) {
-                    verifyNativeLoop(binder,context)
+                    verifyNativeLoop(binder,context,result)
                     result.putString("nativeLoop","QMP_11_1_3_PRELAUNCH_QUIT_VERIFIED")
                 } else transact(binder,true)
                 check(died.await(15,TimeUnit.SECONDS) && !binder.isBinderAlive)
+                if(requireNative) check(java.io.File(context.cacheDir,"native-loop-lab/native-clean-return.txt").readText()=="VM shutdown\n") { "Native clean return not confirmed" }
                 check(Process.myPid()==hostPid && Process.myUid()==hostUid)
             }
             Connection(context).use { connection ->
