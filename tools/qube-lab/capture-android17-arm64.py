@@ -178,6 +178,20 @@ def input_guest_observation(stage):
         entry["reason"]=str(exc)[:300]
     return entry
 
+def reviewed_anr_match(signature):
+    return {
+        ("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
+         "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("systemui",463,466),
+        # Run 22: artifact 16285775380, identical regions in frames 15,20,30,60,90.
+        ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+         "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff"):("system_process",463,449),
+    }.get(tuple(signature))
+
+def reviewed_xvfb_rectangle(size,bbox):
+    # Content fallback is valid only for the exact isolated run-22 geometry.
+    return tuple(size)==(2560,1440) and bbox==(960,480,2240,1280)
+
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -401,13 +415,14 @@ with (out/"qemu.log").open("wb") as log:
                             # signatures below. Never send host desktop input.
                             with Image.open(png) as frame:
                                 bbox=frame.convert("RGB").getbbox()
+                                frame_size=frame.size
                             report["welcome_input"]["last_content_bbox"]=bbox
-                            if bbox==(960,480,2240,1280):
+                            if reviewed_xvfb_rectangle(frame_size,bbox):
                                 capture_box=bbox
                                 report["welcome_input"]["window_locator"]="reviewed_isolated_xvfb_content"
                                 def welcome_shot():
                                     screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
-                                    if screen.size!=(2560,1440) or screen.getbbox()!=capture_box:
+                                    if not reviewed_xvfb_rectangle(screen.size,screen.getbbox()) or screen.getbbox()!=capture_box:
                                         raise RuntimeError("Reviewed isolated guest rectangle changed")
                                     return screen.crop(capture_box)
                     if welcome_shot is not None:
@@ -420,15 +435,9 @@ with (out/"qemu.log").open("wb") as log:
                         # or treat an ANR as proof of healthy boot.
                         anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
                                            for r in ((385,345,670,385),(388,445,525,488)))
-                        reviewed_anr={
-                            ("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
-                             "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("systemui",463,466),
-                            # Run 22 artifact 16285775380, identical regions in frames 15,20,30,60,90.
-                            ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
-                             "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff"):("system_process",463,449),
-                        }
-                        if anr_signature in reviewed_anr:
-                            anr_kind,wait_x,wait_y=reviewed_anr[anr_signature]
+                        match=reviewed_anr_match(anr_signature)
+                        if match is not None:
+                            anr_kind,wait_x,wait_y=match
                             report["systemui_anr"]["kind"]=anr_kind
                             report["systemui_anr"]["region_sha256"]=list(anr_signature)
                             report["systemui_anr"]["observed"]=True
