@@ -225,6 +225,7 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             welcome_enabled=os.environ.get("DB_ARM64_WELCOME_INPUT")=="1"
             report["welcome_input"]={"status":"not_attempted" if welcome_enabled else "disabled"}
+            report["systemui_anr"]={"observed":False,"wait_attempted":False}
             report["observations"]=[]
             report["qemu_machine"]=machine
             report["cpu_model"]=cpu
@@ -276,9 +277,11 @@ with (out/"qemu.log").open("wb") as log:
                     windows=subprocess.run(["xdotool","search","--onlyvisible","--name",
                         "^QEMU \\(DriveBridge ARM64 Android 17 LAB(-0)?\\)$"],
                         capture_output=True,text=True,timeout=5).stdout.split()
+                    report["welcome_input"]["visible_qemu_windows"]=len(windows)
                     if len(windows)==1:
                         win=windows[0]
                         geometry=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                        report["welcome_input"]["last_window_geometry"]=geometry
                         fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
                         if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
                             x,y,width,height=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
@@ -289,6 +292,25 @@ with (out/"qemu.log").open("wb") as log:
                                     return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
                                                  for r in ((45,665,660,740),(1028,635,1238,741)))
                                 before=welcome_shot()
+                                # Exact System UI ANR dialog from artifact 16268409155, reviewed
+                                # on frames 14,45,90. Acknowledge Wait once; never close System UI
+                                # or treat an ANR as proof of healthy boot.
+                                anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
+                                                   for r in ((385,345,670,385),(388,445,525,488)))
+                                if anr_signature==("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
+                                                   "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):
+                                    report["systemui_anr"]["observed"]=True
+                                    if not report["systemui_anr"]["wait_attempted"]:
+                                        before.save(out/"systemui-anr-before-wait.png")
+                                        report["systemui_anr"]["wait_attempted"]=True
+                                        save()
+                                        subprocess.run(["xdotool","windowfocus",win],check=True,timeout=5)
+                                        subprocess.run(["xdotool","mousemove","--window",win,"463","466","click","1"],check=True,timeout=5)
+                                        print("ARM64_SYSTEMUI_ANR_WAIT_SENT",flush=True)
+                                        time.sleep(10)
+                                        before=welcome_shot()
+                                        before.save(out/"systemui-anr-after-wait.png")
+                                        save()
                                 expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
                                           "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
                                 if welcome_hashes(before)==expected:

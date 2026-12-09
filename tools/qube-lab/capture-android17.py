@@ -134,6 +134,8 @@ with (out/"qemu.log").open("wb") as log:
                         if (button,title) in {
                             ("c14866f3ff88aa801e360b3a8325c02e6bf24730f862f53d8c8892cc9952acaf","76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"),
                             ("7062c2a2369413e6436b713c80f8e4577bfe2cc15fdca689afc6ee9e3ee92a56","b0ffbfdb5a97be516c301366f30fa9a790250f08eecf3d5000b488ff6af12d7e"),
+                            # Same reviewed welcome screen, three matching captures from artifact 16268328869.
+                            ("1ae3b0e72877951452c2be3ad2490c56125a99f432b9fb39d7b9ae92ba8070b0","b0ffbfdb5a97be516c301366f30fa9a790250f08eecf3d5000b488ff6af12d7e"),
                             # Eleven independently inspected frames from artifact 16251675054.
                             ("ed4d21ab195abb3f42ae5a863bacd4d16d1c17243e9a96fcac202807294dfc36","76bb1430b416710993efa658cb085d251941550a68c09eba6b588433f6a6f8c0"),
                         }:

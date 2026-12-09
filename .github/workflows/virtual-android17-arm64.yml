@@ -16,7 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 65
     env:
-      DB_GUEST_ADB_PROBE: "1"
+      # Isolate setup responsiveness from the restricted ADB trade-in transport.
+      DB_GUEST_ADB_PROBE: "0"
       DB_ARM64_PROFILE: "diagnostic"
       DB_ARM64_GRAPHICS: "virgl-software-host"
       LIBGL_ALWAYS_SOFTWARE: "1"
