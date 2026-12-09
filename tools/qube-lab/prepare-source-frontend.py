@@ -116,6 +116,14 @@ if guest_preset == "arm64":
             paramsList.add("virtio-rng-pci");
             paramsList.add("-device");
             paramsList.add("virtio-serial");
+            // Per-run guest UART, private to this LAB. No external listener.
+            // Never add it to the user's ordinary VM profiles.
+            java.io.File disk = new java.io.File(getDriveFilePath(getMachine().getHdaImagePath()));
+            java.io.File serial = new java.io.File(disk.getParentFile(),
+                    "guest-uart-" + System.nanoTime() + ".log");
+            if (serial.exists()) throw new IllegalStateException("Guest UART path collision");
+            paramsList.add("-serial");
+            paramsList.add("file:" + serial.getAbsolutePath());
         }
         addAccelerationOptions(paramsList);"""
     assert s.count(a) == 1

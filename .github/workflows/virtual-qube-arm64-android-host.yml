@@ -12,7 +12,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/research/virtual-qube'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     env:
       UPSTREAM_SHA: 7723b0feaab3b24a62b0c2da6959ce02adbd8f86
     steps:

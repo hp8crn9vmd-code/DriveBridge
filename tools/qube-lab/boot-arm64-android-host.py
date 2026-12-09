@@ -177,17 +177,50 @@ def main():
         except (subprocess.SubprocessError,ET.ParseError):
             pass
         time.sleep(3)
-    for i in range(16):
+    # Preserve only the named guest UART, not the host's general private files.
+    # The APK is debug-only and the host is an authorized disposable emulator.
+    report["guest_serial_samples"] = []
+    report["frame_hashes"] = []
+    started=time.monotonic()
+    for i in range(60):
         time.sleep(30)
         capture("guest-%02d"%i)
-        if i in (0,3,15):
+        png=OUT/("guest-%02d.png"%i)
+        if png.is_file():
+            report["frame_hashes"].append({"frame":i,"sha256":hashlib.sha256(png.read_bytes()).hexdigest(),
+                                           "elapsed_seconds":round(time.monotonic()-started,2)})
+        if i in (0,5,10,20,30,40,50,59):
+            entry={"frame":i}
+            try:
+                directory="files/drivebridge-arm64-guest"
+                files=adb("shell","run-as",PKG,"ls",directory,timeout=10).splitlines()
+                matches=[x for x in files if re.fullmatch(r"guest-uart-\d+\.log",x)]
+                if len(matches)!=1:
+                    raise RuntimeError("Expected exactly one guest UART; found "+str(len(matches)))
+                data=subprocess.run(["adb","exec-out","run-as",PKG,"tail","-c","524288",directory+"/"+matches[0]],
+                                    check=True,capture_output=True,timeout=20).stdout
+                name="guest-uart-%02d.log"%i
+                (OUT/name).write_bytes(data)
+                entry.update(file=name,bytes=len(data))
+                # Host app memory only; no general device app inventory.
+                memory=adb("shell","dumpsys","meminfo",PKG,timeout=20)
+                summary=[line.strip() for line in memory.splitlines() if "TOTAL PSS:" in line or "TOTAL RSS:" in line]
+                entry["host_app_memory"]=summary
+                print("GUEST_UART_SAMPLE",i,len(data),flush=True)
+            except (RuntimeError,subprocess.SubprocessError) as e:
+                entry["error"]=str(e)[:300]
+                print("GUEST_UART_UNAVAILABLE",i,flush=True)
+            report["guest_serial_samples"].append(entry)
+            (OUT/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+        if i in (0,3,15,30,59):
             try:
                 (OUT/("guest-%02d-ui.txt"%i)).write_text("\n".join(sorted({n.get("text","")[:160]+" "+n.get("resource-id","") for n in nodes() if n.get("text") or n.get("resource-id")}))+"\n")
             except (subprocess.SubprocessError,ET.ParseError):
                 pass
         print("GUEST_FRAME_CAPTURED_FOR_REVIEW",i,flush=True)
     # Never claim boot based on a screen capture alone or a host package launch.
-    report["outcome"]="VISUAL_EVIDENCE_REQUIRES_REVIEW"
+    report["distinct_screenshot_hashes"]=len({f["sha256"] for f in report["frame_hashes"]})
+    report["outcome"]="VISUAL_AND_UART_EVIDENCE_REQUIRES_REVIEW"
     record("BOOT_REQUIRES_INDEPENDENT_VISUAL_REVIEW")
     # The run captures observations, not a passing boot certification.
 try:
