@@ -218,17 +218,22 @@ def reviewed_language_target(frame):
 
 
 def reviewed_offline_setup_target(frame):
-    # Artifact 16325066685: Internet heading, Skip, and disabled Next.
+    # Artifacts 16325066685 and 16325704567: Internet heading and both reviewed button layouts.
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
-    regions = ((40,104,225,160), (668,695,955,771), (955,695,1240,771))
-    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
-    if signature == (
-        "06ab12292f126b53d05708efd7952314e3336b30316077542f59b378b379e553",
-        "ea73fc3aca9ac87198431b2ecd881e25ad602abf3fde611ee653aaa6a9629966",
-        "ae5004aeb0077bfee35d50913905d8349ce1cc06a67307a69ddbfceef52a94ae",
+    heading = hashlib.sha256(frame.crop((40,104,225,160)).tobytes()).hexdigest()
+    if heading != "06ab12292f126b53d05708efd7952314e3336b30316077542f59b378b379e553":
+        return None
+    for y, skip, next_disabled in (
+        (732, "ea73fc3aca9ac87198431b2ecd881e25ad602abf3fde611ee653aaa6a9629966",
+              "ae5004aeb0077bfee35d50913905d8349ce1cc06a67307a69ddbfceef52a94ae"),
+        (764, "4ec896897b63323be8f70d50ad33bb87e578df79596e4dac1ed45dca17d9f1a4",
+              "c93aeec3c1f6debec06fb5cea30e172758ae418b54086a049ff66d46dc39c533"),
     ):
-        return 813, 732
+        regions = ((668,y-37,955,y+39), (955,y-37,1240,y+39))
+        signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
+        if signature == (skip, next_disabled):
+            return 813, y
     return None
 
 
@@ -600,6 +605,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Persistent ARM64 welcome visual change candidate not observed")
             if language_enabled and report["language_input"]["status"]!="input_sent_visual_review_required":
                 raise RuntimeError("Reviewed ARM64 language screen not observed")
+            if offline_enabled and report["offline_setup_input"]["status"]!="input_sent_visual_review_required":
+                raise RuntimeError("Reviewed ARM64 offline setup screen not acted on")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})

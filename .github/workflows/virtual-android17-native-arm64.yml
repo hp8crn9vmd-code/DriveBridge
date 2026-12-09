@@ -21,7 +21,7 @@ jobs:
       DB_ARM64_PROFILE: "diagnostic"
       DB_ARM64_GRAPHICS: "virgl-software-host"
       LIBGL_ALWAYS_SOFTWARE: "1"
-      DB_ARM64_SAMPLES: "31"
+      DB_ARM64_SAMPLES: "41"
       DB_ARM64_ACCEL: "auto-native"
       DB_ARM64_WELCOME_INPUT: "1"
       DB_ARM64_LANGUAGE_INPUT: "1"
