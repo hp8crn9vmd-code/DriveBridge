@@ -62,6 +62,7 @@ with (out/"qemu.log").open("wb") as log:
             report["capture_errors"]=[]
             report["observations"]=[]
             report["input_test"]={"status":"not_attempted"}
+            report["language_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -144,11 +145,47 @@ with (out/"qemu.log").open("wb") as log:
                             report["input_test"]["status"]="input_sent_visual_review_required"
                             print("GUEST_INPUT_EVIDENCE_CAPTURED",flush=True)
                             save()
+                # Independently reviewed stable Language page and English (United States)
+                # row from artifact 16253355363. Require both regions and the actual
+                # unique QEMU window geometry before issuing one click.
+                if (report["input_test"]["status"]=="input_sent_visual_review_required" and
+                    report["language_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geom=out/"window-geometry.txt"
+                    geometry=geom.read_text() if geom.exists() else ""
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        current=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        def language_hashes(im):
+                            return (hashlib.sha256(im.crop((45,100,310,180)).tobytes()).hexdigest(),
+                                    hashlib.sha256(im.crop((670,110,1220,180)).tobytes()).hexdigest())
+                        candidate=language_hashes(current)
+                        report["language_test"]["last_candidate"]=list(candidate)
+                        if candidate==("dce54259c1e29a1b59c6a013f597af26e0281ba7d6a962b18c5c8f894caf26ac",
+                                       "2a1929039e071d85b3c95e2dc380cdc2c5d78009fe220969c1ed6bf35ee24360"):
+                            current.save(out/"before-language.png")
+                            report["language_test"]={"status":"language_matched","frame":i,"selection":"English (United States)","after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"850","145","click","1"],check=True,timeout=5)
+                            report["language_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_ENGLISH_LANGUAGE_CLICK_SENT",flush=True)
+                            for seconds in (3,10,20):
+                                time.sleep(seconds)
+                                observed=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                                filename=f"after-language-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["language_test"]["after_frames"].append({"file":filename,"language_regions_changed":language_hashes(observed)!=candidate})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
             if not any(f["welcome_regions_changed"] for f in report["input_test"].get("frame_changes",[])):
                 raise RuntimeError("No observed change in welcome regions after input")
+            if report["language_test"]["status"]=="not_attempted":
+                raise RuntimeError("No verified Language match; English selection not attempted")
+            if not any(f["language_regions_changed"] for f in report["language_test"].get("after_frames",[])):
+                raise RuntimeError("No observed change in language regions after input")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
