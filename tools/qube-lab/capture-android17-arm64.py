@@ -57,10 +57,28 @@ if requested_accel=="auto-native":
 cpu="host" if accel=="kvm" else "cortex-a76"
 accel_arg="kvm" if accel=="kvm" else "tcg,tb-size=1024,thread=multi"
 print("ARM64_HOST_ACCELERATION",host_arch,accel,kvm_probe,flush=True)
+graphics=os.environ.get("DB_ARM64_GRAPHICS","2d")
+if graphics not in ("2d","virgl-software-host"):
+    raise RuntimeError("Unknown ARM64 graphics mode")
+gpu="virtio-gpu-pci"
+display="sdl,gl=off"
+if graphics=="virgl-software-host":
+    # Disposable, trusted pinned guest; no physical GPU passthrough.
+    # Force the Linux host renderer to software, not the Android guest.
+    if os.environ.get("LIBGL_ALWAYS_SOFTWARE")!="1":
+        raise RuntimeError("VirGL LAB requires host software rendering")
+    supported=subprocess.run(["qemu-system-aarch64","-device","help"],
+                             capture_output=True,text=True,check=True,timeout=15)
+    (out/"qemu-device-list.txt").write_text(supported.stdout+supported.stderr)
+    if '"virtio-gpu-gl-pci"' not in supported.stdout+supported.stderr:
+        raise RuntimeError("Requested VirGL PCI device not available")
+    gpu="virtio-gpu-gl-pci"
+    display="sdl,gl=on"
+print("ARM64_GRAPHICS_PROFILE",graphics,gpu,display,flush=True)
 cmd=["qemu-system-aarch64","-machine",machine,"-cpu",cpu,
      "-accel",accel_arg,"-smp",str(vcpus),"-m",str(memory_mib),
      "-name","DriveBridge ARM64 Android 17 LAB",
-     "-device","virtio-gpu-pci","-display","sdl,gl=off",
+     "-device",gpu,"-display",display,
      "-device","qemu-xhci,id=usb-bus","-device","usb-tablet,bus=usb-bus.0",
      "-device","usb-mouse,bus=usb-bus.0","-device","usb-kbd,bus=usb-bus.0",
      "-device","virtio-serial","-device","virtio-rng-pci","-nic","none",
@@ -101,6 +119,9 @@ report={"scope":"Linux host ARM64 guest experiment; not Android phone host proof
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
         "memory_mib":memory_mib,"vcpus":vcpus,"resource_profile":profile,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":accel.upper(),"network":"none","frames":[],"boot_verified":False}
 report["network"]="restricted user-mode; loopback-only ADB forward" if probe_enabled else "none"
+report["graphics_profile"]=graphics
+report["graphics_device_requested"]=gpu
+report["graphics_display_requested"]=display
 report["adb_observations"]=[]
 report["adb_server_status"]="not_requested" if not probe_enabled else "pending"
 def probe_guest(i):
@@ -269,7 +290,12 @@ with (out/"qemu.log").open("wb") as log:
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
         serial=out/"serial.log"
         if serial.is_file():
-            report["serial_boot_diagnostics"]=summarize(serial.read_text(errors="replace"))
+            serial_text=serial.read_text(errors="replace")
+            report["serial_boot_diagnostics"]=summarize(serial_text)
+            graphics_lines=[line for line in serial_text.splitlines() if "[drm] features:" in line or "[drm] number of cap sets:" in line]
+            report["graphics_guest_observations"]=graphics_lines
+            (out/"guest-graphics-features.txt").write_text("\n".join(graphics_lines)+"\n")
+            print("ARM64_GRAPHICS_GUEST_OBSERVATIONS",json.dumps(graphics_lines),flush=True)
             print("ARM64_SERIAL_BOOT_DIAGNOSTICS",json.dumps(report["serial_boot_diagnostics"]),flush=True)
         report["actual_elapsed_seconds"]=round(time.monotonic()-started,2)
         p=pathlib.Path("/sys/fs/cgroup/cpu.stat")

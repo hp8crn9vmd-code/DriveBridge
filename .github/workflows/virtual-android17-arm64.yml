@@ -17,7 +17,9 @@ jobs:
     timeout-minutes: 65
     env:
       DB_GUEST_ADB_PROBE: "1"
-      DB_ARM64_PROFILE: "scheduler-ab"
+      DB_ARM64_PROFILE: "diagnostic"
+      DB_ARM64_GRAPHICS: "virgl-software-host"
+      LIBGL_ALWAYS_SOFTWARE: "1"
       DB_ARM64_SAMPLES: "91"
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +28,7 @@ jobs:
       - name: Install ARM64 software emulation host tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil adb
+          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil adb libgl1-mesa-dri mesa-utils
           mkdir -p android17-arm64-evidence
           qemu-system-aarch64 --version > android17-arm64-evidence/qemu-version.txt
           command -v adb
@@ -55,6 +57,8 @@ jobs:
           printf '%s\n' 'AAVMF native variable store; GICv3; highmem follows resource profile; TCG' > android17-arm64-evidence/boot-profile.txt
           printf 'Resource profile: %s\n' "$DB_ARM64_PROFILE" >> android17-arm64-evidence/boot-profile.txt
           sha256sum "$code" "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" "$RUNNER_TEMP/AAVMF_VARS.fd" > android17-arm64-evidence/firmware-sha256.txt
+          xvfb-run -a -s '-screen 0 1280x720x24' glxinfo -B | tee android17-arm64-evidence/host-renderer.txt
+          grep -Ei 'llvmpipe|softpipe|software rasterizer' android17-arm64-evidence/host-renderer.txt
           xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code" "$RUNNER_TEMP/AAVMF_VARS.fd"
       - uses: actions/upload-artifact@v4
         if: always()
