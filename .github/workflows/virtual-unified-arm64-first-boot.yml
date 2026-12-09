@@ -23,6 +23,10 @@ jobs:
         with:
           packages: platform-tools
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          # Run 9 restored no dependency cache: the action defaults to read-only
+          # on non-default branches. Permit cache saves only on this trusted branch.
+          cache-read-only: ${{ github.ref != 'refs/heads/work/unified-arm64-first-boot' || github.event_name == 'pull_request' }}
       - name: Stage pinned native inputs only in disposable build directory
         run: |
           set -euo pipefail
@@ -40,9 +44,22 @@ jobs:
           set -euo pipefail
           logs="$RUNNER_TEMP/unified-arm64-build-logs"
           mkdir -p "$logs"
+          # A populated dependency cache can satisfy the entire build without
+          # contacting Maven Central. Fall back online only for a cache miss.
+          if test -d "$HOME/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-gradle-plugin/2.4.20"; then
+            if ./gradlew --offline --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$logs/offline.log"; then
+              echo "GRADLE_OFFLINE_BUILD_SUCCESS"
+              exit 0
+            fi
+            if ! grep -Eq 'No cached (version|resource)|not available for offline mode|available in offline mode' "$logs/offline.log" ||
+               grep -Eq 'Compilation error|Dependency verification failed|^e: |error: ' "$logs/offline.log"; then
+              exit 1
+            fi
+            echo "GRADLE_CACHE_INCOMPLETE_ONLINE_BUILD_REQUIRED"
+          fi
           for attempt in 1 2 3; do
             log="$logs/attempt-$attempt.log"
-            if ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
+            if ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log"; then
               exit 0
             fi
             # Retry only dependency-transfer throttling from the unchanged Maven source.
@@ -61,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/qube-lab/verify-unified-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk guest-native-evidence/inventory.json guest-native-evidence/unified-apk-native-inventory.json
-      # Run 9: retain the verified hvc topology and observe ten minutes after a real boot action.
+      # Run 10: retry the unchanged Run 9 runtime after dependency-cache repair.
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
