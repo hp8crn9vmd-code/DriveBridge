@@ -6,6 +6,7 @@
     <uses-permission android:name="com.drivebridge.lab.permission.READ_QGE"/>
     <queries><package android:name="com.qubevm.main.lab"/></queries>
     <application>
+        <service android:name=".virtualguest.GuestProcessLabService" android:exported="false" android:process=":guest_vm_lab"/>
         <service
             android:name=".BridgeService"
             android:exported="false"
