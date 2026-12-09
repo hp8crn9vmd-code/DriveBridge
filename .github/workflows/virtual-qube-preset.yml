@@ -23,7 +23,7 @@ jobs:
           run-id: 48140755601
           name: QubeVM-DriveBridge-source-frontend-LAB
           path: compiled
-      - name: Verify compiled lab APK and full Android 13 engine baseline
+      - name: Verify compiled lab APK and full Android 13 engine baseline (same-version modal correction)
         run: |
           set -euo pipefail
           python3 -m py_compile tools/qube-lab/boot-compiled-preset.py
