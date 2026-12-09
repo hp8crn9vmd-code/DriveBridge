@@ -8,6 +8,26 @@
     <application android:label="${dbPhoneVmLabel}" tools:replace="android:label">
         <activity android:name=".dex.DexSetupActivity" android:enabled="${dbNormalEntryEnabled}"
             tools:replace="android:enabled"/>
+        <!-- Keep the ordinary externally callable host endpoints inactive in the
+             side-by-side VM package. Normal debug builds keep their defaults. -->
+        <activity android:name=".desktop.AndroidDesktopActivity"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <activity android:name=".desktop.DriveDeckFullscreenActivity"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <provider android:name=".dex.VdmHostProvider"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <provider android:name="rikka.shizuku.ShizukuProvider"
+            android:enabled="${dbNormalEntryEnabled}" tools:replace="android:enabled"/>
+        <service android:name=".cluster.ClusterNavigationListener"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <service android:name=".embed.EmbeddedDisplayService"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <service android:name=".dex.DelegatedDesktopService"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <service android:name=".dex.PhonePairingService"
+            android:enabled="${dbNormalEntryEnabled}"/>
+        <receiver android:name=".ui.StopReceiver"
+            android:enabled="${dbNormalEntryEnabled}"/>
         <!-- Separate explicit LAB launcher; ignores all externally supplied document URIs. -->
         <activity android:name=".virtualguest.GuestArm64ImportActivity"
             android:exported="true" android:label="DriveBridge Import LAB"
