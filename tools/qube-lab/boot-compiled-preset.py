@@ -155,9 +155,28 @@ def main():
     capture("configuration")
     tap("id:startvm",seconds=45)
     record("QUBE_GUEST_START_REQUESTED")
+    # The previous run showed Android SystemUI immersive confirmation over every guest frame.
+    # Dismiss only this exact informational dialog, not unknown consent screens.
+    for _ in range(4):
+        try:
+            visible=nodes()
+            if any(n.get("text")=="Viewing full screen" for n in visible):
+                if not tap("Got it",seconds=8,optional=True):
+                    raise RuntimeError("Immersive confirmation present but button not identified")
+                record("HOST_IMMERSIVE_CONFIRMATION_DISMISSED")
+                capture("guest-unobstructed")
+                break
+        except (subprocess.SubprocessError,ET.ParseError):
+            pass
+        time.sleep(3)
     for i in range(14):
         time.sleep(45)
         capture("guest-%02d"%i)
+        if i in (0,3,13):
+            try:
+                (OUT/("guest-%02d-ui.txt"%i)).write_text("\n".join(sorted({n.get("text","")[:160]+" "+n.get("resource-id","") for n in nodes() if n.get("text") or n.get("resource-id")}))+"\n")
+            except (subprocess.SubprocessError,ET.ParseError):
+                pass
         print("GUEST_FRAME_CAPTURED_FOR_REVIEW",i,flush=True)
     # Never claim boot based on a screen capture alone or a host package launch.
     report["outcome"]="VISUAL_EVIDENCE_REQUIRES_REVIEW"
