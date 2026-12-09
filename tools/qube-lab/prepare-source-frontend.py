@@ -35,7 +35,7 @@ b = """    public boolean onOptionsItemSelected(final MenuItem item) {
                 && com.max2idea.android.qube.machine.DriveBridgeLabPreset.isAvailable(this)) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle("Prepare complete Android 13")
-                    .setMessage("Verify the fixed FOSS ISO and create a 2048 MB offline research VM. No existing VM will be overwritten.")
+                    .setMessage("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU. No existing VM will be overwritten.")
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(android.R.string.ok, (dialog, which) -> {
                         new Thread(() -> {

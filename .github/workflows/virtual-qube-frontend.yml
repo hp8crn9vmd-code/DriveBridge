@@ -4,6 +4,8 @@ on:
     branches: [research/virtual-qube]
     paths:
       - '.github/workflows/virtual-qube-frontend.yml'
+      - 'tools/qube-lab/source/DriveBridgeLabPreset.java'
+      - 'tools/qube-lab/prepare-source-frontend.py'
   workflow_dispatch:
 permissions:
   contents: read

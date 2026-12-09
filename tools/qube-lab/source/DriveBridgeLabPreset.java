@@ -46,7 +46,9 @@ public final class DriveBridgeLabPreset {
         QubeApplication.arch = Config.Arch.x86_64;
         QubeApplication.applyArchQuirks();
         Machine machine = new Machine(NAME, true);
-        machine.setMemory(2048);
+        // Explicit TCG CPU feature baseline; avoid the legacy implicit default.
+        machine.setCpu("max");
+        machine.setMemory(3072);
         machine.setCpuNum(2);
         machine.setEnableKVM(0);
         machine.setEnableMTTCG(1);
@@ -63,7 +65,7 @@ public final class DriveBridgeLabPreset {
         // Reload via the same persistence path as ordinary machine selection.
         controller.setStoredMachine(NAME);
         Machine saved = controller.getMachine();
-        if (saved == null || saved.getMemory() != 2048 || saved.getEnableKVM() != 0
+        if (saved == null || saved.getMemory() != 3072 || !"max".equals(saved.getCpu()) || saved.getEnableKVM() != 0
                 || !saved.isEnableCDROM() || !media.getAbsolutePath().equals(saved.getCdImagePath())
                 || !"CDROM".equals(saved.getBootDevice()) || !"None".equals(saved.getNetwork()))
             throw new IllegalStateException("Preset persistence verification failed");
