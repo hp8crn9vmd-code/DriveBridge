@@ -19,8 +19,49 @@ def summarize(log):
     oom=events(r"Out of memory|oom-kill|lowmemorykiller")
     io=events(r"EXT4-fs error|\bI/O error\b")
     after_first=[v for v in kills if v is not None and completed and completed[0] is not None and v>completed[0]]
+    # A start request alone may merely refer to an existing service. Count only
+    # confirmed new Zygote PIDs, and correlate them with an exact SIGKILL event.
+    def process_events(pattern):
+        result=[]
+        for line in lines:
+            match=re.search(pattern,line,re.I)
+            stamp=re.match(r"^\[\s*(\d+(?:\.\d+)?)\]",line)
+            if match and stamp:
+                result.append({"pid":int(match.group(1)),"seconds":float(stamp.group(1))})
+        return result
+    starts=process_events(r"init: \.\.\. started service 'zygote' has pid (\d+)\b")
+    killed=process_events(r"init: Service 'zygote' \(pid (\d+)\) received SIGKILL")
+    exits=process_events(r"init: Untracked process \(pid: (\d+) name: \(system_server\).*?\) exited with status \d+")
+    restarts=[]
+    for death in killed:
+        later=next((start for start in starts
+                    if start["seconds"]>death["seconds"] and start["pid"]!=death["pid"]),None)
+        if later:
+            restarts.append({"old_pid":death["pid"],"new_pid":later["pid"],
+                             "killed_seconds":death["seconds"],"new_start_seconds":later["seconds"],
+                             "restart_delay_seconds":round(later["seconds"]-death["seconds"],6)})
+    trace_only=events(r"\bComm: watchdog\b")
+    denials=events(r"avc:.*denied.*comm=\"watchdog\"")
+    if len(restarts)>=2:
+        state="REPEATED_FRAMEWORK_RESTARTS"
+    elif restarts:
+        state="FRAMEWORK_RESTART_OBSERVED"
+    elif killed or exits:
+        state="FRAMEWORK_EXIT_OBSERVED"
+    elif completed:
+        state="BOOT_ACTION_ONLY"
+    else:
+        state="BOOT_NOT_CONFIRMED"
     return {
         "serial_lines":len(lines),
+        "framework_state":state,
+        "zygote_process_starts":starts,
+        "zygote_killed_processes":killed,
+        "confirmed_framework_restarts":restarts,
+        "system_server_exit_events":exits,
+        "watchdog_access_denial_count":len(denials),
+        "watchdog_kernel_trace_count":len(trace_only),
+        "cause_verified":False,
         "boot_completed_action_seconds":completed,
         "zygote_sigkill_seconds":kills,
         "watchdog_trace_seconds":watchdog,
@@ -38,6 +79,32 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(d["boot_completed_action_seconds"],[100.2])
         self.assertEqual(d["zygote_kills_after_first_boot_action"],1)
         self.assertFalse(d["stable_boot_verified"])
+    def test_actual_unified_run5_event_sequence(self):
+        # Exact event forms observed in artifact 16306495435. No artificial boot pass.
+        log="\n".join([
+            "[ 120.670098][ T1] init: ... started service 'zygote' has pid 495",
+            "[ 128.827330][ T1] init: service 'zygote' requested start, but it is already running (flags: 4, pid: 495, started 8207ms ago)",
+            "[ 264.381225][ T1] init: Service 'zygote' (pid 495) received SIGKILL",
+            "[ 265.607879][ T1] init: ... started service 'zygote' has pid 1095",
+            "[ 424.481718][ T1] init: Service 'zygote' (pid 1095) received SIGKILL",
+            "[ 426.000000][ T1] init: ... started service 'zygote' has pid 1522",
+            "[ 940.711240][ T1] init: Untracked process (pid: 2207 name: (system_server) ppid: 1 pgrp: 2207 state: Z) exited with status 0",
+            "[ 947.148262][ T1] init: Service 'zygote' (pid 1522) received SIGKILL",
+            "[ 951.000000][ T1] init: ... started service 'zygote' has pid 2314",
+        ])
+        d=summarize(log)
+        self.assertEqual(d["framework_state"],"REPEATED_FRAMEWORK_RESTARTS")
+        self.assertEqual(len(d["confirmed_framework_restarts"]),3)
+        self.assertEqual(len(d["zygote_process_starts"]),4)
+        self.assertEqual(d["system_server_exit_events"],[{"pid":2207,"seconds":940.711240}])
+        self.assertFalse(d["cause_verified"])
+        self.assertFalse(d["stable_boot_verified"])
+    def test_denial_not_watchdog_kill(self):
+        d=summarize('[ 190.533922][ T225] type=1400 audit: avc: denied { read } for comm="watchdog"')
+        self.assertEqual(d["watchdog_access_denial_count"],1)
+        self.assertEqual(d["watchdog_kernel_trace_count"],0)
+        self.assertFalse(d["cause_verified"])
+        self.assertEqual(d["framework_state"],"BOOT_NOT_CONFIRMED")
     def test_mentions_not_events(self):
         d=summarize("init: parsing property sys.boot_completed=1\ninit: Command 'exec' action=sys.boot_completed=1")
         self.assertFalse(d["boot_action_observed"])
