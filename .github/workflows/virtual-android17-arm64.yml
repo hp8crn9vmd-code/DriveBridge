@@ -49,7 +49,7 @@ jobs:
           test -r "$template"
           test "$(stat -Lc %s "$code")" = "$(stat -Lc %s "$template")"
           cp "$template" "$RUNNER_TEMP/AAVMF_VARS.fd"
-          printf '%s\n' 'AAVMF native variable store; GICv3, highmem off; TCG' > android17-arm64-evidence/boot-profile.txt
+          printf '%s\n' 'AAVMF native variable store; GICv3; highmem follows resource profile; TCG' > android17-arm64-evidence/boot-profile.txt
           printf 'Resource profile: %s\n' "$DB_ARM64_PROFILE" >> android17-arm64-evidence/boot-profile.txt
           sha256sum "$code" "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" "$RUNNER_TEMP/AAVMF_VARS.fd" > android17-arm64-evidence/firmware-sha256.txt
           xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code" "$RUNNER_TEMP/AAVMF_VARS.fd"
