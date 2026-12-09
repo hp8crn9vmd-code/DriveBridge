@@ -4,6 +4,8 @@ on:
     branches: [research/virtual-qube]
     paths:
       - '.github/workflows/virtual-android17-arm64.yml'
+      - 'tools/qube-lab/capture-android17-arm64.py'
+      - 'tools/qube-lab/prepare-arm64-guest.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,29 +38,13 @@ jobs:
           test -r "$code"
           ls -lL /usr/share/AAVMF/ | tee android17-arm64-evidence/firmware-layout.txt
           stat -Lc 'Firmware code: %s bytes' "$code" | tee -a android17-arm64-evidence/firmware-layout.txt
-          # QEMU virt.flash1 requires exactly 64 MiB. Preserve the original
-          # verified UTM variable store and extend only a disposable copy.
-          python3 - "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" "$RUNNER_TEMP/AAVMF_VARS.fd" <<'PY'
-          import pathlib, sys
-          source, target = map(pathlib.Path, sys.argv[1:])
-          data = source.read_bytes()
-          size = 64 * 1024 * 1024
-          if not 0 < len(data) <= size:
-              raise RuntimeError(f"Unexpected source variable size: {len(data)}")
-          with target.open("xb") as f:
-              f.write(data)
-              # Erased NOR flash state, not an edit of existing UEFI records.
-              chunk = b"\xff" * (1024 * 1024)
-              remaining = size - len(data)
-              while remaining:
-                  n = min(remaining, len(chunk))
-                  f.write(chunk[:n])
-                  remaining -= n
-          assert target.stat().st_size == size
-          with target.open("rb") as f:
-              assert f.read(len(data)) == data
-          print(f"UEFI_VARS_COPY_EXPANDED {len(data)} -> {size}")
-          PY
+          # Use matching AAVMF firmware and its native variable-store layout.
+          # The pinned UTM variable store is kept unchanged as evidence.
+          template=/usr/share/AAVMF/AAVMF_VARS.fd
+          test -r "$template"
+          test "$(stat -Lc %s "$code")" = "$(stat -Lc %s "$template")"
+          cp "$template" "$RUNNER_TEMP/AAVMF_VARS.fd"
+          printf '%s\n' 'AAVMF native variable store; GICv3, highmem off; TCG' > android17-arm64-evidence/boot-profile.txt
           sha256sum "$code" "$RUNNER_TEMP/arm64-lineage/efi_vars.fd" "$RUNNER_TEMP/AAVMF_VARS.fd" > android17-arm64-evidence/firmware-sha256.txt
           xvfb-run -a -s '-screen 0 2560x1440x24' /usr/bin/python3 tools/qube-lab/capture-android17-arm64.py "$RUNNER_TEMP/arm64-lineage" "$code" "$RUNNER_TEMP/AAVMF_VARS.fd"
       - uses: actions/upload-artifact@v4
