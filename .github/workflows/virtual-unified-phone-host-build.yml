@@ -1,0 +1,31 @@
+name: Unified DriveBridge ARM64 phone host build LAB
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.ref == 'refs/heads/work/unified-arm64-first-boot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile and verify native ARM64 host package in disposable checkout
+        run: bash tools/qube-lab/build-unified-phone-host.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unified-arm64-phone-host-build-evidence-only
+          path: guest-arm64-host-build-evidence/
+          if-no-files-found: warn
+          retention-days: 7
