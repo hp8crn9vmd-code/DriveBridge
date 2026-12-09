@@ -51,6 +51,8 @@ def validate_after(before, guest, boot, digests, marker):
     require(before.get("phase") == "prepared", "Invalid prepare evidence")
     require(before["guest"]["fingerprint"] == guest["fingerprint"] and before["guest"]["abi"] == guest["abi"],
             "Guest identity changed")
+    require(before["guest"].get("selinux") == guest.get("selinux") == "Enforcing",
+            "Guest SELinux enforcement must be observed on both boots")
     require(BOOT.fullmatch(before["boot_id"]) is not None and BOOT.fullmatch(boot) is not None,
             "Invalid boot IDs")
     require(before["boot_id"] != boot, "Kernel did not restart")
@@ -110,7 +112,7 @@ def execute(args):
 
 class Tests(unittest.TestCase):
     def setUp(self):
-        self.guest={"fingerprint":"pin","abi":"arm64-v8a"}
+        self.guest={"fingerprint":"pin","abi":"arm64-v8a","selinux":"Enforcing"}
         self.boot="11111111-1111-1111-1111-111111111111"
         self.new="22222222-2222-2222-2222-222222222222"
         self.packages={pkg:digest for pkg,digest,_ in runtime.APKS}
@@ -132,6 +134,13 @@ class Tests(unittest.TestCase):
         with self.assertRaises(RuntimeError): self.check(guest={"fingerprint":"other","abi":"arm64-v8a"})
     def test_unprepared_report_rejected(self):
         with self.assertRaises(RuntimeError): self.check(before=dict(self.before,phase="prepare"))
+    def test_unverified_selinux_before_or_after_rejected(self):
+        for mode in ("Permissive", "Disabled", None):
+            non_enforcing = dict(self.guest, selinux=mode)
+            with self.assertRaisesRegex(RuntimeError, "SELinux enforcement"):
+                self.check(guest=non_enforcing)
+            with self.assertRaisesRegex(RuntimeError, "SELinux enforcement"):
+                self.check(before=dict(self.before, guest=non_enforcing))
     def test_marker_path_guard(self):
         self.assertEqual(marker_path(self.token),"/data/local/tmp/db-coldboot-"+self.token)
         for value in ("../file",";reboot","a"*63):

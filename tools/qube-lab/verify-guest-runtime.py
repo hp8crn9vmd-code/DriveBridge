@@ -28,6 +28,7 @@ def validate_guest(observed, fingerprint, abi):
     require(observed["sdk"] == "37" and observed["release"] == "17", "Not verified Android 17 / API 37")
     require(observed["boot"] == "1", "Guest boot incomplete")
     require(observed["provisioned"] == "1" and observed["setup"] == "1", "Guest initial setup incomplete")
+    require(observed.get("selinux") == "Enforcing", "Guest SELinux enforcement not verified")
 
 def component_from(output, pkg=None):
     lines = [s.strip() for s in output.splitlines()]
@@ -37,21 +38,49 @@ def component_from(output, pkg=None):
     require(pkg is None or component.split("/")[0] == pkg, "Resolved activity belongs to another package")
     return component
 
-def resumed(output, pkg):
-    return any(re.search(r"(?:^|[\s{=])" + re.escape(pkg) + r"/[\w.$]+", line) for line in output.splitlines()
-               if re.search(r"\b(?:topResumedActivity|mResumedActivity)\b", line))
+def normalize_component(component):
+    package, activity = component.split("/", 1)
+    return package + "/" + (package + activity if activity.startswith(".") else activity)
+
+
+def foreground_activity(output, package, component=None):
+    """Return a component only when focus and top-resumed refer to the same record."""
+    records = {"mFocusedApp": set(), "topResumedActivity": set()}
+    for field, record_id, user, activity in re.findall(
+        r"^\s*(mFocusedApp|topResumedActivity)=ActivityRecord\{([0-9a-f]+) "
+        r"(u\d+) ([\w.]+/[\w.$]+)(?:\s|\})",
+        output,
+        re.MULTILINE,
+    ):
+        records[field].add((record_id, user, normalize_component(activity)))
+    focused = records["mFocusedApp"]
+    if len(focused) != 1 or focused != records["topResumedActivity"]:
+        return None
+    activity = next(iter(focused))[2]
+    if activity.split("/", 1)[0] != package:
+        return None
+    if component is not None and activity != normalize_component(component):
+        return None
+    return activity
 
 def run(*args, timeout=60, binary=False):
     p = subprocess.run(args, capture_output=True, check=True, timeout=timeout)
     return p.stdout if binary else p.stdout.decode("utf-8", errors="replace").strip()
 
+GUEST_QUERIES = {
+    "fingerprint": ("getprop", "ro.build.fingerprint"),
+    "abi": ("getprop", "ro.product.cpu.abi"),
+    "sdk": ("getprop", "ro.build.version.sdk"),
+    "release": ("getprop", "ro.build.version.release"),
+    "boot": ("getprop", "sys.boot_completed"),
+    "provisioned": ("settings", "get", "global", "device_provisioned"),
+    "setup": ("settings", "get", "secure", "user_setup_complete"),
+    "selinux": ("getenforce",),
+}
+
+
 def read_guest(shell):
-    observed = {key:shell("getprop", prop) for key,prop in {
-        "fingerprint":"ro.build.fingerprint", "abi":"ro.product.cpu.abi", "sdk":"ro.build.version.sdk",
-        "release":"ro.build.version.release", "boot":"sys.boot_completed"}.items()}
-    observed["provisioned"] = shell("settings","get","global","device_provisioned")
-    observed["setup"] = shell("settings","get","secure","user_setup_complete")
-    return observed
+    return {key: shell(*command) for key, command in GUEST_QUERIES.items()}
 
 def probe(args):
     """Read-only observation. Never authorizes installation or pins its own identity."""
@@ -67,16 +96,7 @@ def probe(args):
         report["guest"] = {}
         report["commands"] = []
         # Keep each bounded read-only result even if adbd disconnects mid-probe.
-        queries = {
-            "fingerprint": ("getprop","ro.build.fingerprint"),
-            "abi": ("getprop","ro.product.cpu.abi"),
-            "sdk": ("getprop","ro.build.version.sdk"),
-            "release": ("getprop","ro.build.version.release"),
-            "boot": ("getprop","sys.boot_completed"),
-            "provisioned": ("settings","get","global","device_provisioned"),
-            "setup": ("settings","get","secure","user_setup_complete"),
-        }
-        for key, command in queries.items():
+        for key, command in GUEST_QUERIES.items():
             entry = {"key":key}
             try:
                 p = subprocess.run(["adb","-s",args.serial,"shell",*command],
@@ -87,10 +107,10 @@ def probe(args):
             except subprocess.TimeoutExpired:
                 entry["error"] = "timeout"
             report["commands"].append(entry)
-            (out/"report.json").write_text(json.dumps(report,indent=2)+"\\n")
-        report["outcome"] = ("OBSERVED_IDENTITY_NOT_INDEPENDENTLY_PINNED" if len(report["guest"])==len(queries)
+            (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
+        report["outcome"] = ("OBSERVED_IDENTITY_NOT_INDEPENDENTLY_PINNED" if len(report["guest"])==len(GUEST_QUERIES)
                              else "PARTIAL_ADB_READ_ONLY_OBSERVATION")
-        require(len(report["guest"])==len(queries), "One or more guest read-only commands failed")
+        require(len(report["guest"])==len(GUEST_QUERIES), "One or more guest read-only commands failed")
         print(json.dumps(report, indent=2))
     except Exception as exc:
         report["error"] = str(exc)[:500]
@@ -126,7 +146,7 @@ def verify(args):
         shell("input","keyevent","KEYCODE_HOME")
         time.sleep(3)
         activities = shell("dumpsys","activity","activities")
-        require(resumed(activities,home.split("/")[0]), "Home activity not resumed")
+        require(foreground_activity(activities,home.split("/")[0],home), "Resolved home is not the focused activity")
         capture("desktop")
         report["desktop_verified"] = True
         report["home"] = home
@@ -144,20 +164,22 @@ def verify(args):
         for pkg, apk, digest in files:
             require("package:"+pkg not in shell("pm","list","packages",pkg).splitlines(), "Expected clean lab guest: "+pkg)
             result = adb("install",str(apk),timeout=240)
-            require(result.strip().endswith("Success"), "APK installation failed: "+pkg)
+            require(result.splitlines() and result.splitlines()[-1] == "Success", "APK installation failed: "+pkg)
             require(shell("pm","path",pkg).startswith("package:"), "Installed package missing")
             launch = component_from(shell("cmd","package","resolve-activity","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER",pkg),pkg)
             start = shell("am","start","-W","-n",launch)
             require(re.search(r"^Status:\s+ok\s*$",start,re.M), "Activity start failed: "+pkg)
             for _ in range(10):
-                if resumed(shell("dumpsys","activity","activities"),pkg):
+                activity = foreground_activity(shell("dumpsys","activity","activities"),pkg)
+                if activity:
                     break
                 time.sleep(2)
             else:
                 capture(pkg+"-blocked")
                 raise RuntimeError("App did not become foreground: "+pkg)
             capture(pkg)
-            report["apps"].append({"package":pkg,"sha256":digest,"installed":True,"foreground_verified":True})
+            report["apps"].append({"package":pkg,"sha256":digest,"installed":True,
+                                   "foreground_activity":activity,"foreground_verified":True})
             save()
         report["apps_verified"] = True
         report["outcome"] = "BOOT_DESKTOP_AND_BOTH_APP_FOREGROUNDS_VERIFIED"
@@ -174,29 +196,51 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 validate_serial(invalid)
     def test_guest(self):
-        good={"fingerprint":"test","abi":"arm64-v8a","sdk":"37","release":"17","boot":"1","provisioned":"1","setup":"1"}
+        good={"fingerprint":"test","abi":"arm64-v8a","sdk":"37","release":"17","boot":"1",
+              "provisioned":"1","setup":"1","selinux":"Enforcing"}
         validate_guest(good,"test","arm64-v8a")
         for key in good:
             with self.assertRaises(RuntimeError):
                 validate_guest(dict(good,**{key:"wrong"}),"test","arm64-v8a")
+        for mode in ("Permissive", "Disabled", None):
+            with self.assertRaisesRegex(RuntimeError, "Guest SELinux enforcement"):
+                validate_guest(dict(good, selinux=mode),"test","arm64-v8a")
+        del good["selinux"]
+        with self.assertRaisesRegex(RuntimeError, "Guest SELinux enforcement"):
+            validate_guest(good,"test","arm64-v8a")
     def test_read_guest_is_read_only(self):
         calls = []
         def shell(*args):
             calls.append(args)
             return "value"
         result = read_guest(shell)
-        self.assertEqual(len(result),7)
-        self.assertEqual(len(calls),7)
-        self.assertTrue(all(c[0]=="getprop" or c[:2]==("settings","get") for c in calls))
+        self.assertEqual(len(result),8)
+        self.assertEqual(len(calls),8)
+        self.assertTrue(all(c[0]=="getprop" or c[:2]==("settings","get") or c==("getenforce",) for c in calls))
     def test_component(self):
         self.assertEqual(component_from("priority=0\ncom.example/.Main","com.example"),"com.example/.Main")
         for text in ("No activity found","other/.Main","com.example/.Main\ncom.example/.Other"):
             with self.assertRaises(RuntimeError):
                 component_from(text,"com.example")
-    def test_resumed(self):
-        self.assertTrue(resumed("topResumedActivity=ActivityRecord{abc u0 com.example/.Main t1}","com.example"))
-        self.assertFalse(resumed("topResumedActivity=ActivityRecord{abc u0 other.com.example/.Main t1}","com.example"))
-        self.assertFalse(resumed("mLastPausedActivity=com.example/.Main","com.example"))
+    def test_focused_resumed_component(self):
+        snapshot = ("  mFocusedApp=ActivityRecord{abc u0 com.example/.Main t1}\n"
+                    "    topResumedActivity=ActivityRecord{abc u0 com.example/com.example.Main t1}")
+        self.assertEqual(foreground_activity(snapshot, "com.example", "com.example/.Main"),
+                         "com.example/com.example.Main")
+        self.assertIsNone(foreground_activity(snapshot, "com.example", "com.example/.Other"))
+        self.assertIsNone(foreground_activity(snapshot, "example"))
+
+    def test_nonforeground_records_are_rejected(self):
+        focused = "mFocusedApp=ActivityRecord{abc u0 com.example/.Main t1}"
+        for snapshot in (
+            focused,
+            focused + "\nmResumedActivity=ActivityRecord{abc u0 com.example/.Main t1}",
+            focused + "\ntopResumedActivity=ActivityRecord{def u0 com.example/.Main t1}",
+            focused + "\ntopResumedActivity=ActivityRecord{abc u10 com.example/.Main t1}",
+            focused + "\ntopResumedActivity=ActivityRecord{def u0 other/.Main t2}",
+        ):
+            with self.subTest(snapshot=snapshot):
+                self.assertIsNone(foreground_activity(snapshot, "com.example"))
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)

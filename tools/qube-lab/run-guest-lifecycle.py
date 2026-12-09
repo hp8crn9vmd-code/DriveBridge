@@ -337,7 +337,8 @@ class Lifecycle:
             start=self.shell("am","start","-W","-n",component)
             require(any(line.strip()=="Status: ok" for line in start.splitlines()),"Post-restart launch failed: "+package)
             for _ in range(15):
-                if runtime.resumed(self.shell("dumpsys","activity","activities"),package):break
+                if runtime.foreground_activity(self.shell("dumpsys","activity","activities"), package):
+                    break
                 time.sleep(2)
             else:raise RuntimeError("Post-restart foreground missing: "+package)
             png=subprocess.check_output(["adb","-s",self.endpoint,"exec-out","screencap","-p"],
