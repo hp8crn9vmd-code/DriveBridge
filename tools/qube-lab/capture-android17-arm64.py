@@ -25,7 +25,10 @@ profile=os.environ.get("DB_ARM64_PROFILE","baseline")
 profiles={"baseline":(2048,2),"diagnostic":(6144,4)}
 if profile not in profiles:raise RuntimeError("Unknown ARM64 lab profile")
 memory_mib,vcpus=profiles[profile]
-cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","cortex-a76",
+# QEMU virt RAM starts at 1 GiB; highmem=off cannot map 6 GiB.
+# Preserve the known-working low-memory baseline and enable highmem only for the diagnostic.
+machine="virt,gic-version=3,highmem="+("on" if memory_mib>3072 else "off")
+cmd=["qemu-system-aarch64","-machine",machine,"-cpu","cortex-a76",
      "-accel","tcg,tb-size=1024,thread=multi","-smp",str(vcpus),"-m",str(memory_mib),
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device","virtio-gpu-pci","-display","sdl,gl=off",
@@ -163,7 +166,7 @@ with (out/"qemu.log").open("wb") as log:
             from PIL import Image, ImageGrab
             report["capture_errors"]=[]
             report["observations"]=[]
-            report["qemu_machine"]="virt,gic-version=3,highmem=off"
+            report["qemu_machine"]=machine
             report["cpu_model"]="cortex-a76"
             report["firmware_workaround"]="EDK2 #11962 / Ubuntu #2173906: avoid LPA2-capable max CPU with 2025.11 firmware"
             for name, command in (("block","query-block"),("cpus","query-cpus-fast")):
