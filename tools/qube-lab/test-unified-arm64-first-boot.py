@@ -5,6 +5,7 @@ No physical device, root, permission changes, or guest setup bypass.
 The native worker repeats all SHA-256 checks before invoking QEMU.
 """
 import hashlib
+import os
 import pathlib
 import re
 import subprocess
@@ -13,6 +14,10 @@ import tempfile
 import zipfile
 
 app="com.headswap.desk"
+profile=os.environ.get("DB_GUEST_PROFILE","baseline")
+if profile not in ("baseline","diagnostic"):
+    raise SystemExit("Unknown guest resource profile")
+probe="guest-arm64-diagnostic" if profile=="diagnostic" else "guest-arm64-first-boot"
 evidence=pathlib.Path("guest-arm64-first-boot-evidence")
 evidence.mkdir(exist_ok=True)
 disks=pathlib.Path(sys.argv[1]).resolve()
@@ -125,11 +130,16 @@ try:
         # The native first-boot gate independently re-verifies every file.
         print("ALL_PINNED_PRIVATE_GUEST_INPUTS_VERIFIED",flush=True)
     with (evidence/"instrumentation.txt").open("wb") as log:
-        adb("shell","am","instrument","-w","-r","-e","probe","guest-arm64-first-boot",
+        adb("shell","am","instrument","-w","-r","-e","probe",probe,
             "com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe",stdout=log,timeout=1800)
     report=(evidence/"instrumentation.txt").read_text(errors="replace")
     print(report,flush=True)
     require("INSTRUMENTATION_RESULT: error=" not in report,"Instrumentation error")
+    expected_ram=4294967296 if profile=="diagnostic" else 2147483648
+    expected_cpus=4 if profile=="diagnostic" else 2
+    require(f"INSTRUMENTATION_RESULT: measuredGuestRamBytes={expected_ram}" in report
+            and f"INSTRUMENTATION_RESULT: measuredGuestVcpus={expected_cpus}" in report,
+            "Guest resource measurement missing or mismatched")
     require("INSTRUMENTATION_CODE: -1" in report and
             "outcome=UNIFIED_APK_ARM64_QMP_AND_FRAMEBUFFER_OBSERVED" in report and
             "guestBootVerified=false" in report and "persistentStorageVerified=false" in report,
