@@ -72,6 +72,7 @@ with (out/"qemu.log").open("wb") as log:
             report["lock_confirmation_test"]={"status":"not_attempted"}
             report["theme_test"]={"status":"not_attempted"}
             report["finish_setup_test"]={"status":"not_attempted"}
+            report["home_gesture_test"]={"status":"not_attempted"}
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(13):
@@ -484,6 +485,45 @@ with (out/"qemu.log").open("wb") as log:
                                 report["finish_setup_test"]["after_frames"].append({"file":filename,"regions_changed":finish_hashes(observed)!=candidate})
                                 save()
                         save()
+                # Normal first-use gesture tutorial. All three regions were identical
+                # in four independently captured post-Finish frames and final guest-12.
+                if (report["finish_setup_test"]["status"]=="input_sent_visual_review_required" and
+                    report["home_gesture_test"]["status"]=="not_attempted" and method=="xvfb_full_display"):
+                    geometry=(out/"window-geometry.txt").read_text()
+                    if ("-geometry 1280x720+0+0" in geometry and len(windows)==1 and
+                        "QEMU (DriveBridge Android 17 LAB-0)" in geometry):
+                        def tutorial_hashes(im):
+                            return tuple(hashlib.sha256(im.crop(rect).tobytes()).hexdigest() for rect in
+                                         ((310,175,970,450),(550,660,730,690),(600,580,680,648)))
+                        def tutorial_frame():
+                            return ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB").crop((0,0,1280,720))
+                        expected=("6ae7b6af958acfb17459ad43eb09bbcfa89a021aee15b20980f89f731787a93d",
+                                  "1959256e11b1a653f62960b44e8a7d9ecd3c36b099bf5c804d6d1f8db7c84494",
+                                  "7e4be77fd0d5181752decbb7eba98712f92aa88a0b9fbf39bb6fc3ede6dfffa6")
+                        current=tutorial_frame()
+                        report["home_gesture_test"]["last_candidate"]=list(tutorial_hashes(current))
+                        if tutorial_hashes(current)==expected:
+                            current.save(out/"before-home-gesture.png")
+                            report["home_gesture_test"]={"status":"matched","frame":i,"after_frames":[]}
+                            save()
+                            subprocess.run(["xdotool","windowfocus",windows[0]],check=True,timeout=5)
+                            subprocess.run(["xdotool","mousemove","--window",windows[0],"640","698","mousedown","1"],check=True,timeout=5)
+                            try:
+                                for y in range(680,299,-20):
+                                    subprocess.run(["xdotool","mousemove","--window",windows[0],"640",str(y)],check=True,timeout=5)
+                                    time.sleep(0.025)
+                            finally:
+                                subprocess.run(["xdotool","mouseup","1"],check=True,timeout=5)
+                            report["home_gesture_test"]["status"]="input_sent_visual_review_required"
+                            print("GUEST_HOME_SWIPE_SENT",flush=True)
+                            for seconds in (3,10,20,60):
+                                time.sleep(seconds)
+                                observed=tutorial_frame()
+                                filename=f"after-home-gesture-{seconds}s.png"
+                                observed.save(out/filename)
+                                report["home_gesture_test"]["after_frames"].append({"file":filename,"regions_changed":tutorial_hashes(observed)!=expected})
+                                save()
+                        save()
             report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
             if report["input_test"]["status"]=="not_attempted":
                 raise RuntimeError("No verified welcome match; Start input was not attempted")
@@ -513,6 +553,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Theme page transition not observed")
             if report["finish_setup_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["finish_setup_test"].get("after_frames",[])):
                 raise RuntimeError("Finish setup page transition not observed")
+            if report["home_gesture_test"]["status"]!="input_sent_visual_review_required" or not any(f["regions_changed"] for f in report["home_gesture_test"].get("after_frames",[])):
+                raise RuntimeError("Reviewed home gesture transition not observed")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
