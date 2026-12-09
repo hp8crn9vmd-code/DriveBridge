@@ -367,28 +367,49 @@ with (out/"qemu.log").open("wb") as log:
                                 finally:
                                     shot.unlink(missing_ok=True)
                     elif method=="xvfb_qemu_window":
-                        windows=subprocess.run(["xdotool","search","--onlyvisible","--name",
-                            r"^QEMU \(DriveBridge ARM64 Android 17 LAB(-0)?\)$"],
+                        # SDL title varies by host. Identify windows by the launched
+                        # QEMU process, not an exact title string.
+                        windows=subprocess.run(["xdotool","search","--onlyvisible","--pid",str(proc.pid)],
                             capture_output=True,text=True,timeout=5).stdout.split()
                         report["welcome_input"]["visible_qemu_windows"]=len(windows)
-                        if len(windows)==1:
-                            win=windows[0]
-                            geometry=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
-                            report["welcome_input"]["last_window_geometry"]=geometry
-                            fields=dict(line.split("=",1) for line in geometry.splitlines() if "=" in line)
-                            if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
-                                window_x,window_y,window_w,window_h=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
-                                if (window_w,window_h)==(width,height) and window_x+width<=2560 and window_y+height<=1440:
-                                    capture_box=(window_x,window_y,window_x+width,window_y+height)
-                                    def welcome_shot():
-                                        # Refuse a stale crop if the window moved or resized.
-                                        current=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
-                                        if current!=geometry:
-                                            raise RuntimeError("Guest window geometry changed")
-                                        screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
-                                        if capture_box[0]<0 or capture_box[1]<0 or capture_box[2]>screen.width or capture_box[3]>screen.height:
-                                            raise RuntimeError("Reviewed guest capture rectangle outside host display")
-                                        return screen.crop(capture_box)
+                        candidates=[]
+                        for win in windows:
+                            try:
+                                raw=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                                fields=dict(line.split("=",1) for line in raw.splitlines() if "=" in line)
+                                if all(fields.get(k,"").isdigit() for k in ("X","Y","WIDTH","HEIGHT")):
+                                    wx,wy,ww,wh=(int(fields[k]) for k in ("X","Y","WIDTH","HEIGHT"))
+                                    if (ww,wh)==(width,height) and wx+ww<=2560 and wy+wh<=1440:
+                                        candidates.append((win,raw,(wx,wy,wx+ww,wy+wh)))
+                            except (OSError,subprocess.SubprocessError):
+                                continue
+                        if len(candidates)==1:
+                            win,geometry,capture_box=candidates[0]
+                            report["welcome_input"]["window_locator"]="qemu_pid"
+                            def welcome_shot():
+                                current=subprocess.check_output(["xdotool","getwindowgeometry","--shell",win],text=True,timeout=5)
+                                if current!=geometry:
+                                    raise RuntimeError("Guest window geometry changed")
+                                screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
+                                if capture_box[0]<0 or capture_box[1]<0 or capture_box[2]>screen.width or capture_box[3]>screen.height:
+                                    raise RuntimeError("Reviewed guest capture rectangle outside host display")
+                                return screen.crop(capture_box)
+                        elif not candidates:
+                            # Run 22: isolated Xvfb contains the QEMU display at
+                            # (960,480)-(2240,1280), but title search found no window.
+                            # Require that exact content rectangle and reviewed pixel
+                            # signatures below. Never send host desktop input.
+                            with Image.open(png) as frame:
+                                bbox=frame.convert("RGB").getbbox()
+                            report["welcome_input"]["last_content_bbox"]=bbox
+                            if bbox==(960,480,2240,1280):
+                                capture_box=bbox
+                                report["welcome_input"]["window_locator"]="reviewed_isolated_xvfb_content"
+                                def welcome_shot():
+                                    screen=ImageGrab.grab(xdisplay=os.environ["DISPLAY"]).convert("RGB")
+                                    if screen.size!=(2560,1440) or screen.getbbox()!=capture_box:
+                                        raise RuntimeError("Reviewed isolated guest rectangle changed")
+                                    return screen.crop(capture_box)
                     if welcome_shot is not None:
                         def welcome_hashes(img):
                             return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
@@ -399,15 +420,24 @@ with (out/"qemu.log").open("wb") as log:
                         # or treat an ANR as proof of healthy boot.
                         anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
                                            for r in ((385,345,670,385),(388,445,525,488)))
-                        if anr_signature==("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
-                                           "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):
+                        reviewed_anr={
+                            ("3af5eb82a0bd8bcf959d8a29a2218f4b2bf9658bc3ad601a630662c68e9bbc24",
+                             "8e3baf901a8b09a36bf6474420fbd579c5a821c21dcf8c876855b52293175002"):("systemui",463,466),
+                            # Run 22 artifact 16285775380, identical regions in frames 15,20,30,60,90.
+                            ("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+                             "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff"):("system_process",463,449),
+                        }
+                        if anr_signature in reviewed_anr:
+                            anr_kind,wait_x,wait_y=reviewed_anr[anr_signature]
+                            report["systemui_anr"]["kind"]=anr_kind
+                            report["systemui_anr"]["region_sha256"]=list(anr_signature)
                             report["systemui_anr"]["observed"]=True
                             if not report["systemui_anr"]["wait_attempted"]:
                                 before.save(out/"systemui-anr-before-wait.png")
                                 report["systemui_anr"]["wait_attempted"]=True
                                 save()
                                 try:
-                                    guarded_absolute_click(463,466,width,height,report["systemui_anr"])
+                                    guarded_absolute_click(wait_x,wait_y,width,height,report["systemui_anr"])
                                 except (RuntimeError,ValueError,OSError,EOFError) as exc:
                                     report["systemui_anr"]["input_error"]=str(exc)[:500]
                                     save()
