@@ -37,6 +37,17 @@ public final class GuestArm64FirstBootTest {
             pass("private socket and no network or host share");
             if(!list.contains("-S"))throw new AssertionError("Guest CPUs must remain paused until QMP verification");
             pass("controlled initial CPU start");
+            if(!list.contains("virtio-serial-pci,id=dbserial") ||
+               !list.contains("null,id=dbguestconsole") ||
+               !list.contains("virtconsole,bus=dbserial.0,nr=0,chardev=dbguestconsole") ||
+               !list.contains("file,id=dbguestlog,path="+cache.resolve("guest-android-logcat.log")) ||
+               !list.contains("virtconsole,bus=dbserial.0,nr=1,chardev=dbguestlog"))
+                throw new AssertionError("Expected private hvc0/hvc1 ports");
+            pass("private guest console ports");
+            Files.createFile(cache.resolve("guest-android-logcat.log"));
+            reject("stale Android log endpoint",()->GuestArm64FirstBoot.arguments(files,cache));
+            Files.delete(cache.resolve("guest-android-logcat.log"));
+
             var diagnostic=Arrays.asList(GuestArm64FirstBoot.diagnosticArguments(files,cache));
             if(!diagnostic.contains("virt,gic-version=3,highmem=on") ||
                     !diagnostic.get(diagnostic.indexOf("-smp")+1).equals("4") ||
@@ -55,8 +66,8 @@ public final class GuestArm64FirstBootTest {
             reject("existing serial file",()->GuestArm64FirstBoot.arguments(files,cache));
             Path bad=Files.createDirectory(root.resolve("bad,path"));
             reject("comma in argument path",()->GuestArm64FirstBoot.arguments(files,bad));
-            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/14");
-            if(count!=14)throw new AssertionError(count);
+            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/16");
+            if(count!=16)throw new AssertionError(count);
         }finally{
             try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}
         }
