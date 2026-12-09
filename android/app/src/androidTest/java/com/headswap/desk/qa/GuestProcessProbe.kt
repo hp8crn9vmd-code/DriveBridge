@@ -123,6 +123,7 @@ internal object GuestProcessProbe {
                 val died=CountDownLatch(1)
                 binder.linkToDeath({died.countDown()},0)
                 val socketPath=call(binder,4) { reply -> checkNotNull(reply.readString()) }
+                result.putString("qmpStage","WORKER_START_REQUESTED")
                 check(socketPath==java.io.File(root,"qmp.sock").absolutePath)
                 val deadline=SystemClock.elapsedRealtime()+180000
                 var socket:android.net.LocalSocket?=null
@@ -139,16 +140,21 @@ internal object GuestProcessProbe {
                     val input=qmp.inputStream.bufferedReader()
                     val output=qmp.outputStream.bufferedWriter()
                     fun receive()=org.json.JSONObject(checkNotNull(input.readLine()))
+                    result.putString("qmpStage","SOCKET_CONNECTED")
                     check(receive().has("QMP"))
+                    result.putString("qmpStage","GREETING_RECEIVED")
                     var id=0
                     fun command(name:String):org.json.JSONObject {
                         val expected=++id
+                        result.putString("qmpStage","SENT_"+name)
                         output.write(org.json.JSONObject().put("execute",name).put("id",expected).toString()+"\r\n")
                         output.flush()
                         repeat(100) {
                             val msg=receive()
                             if(msg.optInt("id",-1)==expected) {
+                                result.putString("qmpLastReply",msg.toString().take(4096))
                                 check(!msg.has("error")) { msg.toString() }
+                                result.putString("qmpStage","ACK_"+name)
                                 return msg.getJSONObject("return")
                             }
                         }
