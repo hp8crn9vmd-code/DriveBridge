@@ -101,6 +101,22 @@ class InputTests(unittest.TestCase):
         self.assertEqual(result["reason"],"isolated_adb_not_ready")
         self.assertFalse(result["delivery_verified"])
 
+    def test_run22_reviewed_anr_signature(self):
+        match=load_function("reviewed_anr_match")
+        signature=("e5289c009b7dbc1197c971883fa1e71e800744bbe7318aa54485c0cb7bc8b7f5",
+                   "0c194660b8fc4fbf5d7ee840c055b1be7d13083eebbb0a22e2bcb713883208ff")
+        self.assertEqual(match(signature),("system_process",463,449))
+        self.assertIsNone(match((signature[0],"0"*64)))
+        self.assertIsNone(match(tuple(reversed(signature))))
+
+    def test_run22_isolated_rectangle(self):
+        guard=load_function("reviewed_xvfb_rectangle")
+        self.assertTrue(guard((2560,1440),(960,480,2240,1280)))
+        for size,bbox in [((1280,800),(960,480,2240,1280)),
+                          ((2560,1440),(959,480,2239,1280)),
+                          ((2560,1440),None)]:
+            self.assertFalse(guard(size,bbox))
+
     def test_entire_capture_source_compiles(self):
         compile(TREE, str(SOURCE), "exec")
 
