@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Capture real guest display via QMP; no host files or network exposed to guest."""
 import json
+import hashlib
 import os
 import pathlib
 import socket
@@ -17,7 +18,7 @@ sock=work/"qmp.sock"
 if sock.exists():raise RuntimeError("Unexpected existing QMP socket")
 # Match upstream's ARM64 TCG profile, without networking, port forwarding,
 # shared host files, guest root or recovery modifications.
-cmd=["qemu-system-aarch64","-machine","virt","-cpu","max,pauth-impdef=on",
+cmd=["qemu-system-aarch64","-machine","virt,gic-version=3,highmem=off","-cpu","max,pauth-impdef=on",
      "-accel","tcg,tb-size=1024,thread=multi","-smp","2","-m","2048",
      "-name","DriveBridge ARM64 Android 17 LAB",
      "-device","virtio-gpu-pci","-display","sdl,gl=off",
@@ -34,7 +35,7 @@ cmd=["qemu-system-aarch64","-machine","virt","-cpu","max,pauth-impdef=on",
      "-monitor","none","-no-reboot"]
 report={"scope":"Linux x86_64 host, ARM64 guest via software TCG; not Android phone host proof",
         "guest_claim":"LineageOS 24 Android 17 by pinned upstream; runtime SDK requires confirmation",
-        "memory_mib":2048,"vcpus":2,"uefi_vars":"verified UTM variable store copied and padded to 64 MiB; original unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
+        "memory_mib":2048,"vcpus":2,"uefi_vars":"matching native AAVMF template; original UTM store retained unchanged","acceleration":"TCG","network":"none","frames":[],"boot_verified":False}
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -65,6 +66,9 @@ with (out/"qemu.log").open("wb") as log:
             from PIL import Image, ImageGrab
             report["capture_errors"]=[]
             report["observations"]=[]
+            report["qemu_machine"]="virt,gic-version=3,highmem=off"
+            for name, command in (("block","query-block"),("cpus","query-cpus-fast")):
+                (out/f"qmp-{name}.json").write_text(json.dumps(qmp(command),indent=2)+"\n")
             # A virgl/GL guest may temporarily have no QMP display surface.
             # Continue VM execution and capture the actual SDL window instead.
             for i in range(31):
@@ -97,10 +101,17 @@ with (out/"qemu.log").open("wb") as log:
                 finally:
                     ppm.unlink(missing_ok=True)
                 with Image.open(png) as img:
-                    report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method})
+                    report["frames"].append({"file":png.name,"width":img.width,"height":img.height,"elapsed_seconds":i*30,"method":method,"pixel_sha256":hashlib.sha256(img.convert("RGB").tobytes()).hexdigest()})
+                if i in (0,5,15,30):
+                    diagnostic=qmp("human-monitor-command",{"command-line":"info registers"})
+                    (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 save()
-            report["outcome"]="CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
+            report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
+            report["outcome"]="STATIC_DISPLAY_BOOT_UNVERIFIED" if report["distinct_frames"]<=1 else "CAPTURED_REQUIRES_VISUAL_AND_RUNTIME_REVIEW"
+            print("ARM64_DISTINCT_FRAMES",report["distinct_frames"],flush=True)
+            if report["distinct_frames"]<=1:
+                raise RuntimeError("No changing guest framebuffer; Android boot not verified")
     except Exception as exc:
         report["error"]=str(exc)[:500]
         raise
