@@ -12,13 +12,22 @@ donors = {
     "x86_64": "0cfe9a68c00b4a73fdf7da106d40d4a4c8f90cdf90e814f3856687d19a65a628",
     "arm64-v8a": "37c633b161182e7c600f8401f74429ef6914abb6bef293ab67fb9d72916cb727",
 }
+guest_preset = sys.argv[5] if len(sys.argv) > 5 else ("arm64" if abi == "arm64-v8a" else "android13")
+assert guest_preset in ("arm64", "android13")
+assert abi == "x86_64" or guest_preset == "arm64"
 EXPECTED = donors[abi]
 with apk.open("rb") as stream:
     assert hashlib.file_digest(stream, "sha256").hexdigest() == EXPECTED
 lib = source / "qube-android-lib"
 app = source / "qube-android-app"
 java = lib / "src/main/java/com/max2idea/android/qube"
-shutil.copyfile(preset, java / "machine/DriveBridgeLabPreset.java")
+preset_dest = java / "machine/DriveBridgeLabPreset.java"
+shutil.copyfile(preset, preset_dest)
+if abi == "x86_64" and guest_preset == "arm64":
+    s = preset_dest.read_text()
+    old = '"arm64-v8a".equals(Build.SUPPORTED_ABIS[0])'
+    assert s.count(old) == 1
+    preset_dest.write_text(s.replace(old, '"x86_64".equals(Build.SUPPORTED_ABIS[0])'))
 
 activity = java / "main/QubeActivity.java"
 s = activity.read_text()
@@ -66,14 +75,14 @@ b = """    public boolean onOptionsItemSelected(final MenuItem item) {
 
         super.onOptionsItemSelected(item);"""
 assert s.count(a) == 1
-if abi == "arm64-v8a":
+if guest_preset == "arm64":
     s = s.replace("Prepare Android 13 LAB", "Prepare Android 17 ARM64 LAB")
     b = b.replace("Prepare complete Android 13", "Prepare Android 17 ARM64")
     b = b.replace("Verify the fixed FOSS ISO and create a 3072 MB offline research VM with an explicit max TCG CPU.", "Import two verified ARM64 disks into private storage and create a 2048 MB offline research VM. Requires the pinned files in Download/DriveBridge-Android17-ARM64.")
     b = b.replace("Verified ISO and saved VM settings.", "Verified ARM64 disks and saved VM settings.")
 activity.write_text(s.replace(a, b, 1))
 # ARM64 lab-specific launch arguments, leaving other VMs and x86 unchanged.
-if abi == "arm64-v8a":
+if guest_preset == "arm64":
     executor = java / "jni/VMExecutor.java"
     s = executor.read_text()
     a = "    private String[] prepareParams(Context context) throws Exception {"
@@ -143,7 +152,7 @@ with zipfile.ZipFile(apk) as archive:
         else:
             dest.write_bytes(data)
         inventory.append(hashlib.sha256(data).hexdigest()+"  "+str(dest.relative_to(source)))
-guest_lib = "libqemu-system-aarch64.so" if abi == "arm64-v8a" else "libqemu-system-x86_64.so"
+guest_lib = "libqemu-system-aarch64.so" if guest_preset == "arm64" else "libqemu-system-x86_64.so"
 assert any(guest_lib in x for x in inventory)
 assert any("libqube.so" in x for x in inventory)
 (source / "REUSED-BINARY-INVENTORY.txt").write_text("\n".join(sorted(inventory)) + "\n")
