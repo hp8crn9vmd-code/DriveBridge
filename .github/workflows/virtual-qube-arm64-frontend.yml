@@ -50,7 +50,20 @@ jobs:
           chmod +x gradlew
           # Let AGP resolve its declared compile SDK and build-tools, as in the
           # successful Wayondroid API 37 build; do not lower compile/targetSdk.
-          ./gradlew --no-daemon :qube-android-app:assembleDebug -PqemuVersion=11.1.3 -PuseVenus=false
+          # Retry only confirmed Maven Central throttling. Do not retry source,
+          # signing, dependency verification, or other build errors.
+          mkdir -p "$RUNNER_TEMP/arm64-build-logs"
+          for attempt in 1 2 3; do
+            log="$RUNNER_TEMP/arm64-build-logs/attempt-$attempt.log"
+            if ./gradlew --no-daemon :qube-android-app:assembleDebug -PqemuVersion=11.1.3 -PuseVenus=false 2>&1 | tee "$log"; then
+              break
+            fi
+            if ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" || test "$attempt" = 3; then
+              exit 1
+            fi
+            echo "Maven throttling confirmed; bounded retry without changing dependencies"
+            sleep "$((attempt * 45))"
+          done
       - name: Verify lab APK identity and native inventory
         run: |
           set -euo pipefail
@@ -88,6 +101,13 @@ jobs:
           cp tools/qube-lab/source/arm64/DriveBridgeLabPreset.java tools/qube-lab/prepare-source-frontend.py frontend-output/
           git -C upstream archive --format=tar.gz -o "$PWD/frontend-output/upstream-source.tar.gz" HEAD
           (cd frontend-output && sha256sum *.apk *.txt *.patch *.java *.py *.tar.gz COPYING > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARM64-direct-import-build-logs
+          path: ${{ runner.temp }}/arm64-build-logs/
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: QubeVM-DriveBridge-ARM64-source-frontend-LAB
