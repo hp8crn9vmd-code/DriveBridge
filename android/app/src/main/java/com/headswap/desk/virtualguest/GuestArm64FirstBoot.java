@@ -80,14 +80,24 @@ public final class GuestArm64FirstBoot {
         if(files.equals(cache) || files.startsWith(cache) || cache.startsWith(files))
             throw new IOException("Separate data and runtime directories required");
         Path socket=cache.resolve("qmp.sock");
+        Path androidLog=cache.resolve("guest-android-logcat.log");
         if(socket.toString().length()>=104 || Files.exists(socket,LinkOption.NOFOLLOW_LINKS)
-                || Files.exists(serial,LinkOption.NOFOLLOW_LINKS))
+                || Files.exists(serial,LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(androidLog,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Stale or invalid runtime endpoint");
         return new String[]{LIB,"-machine",diagnostic?"virt,gic-version=3,highmem=on":"virt,gic-version=3,highmem=off",
             "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp",diagnostic?"4":"2","-m",diagnostic?"4096":"2048",
             "-nodefaults","-display","qube-qge","-device","virtio-gpu-pci",
             "-device","qemu-xhci","-device","usb-kbd","-device","usb-tablet",
-            "-device","virtio-rng-pci","-device","virtio-serial",
+            "-device","virtio-rng-pci","-device","virtio-serial-pci,id=dbserial",
+            // Run 7's original boot config specifies console=hvc0 and
+            // seriallogging=hvc1. The console device had no attached ports.
+            // Provide hvc0 with a null backend (no host shell or input path)
+            // and hvc1 with a private output-only logcat file.
+            "-chardev","null,id=dbguestconsole",
+            "-device","virtconsole,bus=dbserial.0,nr=0,chardev=dbguestconsole",
+            "-chardev","file,id=dbguestlog,path="+androidLog,
+            "-device","virtconsole,bus=dbserial.0,nr=1,chardev=dbguestlog",
             "-drive","if=none,format=qcow2,id=dbdisk0,file="+files.resolve(NAMES[0]),
             "-device","virtio-blk-pci,drive=dbdisk0,bootindex=0",
             "-drive","if=none,format=qcow2,id=dbdisk1,file="+files.resolve(NAMES[1]),
