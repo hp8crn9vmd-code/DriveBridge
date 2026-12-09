@@ -51,9 +51,20 @@ with zipfile.ZipFile(apk) as z:
         data=z.read(name)
         if len(data)!=item["bytes"] or hashlib.sha256(data).hexdigest()!=item["sha256"]:
             raise RuntimeError("Packaged ROM differs: "+name)
+    firmware=json.loads((out/"firmware-inventory.json").read_text())["firmware"]
+    for item in firmware:
+        name="assets/db-guest-firmware/"+item["name"]
+        if members.count(name)!=1:raise RuntimeError("Missing or duplicate firmware: "+name)
+        info=z.getinfo(name)
+        if info.file_size!=item["bytes"]:
+            raise RuntimeError("Packaged firmware length differs: "+name)
+        with z.open(info) as stream:
+            if hashlib.file_digest(stream,"sha256").hexdigest()!=item["sha256"]:
+                raise RuntimeError("Packaged firmware digest differs: "+name)
 (out/"build-scope.json").write_text(json.dumps({
     "host_abi":"arm64-v8a","guest_arch":"aarch64",
     "native_packaging_verified":True,"rom_assets_verified":len(roms),
+    "firmware_assets_verified":len(firmware),"user_import_runtime_verified":False,
     "phone_runtime_verified":False,"stable_guest_boot_verified":False,
     "distribution_authorized":False,
     "note":"Debug-only build. Native worker remains emulator-gated; no combined APK upload."
