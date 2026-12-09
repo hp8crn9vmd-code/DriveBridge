@@ -35,7 +35,7 @@ jobs:
           "$aapt" dump badging compiled/QubeVM-DriveBridge-LAB.apk | grep -F "package: name='com.qubevm.main.lab'"
           mkdir -p "$RUNNER_TEMP/qube-inputs" qube-preset-evidence
           iso="$RUNNER_TEMP/qube-inputs/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso"
-          curl --fail --location --retry 3 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' --output "$iso" https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/FOSS/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso
+          curl --fail --location --retry 4 --retry-all-errors --retry-delay 5 --retry-max-time 1500 --connect-timeout 30 --max-time 900 --proto '=https' --proto-redir '=https' --output "$iso" https://downloads.sourceforge.net/project/blissos-x86/Official/BlissOS16/FOSS/Generic/Bliss-v16.9.7-x86_64-OFFICIAL-foss-20240911.iso
           echo "0f38520bd2bd43e1426a03ee5a8235bbddafb77ec9e6ff6b2670234e23360adc  $iso" | sha256sum -c -
           sha256sum compiled/QubeVM-DriveBridge-LAB.apk "$iso" > qube-preset-evidence/input-sha256.txt
       - name: Enable KVM for host emulator only
