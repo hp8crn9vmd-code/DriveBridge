@@ -91,7 +91,7 @@ jobs:
           ram-size: 8192M
           disk-size: 20G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: python3 tools/qube-lab/test-unified-arm64-first-boot.py "$RUNNER_TEMP/arm64-lineage" "$RUNNER_TEMP/qube.apk"
+          script: DB_GUEST_PROFILE=diagnostic python3 tools/qube-lab/test-unified-arm64-first-boot.py "$RUNNER_TEMP/arm64-lineage" "$RUNNER_TEMP/qube.apk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
