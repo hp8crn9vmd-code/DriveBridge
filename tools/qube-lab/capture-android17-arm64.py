@@ -260,6 +260,26 @@ def reviewed_date_setup_target(frame):
     return None
 
 
+def reviewed_restore_setup_target(frame):
+    # Artifact 16368936724: Restore apps and data heading and the Skip action.
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    heading = ((40,103,455,161), (45,168,610,223))
+    if tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in heading) != (
+        "98f6e6b10feaef38ce2607fed0b480ee51cb984926cf86fc07a926e08403b26a",
+        "db05fdb0ea785d8b43ef054abdb88e30adb79b2132e53808588e2fd12a33c758",
+    ):
+        return None
+    for y in (732, 764):
+        controls = ((790,y-16,839,y+16), (1040,y-15,1150,y+15))
+        if tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in controls) == (
+            "685e7209ba9819e1a2a141365a675a7d8e2ed99dbe09295f5f74b86aadf26a56",
+            "34eb8d704f5c4f5b4a1ac28d91d5917d54f2edc8da52a4690a69d4338d8d13b0",
+        ):
+            return 813, y
+    return None
+
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -385,9 +405,12 @@ with (out/"qemu.log").open("wb") as log:
             report["offline_setup_input"]={"status":"not_attempted" if offline_enabled else "disabled"}
             date_enabled=offline_enabled and os.environ.get("DB_ARM64_DATE_INPUT")=="1"
             report["date_setup_input"]={"status":"not_attempted" if date_enabled else "disabled"}
+            skip_restore_enabled=date_enabled and os.environ.get("DB_ARM64_SKIP_RESTORE")=="1"
+            report["restore_setup_input"]={"status":"not_attempted" if skip_restore_enabled else "disabled"}
             offline_setup_steps=(
                 ("offline-setup", "language_input", "offline_setup_input", reviewed_offline_setup_target),
                 ("date-setup", "offline_setup_input", "date_setup_input", reviewed_date_setup_target),
+                ("restore-setup", "date_setup_input", "restore_setup_input", reviewed_restore_setup_target),
             )
             report["systemui_anr"]={"observed":False,"wait_attempted":False,"dialogs":{}}
             report["observations"]=[]
@@ -437,10 +460,9 @@ with (out/"qemu.log").open("wb") as log:
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 welcome_pending=report["welcome_input"]["status"]=="not_attempted"
                 language_pending=report["language_input"]["status"]=="not_attempted"
-                offline_pending=report["offline_setup_input"]["status"]=="not_attempted"
-                date_pending=report["date_setup_input"]["status"]=="not_attempted"
+                offline_pending=any(report[field]["status"]=="not_attempted" for _, _, field, _ in offline_setup_steps)
                 # Keep observing the same verified guest window through setup.
-                if welcome_enabled and (welcome_pending or language_pending or offline_pending or date_pending):
+                if welcome_enabled and (welcome_pending or language_pending or offline_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -641,6 +663,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Reviewed ARM64 offline setup screen not acted on")
             if date_enabled and report["date_setup_input"]["status"]!="input_sent_visual_review_required":
                 raise RuntimeError("Reviewed ARM64 Date & Time screen not acted on")
+            if skip_restore_enabled and report["restore_setup_input"]["status"]!="input_sent_visual_review_required":
+                raise RuntimeError("Reviewed ARM64 restore screen not acted on")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})

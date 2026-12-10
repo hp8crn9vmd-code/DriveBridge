@@ -27,6 +27,7 @@ jobs:
       DB_ARM64_LANGUAGE_INPUT: "1"
       DB_ARM64_OFFLINE_SETUP: "1"
       DB_ARM64_DATE_INPUT: "1"
+      DB_ARM64_SKIP_RESTORE: "1"
     steps:
       - uses: actions/checkout@v4
         with:
