@@ -10,15 +10,16 @@ import re
 import subprocess
 import unittest
 
-PACKAGE = "com.qubevm.main.lab"
+PACKAGE = "com.drivebridge.launcher.guestvmlab"
 MIN_FREE_BYTES = 7_000_000_000
 MIN_RAM_KIB = 6_000_000
 
-def inspect(abi, sdk, qemu, enforcing, meminfo, df, package):
+def inspect(abi, sdk, qemu, enforcing, meminfo, df, package, page_size=""):
     ram = re.search(r"^MemTotal:\s+(\d+)\s+kB", meminfo, re.M)
     available = re.search(r"^MemAvailable:\s+(\d+)\s+kB", meminfo, re.M)
-    rows = df.strip().splitlines()
-    free = int(rows[-1].split()[3])*1024 if len(rows)==2 and rows[-1].split()[3].isdigit() else None
+    rows = df.splitlines()
+    fields = rows[1].split() if len(rows) == 2 else []
+    free = int(fields[3]) * 1024 if len(fields) >= 6 and fields[3].isdigit() else None
     total = int(ram.group(1)) if ram else None
     checks = {
         "physical_host": qemu in ("", "0"),
@@ -32,6 +33,7 @@ def inspect(abi, sdk, qemu, enforcing, meminfo, df, package):
         "scope":"Read-only phone preflight, not VM boot certification",
         "abi":abi, "sdk":sdk, "ram_total_kib":total,
         "ram_available_kib":int(available.group(1)) if available else None,
+        "host_page_size_bytes":int(page_size) if re.fullmatch(r"[0-9]{4,6}", page_size) else None,
         "data_free_bytes":free,
         "lab_package_present":package.startswith("package:"),
         "checks":checks, "preflight_pass":all(checks.values()),
@@ -48,10 +50,15 @@ def main(out):
     if ":" in serial or serial.startswith("emulator-"):
         raise RuntimeError("Network or emulator endpoint rejected")
     def shell(*cmd):return run("-s",serial,"shell",*cmd)
+    try:
+        page_size = shell("getconf", "PAGE_SIZE")
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+        page_size = ""
     report=inspect(shell("getprop","ro.product.cpu.abi"),shell("getprop","ro.build.version.sdk"),
                    shell("getprop","ro.kernel.qemu"),shell("getenforce"),
                    shell("cat","/proc/meminfo"),shell("df","-k","/data"),
-                   ("\n".join(x for x in shell("pm","list","packages",PACKAGE).splitlines() if x=="package:"+PACKAGE)))
+                   ("\n".join(x for x in shell("pm","list","packages",PACKAGE).splitlines() if x=="package:"+PACKAGE)),
+                   page_size)
     with pathlib.Path(out).open("x") as f:
         json.dump(report,f,indent=2); f.write("\n")
     print(json.dumps(report,indent=2))
@@ -70,6 +77,15 @@ class Tests(unittest.TestCase):
     def test_emulator(self):self.assertFalse(self.baseline(qemu="1")["preflight_pass"])
     def test_permissive(self):self.assertFalse(self.baseline(enforcing="Permissive")["preflight_pass"])
     def test_low_storage(self):self.assertFalse(self.baseline(df="Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block 1000000 900000 100000 90% /data")["preflight_pass"])
+    def test_malformed_storage(self):
+        result = self.baseline(df="Filesystem 1K-blocks Used Available Use% Mounted on\n/dev/block")
+        self.assertIsNone(result["data_free_bytes"])
+        self.assertFalse(result["preflight_pass"])
+    def test_page_size_observation(self):
+        self.assertEqual(self.baseline(page_size="16384")["host_page_size_bytes"], 16384)
+        result = self.baseline(page_size="unavailable")
+        self.assertIsNone(result["host_page_size_bytes"])
+        self.assertTrue(result["preflight_pass"])
     def test_bad_ram(self):self.assertFalse(self.baseline(meminfo="invalid")["preflight_pass"])
     def test_old_sdk(self):self.assertFalse(self.baseline(sdk="29")["preflight_pass"])
     def test_no_personal_data(self):
