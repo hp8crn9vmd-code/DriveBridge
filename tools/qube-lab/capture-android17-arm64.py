@@ -237,6 +237,23 @@ def reviewed_offline_setup_target(frame):
     return None
 
 
+def reviewed_date_setup_target(frame):
+    # Artifact 16329499531: match stable text and the enabled Next button.
+    # Leave the displayed date and time out of the comparison.
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    regions = ((40,103,300,167), (45,168,440,215), (930,718,978,747), (670,702,705,761))
+    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
+    if signature == (
+        "9ecbfffb73e36b969b3e21db2360e7795a695603d0209939a82819d63ce02325",
+        "5264e7954da4c298d6be54322068793e69dc6a8cd5fc5d47f0dfa7e14fce724e",
+        "d5e3f865d02395c90b49d4a97e7ea2ac8c08e99859dd282f346626617a6d7bc0",
+        "a495ee791d2e5e10b386273198d2299b0f80daf6971892320b12118d682de788",
+    ):
+        return 954, 732
+    return None
+
+
 def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
@@ -360,6 +377,12 @@ with (out/"qemu.log").open("wb") as log:
             offline_enabled=(language_enabled and report["network"]=="none" and
                              os.environ.get("DB_ARM64_OFFLINE_SETUP")=="1")
             report["offline_setup_input"]={"status":"not_attempted" if offline_enabled else "disabled"}
+            date_enabled=offline_enabled and os.environ.get("DB_ARM64_DATE_INPUT")=="1"
+            report["date_setup_input"]={"status":"not_attempted" if date_enabled else "disabled"}
+            offline_setup_steps=(
+                ("offline-setup", "language_input", "offline_setup_input", reviewed_offline_setup_target),
+                ("date-setup", "offline_setup_input", "date_setup_input", reviewed_date_setup_target),
+            )
             report["systemui_anr"]={"observed":False,"wait_attempted":False,"dialogs":{}}
             report["observations"]=[]
             report["qemu_machine"]=machine
@@ -409,8 +432,9 @@ with (out/"qemu.log").open("wb") as log:
                 welcome_pending=report["welcome_input"]["status"]=="not_attempted"
                 language_pending=report["language_input"]["status"]=="not_attempted"
                 offline_pending=report["offline_setup_input"]["status"]=="not_attempted"
+                date_pending=report["date_setup_input"]["status"]=="not_attempted"
                 # Keep observing the same verified guest window through setup.
-                if welcome_enabled and (welcome_pending or language_pending or offline_pending):
+                if welcome_enabled and (welcome_pending or language_pending or offline_pending or date_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -575,25 +599,27 @@ with (out/"qemu.log").open("wb") as log:
                                         "regions_changed":reviewed_language_target(followup) is None,
                                     })
                                     save()
-                        if offline_pending and report["language_input"]["status"]=="input_sent_visual_review_required":
+                        for label, prerequisite, field, match in offline_setup_steps:
+                            step=report[field]
+                            if step["status"]!="not_attempted" or report[prerequisite]["status"]!="input_sent_visual_review_required":
+                                continue
                             current=welcome_shot()
-                            target=reviewed_offline_setup_target(current)
+                            target=match(current)
                             if target is not None:
-                                current.save(out/"arm64-before-offline-setup.png")
-                                offline=report["offline_setup_input"]
-                                guarded_absolute_click(*target,width,height,offline)
-                                offline.update(status="input_sent_visual_review_required",after_frames=[])
-                                print("ARM64_GUEST_OFFLINE_SETUP_CLICK_SENT",flush=True)
+                                current.save(out/f"arm64-before-{label}.png")
+                                guarded_absolute_click(*target,width,height,step)
+                                step.update(status="input_sent_visual_review_required",after_frames=[])
+                                print(f"ARM64_GUEST_{label.upper().replace('-', '_')}_CLICK_SENT",flush=True)
                                 save()
                                 after_click=time.monotonic()
                                 for delay in (3,10,30):
                                     time.sleep(max(0,after_click+delay-time.monotonic()))
                                     followup=welcome_shot()
-                                    name=f"arm64-after-offline-setup-{delay}s.png"
+                                    name=f"arm64-after-{label}-{delay}s.png"
                                     followup.save(out/name)
-                                    offline["after_frames"].append({
+                                    step["after_frames"].append({
                                         "file":name, "target_delay_seconds":delay,
-                                        "regions_changed":reviewed_offline_setup_target(followup) is None,
+                                        "regions_changed":match(followup) is None,
                                     })
                                     save()
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
@@ -607,6 +633,8 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Reviewed ARM64 language screen not observed")
             if offline_enabled and report["offline_setup_input"]["status"]!="input_sent_visual_review_required":
                 raise RuntimeError("Reviewed ARM64 offline setup screen not acted on")
+            if date_enabled and report["date_setup_input"]["status"]!="input_sent_visual_review_required":
+                raise RuntimeError("Reviewed ARM64 Date & Time screen not acted on")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
