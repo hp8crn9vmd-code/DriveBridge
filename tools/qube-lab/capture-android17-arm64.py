@@ -238,19 +238,25 @@ def reviewed_offline_setup_target(frame):
 
 
 def reviewed_date_setup_target(frame):
-    # Artifact 16329499531: match stable text and the enabled Next button.
+    # Artifacts 16329499531 and 16367182188: match both observed Next positions.
     # Leave the displayed date and time out of the comparison.
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
-    regions = ((40,103,300,167), (45,168,440,215), (930,718,978,747), (670,702,705,761))
-    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in regions)
-    if signature == (
+    heading = ((40,103,300,167), (45,168,440,215))
+    signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in heading)
+    if signature != (
         "9ecbfffb73e36b969b3e21db2360e7795a695603d0209939a82819d63ce02325",
         "5264e7954da4c298d6be54322068793e69dc6a8cd5fc5d47f0dfa7e14fce724e",
-        "d5e3f865d02395c90b49d4a97e7ea2ac8c08e99859dd282f346626617a6d7bc0",
-        "a495ee791d2e5e10b386273198d2299b0f80daf6971892320b12118d682de788",
     ):
-        return 954, 732
+        return None
+    for y in (732, 764):
+        controls = ((930,y-14,978,y+15), (670,y-30,705,y+29))
+        signature = tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in controls)
+        if signature == (
+            "d5e3f865d02395c90b49d4a97e7ea2ac8c08e99859dd282f346626617a6d7bc0",
+            "a495ee791d2e5e10b386273198d2299b0f80daf6971892320b12118d682de788",
+        ):
+            return 954, y
     return None
 
 
