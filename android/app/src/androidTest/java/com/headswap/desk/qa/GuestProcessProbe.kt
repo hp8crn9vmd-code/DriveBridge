@@ -146,10 +146,12 @@ internal object GuestProcessProbe {
                     check(receive().has("QMP"))
                     result.putString("qmpStage","GREETING_RECEIVED")
                     var id=0
-                    fun commandReply(name:String):org.json.JSONObject {
+                    fun commandReply(name:String, args:org.json.JSONObject?=null):org.json.JSONObject {
                         val expected=++id
                         result.putString("qmpStage","SENT_"+name)
-                        output.write(org.json.JSONObject().put("execute",name).put("id",expected).toString()+"\r\n")
+                        val packet=org.json.JSONObject().put("execute",name).put("id",expected)
+                        if(args!=null)packet.put("arguments",args)
+                        output.write(packet.toString()+"\r\n")
                         output.flush()
                         repeat(100) {
                             val msg=receive()
@@ -184,6 +186,24 @@ internal object GuestProcessProbe {
                     check(evidence.mkdir())
                     val digests=linkedSetOf<String>()
                     var captured=0
+                    val jitFile=java.io.File(root,"tcg-jit-samples.jsonl")
+                    var jitSamples=0
+                    var jitUnsupported=false
+                    fun captureJit(sample:Int) {
+                        if(!diagnostic || jitUnsupported)return
+                        // Read-only, fixed HMP command through private QMP. Do not
+                        // inspect guest memory, run guest shell commands, or change clocks.
+                        try {
+                            val response=commandReply("human-monitor-command",org.json.JSONObject().put("command-line","info jit")).getString("return")
+                            val ok=response.contains("TB",ignoreCase=true) && response.contains("flush",ignoreCase=true)
+                            jitFile.appendText(org.json.JSONObject().put("sample",sample).put("hostElapsedMs",SystemClock.elapsedRealtime()).put("recognized",ok).put("statistics",response.take(8192)).toString()+"\n")
+                            if(ok)jitSamples++ else jitUnsupported=true
+                        } catch(e:Exception) {
+                            jitFile.appendText(org.json.JSONObject().put("sample",sample).put("recognized",false).put("error",e.javaClass.simpleName).toString()+"\n")
+                            jitUnsupported=true
+                        }
+                        result.putInt("tcgJitSamples",jitSamples)
+                    }
                     // Run 10's fourth Zygote starts at guest 904.95s and no
                     // boot action appears before the old 20-minute cutoff.
                     // Give the diagnostic guest 35 minutes even if the action
@@ -244,6 +264,7 @@ internal object GuestProcessProbe {
                             }
                             result.putInt("distinctGuestFrames",captured)
                             inspectBootAction(i)
+                            if(i%10==0 || i==lastSample)captureJit(i)
                             result.putInt("lastObservedSample",i)
                             result.putLong("observationElapsedMs",SystemClock.elapsedRealtime()-observationStart)
                             if(firstBootSample>=0)result.putInt("postBootActionSamples",i-firstBootSample)
