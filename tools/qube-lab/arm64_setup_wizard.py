@@ -3,6 +3,7 @@
 import csv
 from io import BytesIO
 import hashlib
+import os
 import re
 import subprocess
 
@@ -54,6 +55,15 @@ def _footer(frame, label):
 def reviewed_system_wait_control(frame):
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
+    # Native run 21 showed a compact System UI dialog over Welcome. Its
+    # middle text joined in OCR, so require all three reviewed regions.
+    modal = ((385, 331, 665, 367), (433, 385, 534, 417), (432, 430, 513, 463))
+    if tuple(_fingerprint(frame, box) for box in modal) == (
+        "1e29323d6c281d98679863da85f886f89fba93e90f64313afa007dcc704617c8",
+        "c9a4df29041833fc9541b0bb81b2c056a0030c169946850459ed5883a766ae24",
+        "08a81aae10fef9a3871ef299dec20f042c4eccc60a95f6fcac3cafb5a1892b97",
+    ):
+        return "systemui", 464, 449
     titles = {
         "process system isnt responding": "system_process",
         "system ui isnt responding": "systemui",
@@ -157,3 +167,30 @@ def reviewed_setup_control(frame, step):
         return None
     result = _footer(frame, action)
     return (result, None) if result else None
+
+
+def reviewed_home_settings_target(frame):
+    """Match the reviewed guest desktop and its Settings dock icon."""
+    if frame.size not in ((1280, 720), (1280, 800)) or frame.mode != "RGB":
+        return None
+    height = frame.height
+    if _fingerprint(frame, (60, 43, 118, 113)) != "1a4cbd364c0fd423a67bc1bbf834acec1736864c5ff96592d4f590b64da0d2a5":
+        return None
+    if _fingerprint(frame, (500, height - 57, 900, height - 1)) != "4b7ec66e81e5c6c7893d7932c18c96c3628fc149944f17eca072b69f86df04ba":
+        return None
+    return (858, height - 28)
+
+
+def reviewed_settings_screen(frame):
+    """Require visible Settings content after the verified guest tap."""
+    if frame.size not in ((1280, 720), (1280, 800)) or frame.mode != "RGB":
+        return False
+    png = BytesIO()
+    frame.save(png, "PNG")
+    result = subprocess.run(
+        ["tesseract", "stdin", "stdout", "--psm", "11"], input=png.getvalue(),
+        capture_output=True, check=True, timeout=15,
+        env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+    )
+    text = " ".join(re.findall(r"[a-z]+", result.stdout.decode().lower()))
+    return all(label in text for label in ("search settings", "network internet", "connected devices", "notifications"))

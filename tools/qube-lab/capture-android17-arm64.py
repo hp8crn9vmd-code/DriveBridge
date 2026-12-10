@@ -438,8 +438,14 @@ with (out/"qemu.log").open("wb") as log:
             wizard_steps=("location","features","protect","lock-confirmation","theme","navigation","tutorial")
             report["reviewed_wizard_steps"]={}
             if wizard_enabled:
-                from arm64_setup_wizard import reviewed_setup_control, reviewed_system_wait_control
+                from arm64_setup_wizard import (
+                    reviewed_home_settings_target, reviewed_settings_screen,
+                    reviewed_setup_control, reviewed_system_wait_control,
+                )
                 report["reviewed_wizard_steps"]={name:{"status":"not_attempted"} for name in wizard_steps}
+            home_enabled=wizard_enabled and os.environ.get("DB_ARM64_VERIFY_HOME")=="1"
+            home={"status":"not_attempted" if home_enabled else "disabled"}
+            report["home_interaction"]=home
             offline_setup_steps=(
                 ("offline-setup", "language_input", "offline_setup_input", reviewed_offline_setup_target),
                 ("date-setup", "offline_setup_input", "date_setup_input", reviewed_date_setup_target),
@@ -495,8 +501,9 @@ with (out/"qemu.log").open("wb") as log:
                 language_pending=report["language_input"]["status"]=="not_attempted"
                 offline_pending=any(report[field]["status"] in ("not_attempted","retry_pending") for _, _, field, _ in offline_setup_steps)
                 wizard_pending=any(step["status"]=="not_attempted" for step in report["reviewed_wizard_steps"].values())
+                home_pending=home_enabled and home["status"]!="verified"
                 # Keep observing the same verified guest window through setup.
-                if welcome_enabled and (welcome_pending or language_pending or offline_pending or wizard_pending):
+                if welcome_enabled and (welcome_pending or language_pending or offline_pending or wizard_pending or home_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -619,6 +626,10 @@ with (out/"qemu.log").open("wb") as log:
                                 dialog["after_file"]=f"arm64-{wait_key}-anr-after-wait.png"
                                 before.save(out/dialog["after_file"])
                                 save()
+                            # A reviewed modal owns input while present. Recheck
+                            # the underlying setup on a later unobstructed capture.
+                            save()
+                            continue
                         expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",
                                   "81dafca3ff95a28b4b1c65b3e506eb758214576abb2088a564fae169a3befde4")
                         if welcome_pending and welcome_hashes(before)==expected:
@@ -771,6 +782,26 @@ with (out/"qemu.log").open("wb") as log:
                                 if not capture_setup_action(name,step,current,target,drag,
                                                      lambda frame:reviewed_setup_control(frame,name)):
                                     break
+                        if home_pending and report["reviewed_wizard_steps"]["tutorial"]["status"]=="input_sent_visual_review_required":
+                            if home["status"]=="not_attempted":
+                                current=welcome_shot()
+                                target=reviewed_home_settings_target(current)
+                                if target is not None and not reviewed_settings_screen(current):
+                                    capture_setup_action("home-settings",home,current,target,None,reviewed_home_settings_target)
+                                    home["settings_frames"]=[]
+                            if home["status"]=="input_sent_visual_review_required":
+                                current=welcome_shot()
+                                if reviewed_settings_screen(current):
+                                    name=f"arm64-home-settings-observed-{i:02d}.png"
+                                    current.save(out/name)
+                                    home["settings_frames"].append(name)
+                                else:
+                                    home["settings_frames"].clear()
+                                if home.get("qmp_acknowledged") and len(home["settings_frames"])>=2:
+                                    home["status"]="verified"
+                                    print("ARM64_GUEST_HOME_SETTINGS_INTERACTION_VERIFIED",flush=True)
+                                    save()
+                                    break
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
@@ -789,6 +820,8 @@ with (out/"qemu.log").open("wb") as log:
             outstanding=[name for name,step in report["reviewed_wizard_steps"].items() if step["status"]=="not_attempted"]
             if outstanding:
                 raise RuntimeError("Reviewed ARM64 setup control not reached: "+outstanding[0])
+            if home_enabled and home["status"]!="verified":
+                raise RuntimeError("Guest Home and the Settings response were not both verified")
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})
