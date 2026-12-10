@@ -28,7 +28,8 @@ class GuestProcessLabService : Service() {
         // Retain the Android low-memory threshold plus a conservative 512 MiB
         // for the host, native translation cache and frame capture. Admission
         // does not guarantee that later allocations will succeed.
-        val reserve = maxOf(memory.threshold, 512L * 1024 * 1024)
+        val translationCacheReserve = if (diagnostic) 512L * 1024 * 1024 else 0L
+        val reserve = maxOf(memory.threshold, 512L * 1024 * 1024) + translationCacheReserve
         val admitted = cpus >= guestCpus && !memory.lowMemory &&
             memory.availMem >= guestBytes + reserve
         java.io.File(runtime, "worker-capacity.json").writeText(
@@ -38,6 +39,7 @@ class GuestProcessLabService : Service() {
                 .put("hostAvailableMemoryBytes", memory.availMem)
                 .put("hostLowMemory", memory.lowMemory)
                 .put("hostReserveBytes", reserve)
+                .put("additionalDiagnosticTcgReserveBytes", translationCacheReserve)
                 .put("requestedGuestMemoryBytes", guestBytes)
                 .put("requestedGuestVcpus", guestCpus)
                 .put("admitted", admitted).toString()+"\n")
