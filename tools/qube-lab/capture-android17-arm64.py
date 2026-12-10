@@ -261,7 +261,8 @@ def reviewed_date_setup_target(frame):
 
 
 def reviewed_restore_setup_target(frame):
-    # Artifact 16368936724: Restore apps and data heading and the Skip action.
+    # Runs 14 and 15: the old hashes were for the upper button edges,
+    # not the label centers. The real Skip center was (813, 764).
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
     heading = ((40,103,455,161), (45,168,610,223))
@@ -270,14 +271,20 @@ def reviewed_restore_setup_target(frame):
         "db05fdb0ea785d8b43ef054abdb88e30adb79b2132e53808588e2fd12a33c758",
     ):
         return None
+    matches = []
     for y in (732, 764):
-        controls = ((790,y-16,839,y+16), (1040,y-15,1150,y+15))
+        # Require both actual text regions AND both complete button interiors.
+        # Exact matching intentionally rejects changes, overlays and unknown layouts.
+        controls = ((790,y-16,839,y+16), (1040,y-15,1150,y+15),
+                    (676,y-28,950,y+28), (958,y-28,1232,y+28))
         if tuple(hashlib.sha256(frame.crop(rect).tobytes()).hexdigest() for rect in controls) == (
-            "685e7209ba9819e1a2a141365a675a7d8e2ed99dbe09295f5f74b86aadf26a56",
-            "34eb8d704f5c4f5b4a1ac28d91d5917d54f2edc8da52a4690a69d4338d8d13b0",
+            "329e622887341e81819b05b234cf5957479d86b852c2cdd6e28d8f19b7bdc4ad",
+            "d852ec7c2bbcb02e66c85dff581fcf173296460c478e7a268a8948b43d5a64b0",
+            "6ec00bdaeb1dc4bab1f97400ab4d2b9e32300b9d23c5e56c15412ca5c83ad191",
+            "f158992705e8d5c953bf6412a5bcf580ba356f1cf5a468b93e66621f5525d98d",
         ):
-            return 813, y
-    return None
+            matches.append((813, y))
+    return matches[0] if len(matches) == 1 else None
 
 
 def save():
