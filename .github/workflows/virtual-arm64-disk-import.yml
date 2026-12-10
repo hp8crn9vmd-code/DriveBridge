@@ -1,7 +1,7 @@
 name: ARM64 guest disk import verification
 on:
   push:
-    branches: [research/virtual-qube]
+    branches: [research/virtual-qube, work/arm64-guest-import]
     paths:
       - '.github/workflows/virtual-arm64-disk-import.yml'
       - 'tools/qube-lab/test-arm64-disk-import.py'
@@ -21,5 +21,5 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Exercise exact production disk-copy method on JVM
+      - name: Exercise the pinned archive and disk import on JVM
         run: python3 tools/qube-lab/test-arm64-disk-import.py
