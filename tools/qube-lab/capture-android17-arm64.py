@@ -477,7 +477,7 @@ with (out/"qemu.log").open("wb") as log:
                     (out/f"cpu-registers-{i:02d}.txt").write_text(diagnostic)
                 welcome_pending=report["welcome_input"]["status"]=="not_attempted"
                 language_pending=report["language_input"]["status"]=="not_attempted"
-                offline_pending=any(report[field]["status"]=="not_attempted" for _, _, field, _ in offline_setup_steps)
+                offline_pending=any(report[field]["status"] in ("not_attempted","retry_pending") for _, _, field, _ in offline_setup_steps)
                 wizard_pending=any(step["status"]=="not_attempted" for step in report["reviewed_wizard_steps"].values())
                 # Keep observing the same verified guest window through setup.
                 if welcome_enabled and (welcome_pending or language_pending or offline_pending or wizard_pending):
@@ -681,7 +681,17 @@ with (out/"qemu.log").open("wb") as log:
                                 save()
                                 return False
                             current=fresh
-                            current.save(out/f"arm64-before-{label}.png")
+                            attempt=step.get("attempt_count",0)+1
+                            # Retain both attempts, rather than overwrite the first evidence.
+                            suffix="" if attempt==1 else f"-retry-{attempt-1}"
+                            current.save(out/f"arm64-before-{label}{suffix}.png")
+                            if attempt>1:
+                                step.setdefault("prior_attempts",[]).append({
+                                    "attempt":attempt-1,"guest_pixel":step.get("guest_pixel"),
+                                    "after_frames":step.get("after_frames",[]),
+                                    "qmp_acknowledged":step.get("qmp_acknowledged",False),
+                                })
+                            step["attempt_count"]=attempt
                             guarded_absolute_click(*target,width,height,step,drag_to=drag)
                             step.update(status="input_sent_visual_review_required",after_frames=[])
                             print(f"ARM64_GUEST_{label.upper().replace('-', '_')}_CLICK_SENT",flush=True)
@@ -690,20 +700,46 @@ with (out/"qemu.log").open("wb") as log:
                             for delay in (3,10,30):
                                 time.sleep(max(0,after_click+delay-time.monotonic()))
                                 followup=welcome_shot()
-                                name=f"arm64-after-{label}-{delay}s.png"
+                                name=f"arm64-after-{label}{suffix}-{delay}s.png"
                                 followup.save(out/name)
                                 step["after_frames"].append({
                                     "file":name, "target_delay_seconds":delay,
                                     "regions_changed":match(followup) is None,
                                 })
                                 save()
+                            # Run 14: Skip was acknowledged, but the exact Restore
+                            # page reappeared at 30s and remained for all later frames.
+                            # Permit one bounded retry only on the reviewed Skip control.
+                            if label=="restore-setup" and match(followup) is not None:
+                                step["status"]="retry_pending" if attempt<2 else "reviewed_control_stalled"
+                                step["same_page_after_30s"]=True
+                                step["retry_not_before_monotonic"]=time.monotonic()+30
+                                save()
+                                return False
                             return True
                         for label, prerequisite, field, match in offline_setup_steps:
                             step=report[field]
-                            if step["status"]!="not_attempted" or report[prerequisite]["status"]!="input_sent_visual_review_required":
+                            if step["status"] not in ("not_attempted","retry_pending") or report[prerequisite]["status"]!="input_sent_visual_review_required":
                                 continue
                             current=welcome_shot()
                             target=match(current)
+                            if step["status"]=="retry_pending":
+                                if time.monotonic()<step["retry_not_before_monotonic"]:
+                                    continue
+                                if target is None:
+                                    # A later screen can arrive without another input.
+                                    # Leave delivery unverified; the next page's guard
+                                    # is the independent visual progression check.
+                                    step["status"]="input_sent_visual_review_required"
+                                    save()
+                                    continue
+                                time.sleep(2)
+                                fresh=welcome_shot()
+                                if match(fresh)!=target or fresh.tobytes()!=current.tobytes():
+                                    step["retry_guard_rejections"]=step.get("retry_guard_rejections",0)+1
+                                    save()
+                                    continue
+                                current=fresh
                             if target is not None:
                                 if not capture_setup_action(label,step,current,target,None,match):
                                     break
