@@ -422,7 +422,7 @@ with (out/"qemu.log").open("wb") as log:
             wizard_steps=("location","features","protect","lock-confirmation","theme","navigation","tutorial")
             report["reviewed_wizard_steps"]={}
             if wizard_enabled:
-                from arm64_setup_wizard import reviewed_setup_control
+                from arm64_setup_wizard import reviewed_setup_control, reviewed_system_wait_control
                 report["reviewed_wizard_steps"]={name:{"status":"not_attempted"} for name in wizard_steps}
             offline_setup_steps=(
                 ("offline-setup", "language_input", "offline_setup_input", reviewed_offline_setup_target),
@@ -558,6 +558,8 @@ with (out/"qemu.log").open("wb") as log:
                         anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
                                            for r in ((385,345,670,385),(388,445,525,488)))
                         match=reviewed_anr_match(anr_signature)
+                        if match is None and wizard_enabled:
+                            match=reviewed_system_wait_control(before)
                         if match is not None:
                             anr_kind,wait_x,wait_y=match
                             anr_report=report["systemui_anr"]

@@ -50,6 +50,20 @@ def _footer(frame, label):
     return targets[0] if len(targets) == 1 else None
 
 
+def reviewed_system_wait_control(frame):
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    titles = {"process system isnt responding": "system_process", "system ui isnt responding": "systemui"}
+    for offset in (-16, 0, 16, 32):
+        title = _label(frame, (382, 330 + offset, 730, 369 + offset))
+        if title not in titles or _label(frame, (435, 382 + offset, 545, 423 + offset)) != "close app":
+            continue
+        label, target = _read_label(frame, (435, 427 + offset, 520, 476 + offset))
+        if label == "wait":
+            return titles[title], *target
+    return None
+
+
 def reviewed_setup_control(frame, step):
     """Supply one control location or a tutorial swipe for the expected page."""
     if frame.size not in ((1280, 720), (1280, 800)) or frame.mode != "RGB":
