@@ -78,7 +78,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/qube-lab/verify-unified-native-apk.py android/app/build/outputs/apk/debug/app-debug.apk guest-native-evidence/inventory.json guest-native-evidence/unified-apk-native-inventory.json
-      # Run 11: remove early observation cutoff; same guest image, same hardware.
+      # Run 12: explicitly bound diagnostic TCG cache to 512 MiB and capture info jit; same guest RAM/CPU and image.
       - name: Verify complete pinned system inputs
         run: |
           set -euo pipefail
