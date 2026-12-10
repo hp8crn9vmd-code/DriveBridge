@@ -86,7 +86,8 @@ public final class GuestArm64FirstBoot {
                 || Files.exists(androidLog,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Stale or invalid runtime endpoint");
         return new String[]{LIB,"-machine",diagnostic?"virt,gic-version=3,highmem=on":"virt,gic-version=3,highmem=off",
-            "-accel","tcg,thread=multi","-cpu","cortex-a76","-smp",diagnostic?"4":"2","-m",diagnostic?"4096":"2048",
+            // Controlled diagnostic change only; the physical-phone baseline is unchanged.
+            "-accel",diagnostic?"tcg,thread=multi,tb-size=512":"tcg,thread=multi","-cpu","cortex-a76","-smp",diagnostic?"4":"2","-m",diagnostic?"4096":"2048",
             "-nodefaults","-display","qube-qge","-device","virtio-gpu-pci",
             "-device","qemu-xhci","-device","usb-kbd","-device","usb-tablet",
             "-device","virtio-rng-pci","-device","virtio-serial-pci,id=dbserial",
