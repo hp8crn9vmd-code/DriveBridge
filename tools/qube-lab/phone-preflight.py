@@ -11,6 +11,7 @@ import subprocess
 import unittest
 
 PACKAGE = "com.drivebridge.launcher.guestvmlab"
+MIN_HOST_SDK = 33  # Launcher lab APK minSdkVersion.
 MIN_FREE_BYTES = 7_000_000_000
 MIN_RAM_KIB = 6_000_000
 
@@ -24,7 +25,7 @@ def inspect(abi, sdk, qemu, enforcing, meminfo, df, package, page_size=""):
     checks = {
         "physical_host": qemu in ("", "0"),
         "arm64_host": abi == "arm64-v8a",
-        "android_api_at_least_30": sdk.isdigit() and int(sdk)>=30,
+        "android_api_at_least_33": sdk.isdigit() and int(sdk)>=MIN_HOST_SDK,
         "selinux_enforcing": enforcing == "Enforcing",
         "minimum_total_ram": total is not None and total>=MIN_RAM_KIB,
         "minimum_free_data_space": free is not None and free>=MIN_FREE_BYTES,
@@ -87,7 +88,9 @@ class Tests(unittest.TestCase):
         self.assertIsNone(result["host_page_size_bytes"])
         self.assertTrue(result["preflight_pass"])
     def test_bad_ram(self):self.assertFalse(self.baseline(meminfo="invalid")["preflight_pass"])
-    def test_old_sdk(self):self.assertFalse(self.baseline(sdk="29")["preflight_pass"])
+    def test_host_sdk_boundary(self):
+        self.assertFalse(self.baseline(sdk="32")["preflight_pass"])
+        self.assertTrue(self.baseline(sdk="33")["preflight_pass"])
     def test_no_personal_data(self):
         self.assertNotIn("serial",self.baseline())
 
