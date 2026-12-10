@@ -86,7 +86,12 @@ def reviewed_location_target(frame):
         "2d545ef6b33ce359799324d5c690a0da1cf97634466aec397f0c73a4dda342c9",
     ):
         return None
-    if digest((676,700,1232,792)) == "1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00":
+    # Run 16 also captured the same button with the previous Restore pointer
+    # visible on its left side. Both captures retain the complete Next label.
+    if digest((676,700,1232,792)) in (
+        "1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00",
+        "da83e86211a7bfce396f6a040bdf6047258b953692f0bbdfc0130717bf045348",
+    ):
         return (954, 764)
     return None
 
@@ -116,7 +121,6 @@ def reviewed_setup_control(frame, step):
 
     title = _label(frame, (32, 103, 590, 170))
     reviewed = {
-        "location": ("location services", (681, 116, 950, 153), "use location", "next"),
         "features": ("lineageos features", (681, 116, 985, 152), "contribute diagnostic data", "next"),
         "theme": ("theme", (33, 164, 650, 209),
                   "dark theme uses a black background to help keep battery alive longer on", "next"),

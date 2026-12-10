@@ -23,6 +23,8 @@ jobs:
       DB_ARM64_PROFILE: "diagnostic"
       DB_ARM64_GRAPHICS: "virgl-software-host"
       LIBGL_ALWAYS_SOFTWARE: "1"
+      # Leave host CPU time available to the guest vCPU threads during Mesa rendering.
+      DB_ARM64_RENDER_THREADS: "2"
       DB_ARM64_SAMPLES: "41"
       DB_ARM64_ACCEL: "auto-native"
       DB_ARM64_WELCOME_INPUT: "1"

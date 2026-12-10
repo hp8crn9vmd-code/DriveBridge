@@ -62,11 +62,19 @@ if graphics not in ("2d","virgl-software-host"):
     raise RuntimeError("Unknown ARM64 graphics mode")
 gpu="virtio-gpu-pci"
 display="sdl,gl=off"
+qemu_env=os.environ.copy()
+renderer_workers=None
 if graphics=="virgl-software-host":
     # Disposable, trusted pinned guest; no physical GPU passthrough.
     # Force the Linux host renderer to software, not the Android guest.
     if os.environ.get("LIBGL_ALWAYS_SOFTWARE")!="1":
         raise RuntimeError("VirGL LAB requires host software rendering")
+    render_threads=os.environ.get("DB_ARM64_RENDER_THREADS")
+    if render_threads is not None:
+        renderer_workers=int(render_threads)
+        if not 1<=renderer_workers<=len(os.sched_getaffinity(0)):
+            raise RuntimeError("Software renderer worker count exceeds available host CPUs")
+        qemu_env["LP_NUM_THREADS"]=str(renderer_workers)
     supported=subprocess.run(["qemu-system-aarch64","-device","help"],
                              capture_output=True,text=True,check=True,timeout=15)
     (out/"qemu-device-list.txt").write_text(supported.stdout+supported.stderr)
@@ -123,6 +131,7 @@ report["network"]="restricted user-mode; loopback-only ADB forward" if probe_ena
 report["graphics_profile"]=graphics
 report["graphics_device_requested"]=gpu
 report["graphics_display_requested"]=display
+report["software_renderer_threads_requested"]=renderer_workers
 report["adb_observations"]=[]
 report["adb_server_status"]="not_requested" if not probe_enabled else "pending"
 def probe_guest(i):
@@ -291,7 +300,7 @@ def save():
     (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 save()
 with (out/"qemu.log").open("wb") as log:
-    proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT)
+    proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,env=qemu_env)
     started=time.monotonic()
     report["host_available_cpus"]=len(os.sched_getaffinity(0))
     report["host_cpu_count"]=os.cpu_count()
@@ -798,6 +807,11 @@ with (out/"qemu.log").open("wb") as log:
         proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait()
+        with (out/"qemu.log").open(errors="replace") as host_graphics:
+            report["host_graphics_fence_sync_failures"]=sum(
+                "Failed to create fence sync object" in line for line in host_graphics
+            )
+        print("ARM64_HOST_GRAPHICS_FENCE_SYNC_FAILURES",report["host_graphics_fence_sync_failures"],flush=True)
         serial=out/"serial.log"
         if serial.is_file():
             serial_text=serial.read_text(errors="replace")
