@@ -11,6 +11,7 @@ import subprocess
 import sys
 import time
 from summarize_arm64_serial import summarize
+from arm64_visual_progress import visual_change, restore_retry_state
 
 data=pathlib.Path(sys.argv[1]).resolve()
 out=pathlib.Path("android17-arm64-evidence").resolve()
@@ -702,16 +703,20 @@ with (out/"qemu.log").open("wb") as log:
                                 followup=welcome_shot()
                                 name=f"arm64-after-{label}{suffix}-{delay}s.png"
                                 followup.save(out/name)
+                                change=visual_change(current,followup,target)
                                 step["after_frames"].append({
                                     "file":name, "target_delay_seconds":delay,
                                     "regions_changed":match(followup) is None,
+                                    "visual_change":change,
+                                    "page_departure_verified":False,
                                 })
                                 save()
                             # Run 14: Skip was acknowledged, but the exact Restore
                             # page reappeared at 30s and remained for all later frames.
                             # Permit one bounded retry only on the reviewed Skip control.
-                            if label=="restore-setup" and match(followup) is not None:
-                                step["status"]="retry_pending" if attempt<2 else "reviewed_control_stalled"
+                            if label=="restore-setup":
+                                step["status"]=restore_retry_state(attempt,match(followup) is not None,change)
+                            if step["status"] in ("retry_pending","reviewed_control_stalled"):
                                 step["same_page_after_30s"]=True
                                 step["retry_not_before_monotonic"]=time.monotonic()+30
                                 save()
@@ -730,8 +735,10 @@ with (out/"qemu.log").open("wb") as log:
                                     # A later screen can arrive without another input.
                                     # Leave delivery unverified; the next page's guard
                                     # is the independent visual progression check.
-                                    step["status"]="input_sent_visual_review_required"
-                                    save()
+                                    if wizard_enabled and reviewed_setup_control(current,"location") is not None:
+                                        step["status"]="input_sent_visual_review_required"
+                                        step["next_reviewed_page_observed"]="location"
+                                        save()
                                     continue
                                 time.sleep(2)
                                 fresh=welcome_shot()
