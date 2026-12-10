@@ -1,0 +1,97 @@
+name: DB-P01 current pair build
+
+on:
+  push:
+    branches: [audit/db-p01-current-pair]
+    paths: [.github/workflows/db-p01-current-pair-build.yml]
+
+permissions:
+  contents: read
+
+env:
+  HOST_SHA: 4e883a0f27b03498b2ffb139a8e2b995d1ae24ea
+  LAUNCHER_SHA: b28b83be40bec4d83e8cee7b236fa9bd7330ab4e
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.HOST_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: ${{ env.LAUNCHER_SHA }}
+          path: independent-launcher
+          persist-credentials: false
+      - name: Verify exact candidate refs and shared SDK
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$HOST_SHA"
+          test "$(git -C independent-launcher rev-parse HEAD)" = "$LAUNCHER_SHA"
+          printf 'DriveBridge %s\nDriveBridge Launcher %s\n' "$HOST_SHA" "$LAUNCHER_SHA"
+          git ls-tree -r HEAD -- sdk/desktop-panel-v1/src/main |
+            sed 's|\tsdk/desktop-panel-v1/src/main/|\t|' > "$RUNNER_TEMP/db-p01-host-sdk"
+          git -C independent-launcher ls-tree -r HEAD -- profile-sdk/src/main |
+            sed 's|\tprofile-sdk/src/main/|\t|' > "$RUNNER_TEMP/db-p01-launcher-sdk"
+          test "$(wc -l < "$RUNNER_TEMP/db-p01-host-sdk")" -eq 7
+          diff -u "$RUNNER_TEMP/db-p01-host-sdk" "$RUNNER_TEMP/db-p01-launcher-sdk"
+          printf '%s\n' '7 shared SDK paths, blob IDs and modes match.'
+      - name: Verify Gradle wrapper pins
+        run: |
+          set -euo pipefail
+          wrapper_sha=238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5
+          for project in android independent-launcher; do
+            printf '%s  %s\n' "$wrapper_sha" "$project/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+            grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' "$project/gradle/wrapper/gradle-wrapper.properties"
+          done
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-37.0 build-tools;37.0.0
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Strict DriveBridge build and unit tests
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --dependency-verification strict \
+            :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleDebug
+      - name: Strict Launcher build and unit tests
+        working-directory: independent-launcher
+        run: ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify debug APK identity and packaged notices
+        run: |
+          set -euo pipefail
+          aapt="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          host_apk=android/app/build/outputs/apk/debug/app-debug.apk
+          launcher_apk=independent-launcher/app/build/outputs/apk/debug/app-debug.apk
+          "$aapt" dump badging "$host_apk" > "$RUNNER_TEMP/db-p01-host-badging"
+          "$aapt" dump badging "$launcher_apk" > "$RUNNER_TEMP/db-p01-launcher-badging"
+          grep -F "package: name='com.headswap.desk' versionCode='63' versionName='0.6.20'" "$RUNNER_TEMP/db-p01-host-badging"
+          grep -F "package: name='com.drivebridge.launcher' versionCode='2' versionName='0.2.0'" "$RUNNER_TEMP/db-p01-launcher-badging"
+          python3 - "$host_apk" "$launcher_apk" <<'PY'
+          from pathlib import Path
+          import sys
+          from zipfile import ZipFile
+
+          host_assets = Path("android/app/src/main/assets")
+          launcher_assets = Path("independent-launcher/app/src/main/assets")
+          host_notices = [*host_assets.glob("dex/*LICENSE.txt"), host_assets / "dex/NOTICE.txt", *host_assets.glob("licenses/*.txt")]
+          launcher_notices = [launcher_assets / "licenses" / name for name in (
+              "LICENSE.txt", "NOTICE.md", "KOTLIN-LICENSE.txt", "RUNTIME-NOTICES.txt",
+          )]
+          if len(host_notices) != 19:
+              raise SystemExit(f"Expected 19 reviewed Host notices, found {len(host_notices)}")
+          for apk, root, notices in ((sys.argv[1], host_assets, host_notices), (sys.argv[2], launcher_assets, launcher_notices)):
+              with ZipFile(apk) as archive:
+                  for notice in notices:
+                      entry = "assets/" + notice.relative_to(root).as_posix()
+                      if archive.read(entry) != notice.read_bytes():
+                          raise SystemExit(f"Packaged notice differs from source: {entry}")
+              print(f"{apk}: {len(notices)} packaged notices match the candidate source.")
+          PY
