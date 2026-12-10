@@ -74,6 +74,7 @@ def collect():
     for remote,name in [
         ("files/arm64-first-boot/guest-uart.log","guest-uart.log"),
         ("cache/arm64-first-boot/worker-capacity.json","worker-capacity.json"),
+        ("cache/arm64-first-boot/tcg-jit-samples.jsonl","tcg-jit-samples.jsonl"),
         ("cache/arm64-first-boot/native-stdio.log","native-stdio.log"),
         ("cache/arm64-first-boot/first-boot-error.txt","first-boot-error.txt"),
         ("cache/arm64-first-boot/native-clean-return.txt","native-clean-return.txt")]:
@@ -223,6 +224,11 @@ try:
         # rather than merely increasing the instrumentation timeout.
         observed=re.search(r"^INSTRUMENTATION_RESULT: bootActionObservedDuringCapture=(true|false)$",report,re.M)
         require(observed is not None,"Missing live boot-action observation result")
+        jit=re.search(r"^INSTRUMENTATION_RESULT: tcgJitSamples=(\d+)$",report,re.M)
+        require(jit is not None,"Missing diagnostic translation-cache measurement status")
+        print("TCG_JIT_RECOGNIZED_SAMPLES",int(jit.group(1)),flush=True)
+        if int(jit.group(1))==0:
+            print("TCG_JIT_STATISTICS_UNAVAILABLE_NOT_A_PERFORMANCE_PASS",flush=True)
         planned=re.search(r"^INSTRUMENTATION_RESULT: plannedLastSample=(\d+)$",report,re.M)
         last=re.search(r"^INSTRUMENTATION_RESULT: lastObservedSample=(\d+)$",report,re.M)
         elapsed=re.search(r"^INSTRUMENTATION_RESULT: observationElapsedMs=(\d+)$",report,re.M)
