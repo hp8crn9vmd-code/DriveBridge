@@ -52,6 +52,7 @@ public final class GuestArm64FirstBootTest {
             if(!diagnostic.contains("virt,gic-version=3,highmem=on") ||
                     !diagnostic.get(diagnostic.indexOf("-smp")+1).equals("4") ||
                     !diagnostic.get(diagnostic.indexOf("-m")+1).equals("4096") ||
+                    !diagnostic.contains("tcg,thread=multi,tb-size=512") ||
                     !diagnostic.contains("-S") ||
                     !diagnostic.get(diagnostic.indexOf("-nic")+1).equals("none"))
                 throw new AssertionError("Invalid diagnostic profile");
@@ -59,6 +60,8 @@ public final class GuestArm64FirstBootTest {
                     !list.get(list.indexOf("-m")+1).equals("2048"))
                 throw new AssertionError("Baseline changed");
             pass("explicit diagnostic profile preserves baseline");
+            if(!list.get(list.indexOf("-accel")+1).equals("tcg,thread=multi"))throw new AssertionError("Phone baseline changed");
+            pass("diagnostic translation-cache experiment isolated from baseline");
             Files.createFile(cache.resolve("qmp.sock"));
             reject("stale socket",()->GuestArm64FirstBoot.arguments(files,cache));
             Files.delete(cache.resolve("qmp.sock"));
@@ -66,8 +69,8 @@ public final class GuestArm64FirstBootTest {
             reject("existing serial file",()->GuestArm64FirstBoot.arguments(files,cache));
             Path bad=Files.createDirectory(root.resolve("bad,path"));
             reject("comma in argument path",()->GuestArm64FirstBoot.arguments(files,bad));
-            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/16");
-            if(count!=16)throw new AssertionError(count);
+            System.out.println("GUEST_ARM64_FIRST_BOOT_CONTRACTS "+count+"/17");
+            if(count!=17)throw new AssertionError(count);
         }finally{
             try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}
         }
