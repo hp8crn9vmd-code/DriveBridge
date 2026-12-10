@@ -2,6 +2,7 @@
 
 import csv
 from io import BytesIO
+import hashlib
 import re
 import subprocess
 
@@ -69,17 +70,26 @@ def reviewed_system_wait_control(frame):
     return None
 
 
+def _fingerprint(frame, box):
+    return hashlib.sha256(frame.crop(box).tobytes()).hexdigest()
+
+
+def _reviewed_full_width_next(frame, pointer_variant):
+    # The clean button is shared by the reviewed 800 px setup pages.
+    footer = _fingerprint(frame, (676, 700, 1232, 792))
+    if footer in ("1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00", pointer_variant):
+        return (954, 764)
+    return None
+
+
 def reviewed_location_target(frame):
     # Native run 16: the single full-width Next button follows Restore Skip.
     # Require the reviewed heading, both service labels and complete button.
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
-    import hashlib
-    def digest(rect):
-        return hashlib.sha256(frame.crop(rect).tobytes()).hexdigest()
     regions = ((40,103,455,161), (45,168,610,223),
                (681,116,950,153), (681,207,980,244))
-    if tuple(map(digest, regions)) != (
+    if tuple(_fingerprint(frame, box) for box in regions) != (
         "691e6546a7912361a110a95674e43990b91cb6ddde70f97f93804fd950792ce0",
         "3658ad20f284e2d0d56a13f8f6b0b7afb29e26fd2301c85cd84e80c97d7ae489",
         "bf2ebeba7beab32b05e5062c12fdc3f2f795783fc4b98b783ddb18424c81a541",
@@ -88,12 +98,7 @@ def reviewed_location_target(frame):
         return None
     # Run 16 also captured the same button with the previous Restore pointer
     # visible on its left side. Both captures retain the complete Next label.
-    if digest((676,700,1232,792)) in (
-        "1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00",
-        "da83e86211a7bfce396f6a040bdf6047258b953692f0bbdfc0130717bf045348",
-    ):
-        return (954, 764)
-    return None
+    return _reviewed_full_width_next(frame, "da83e86211a7bfce396f6a040bdf6047258b953692f0bbdfc0130717bf045348")
 
 
 def reviewed_setup_control(frame, step):
@@ -120,6 +125,12 @@ def reviewed_setup_control(frame, step):
         return None
 
     title = _label(frame, (32, 103, 590, 170))
+    if step == "features" and height == 800:
+        if title != "lineageos features" or _label(frame, (681, 117, 920, 147)) != "contribute diagnostic data":
+            return None
+        # Run 18 produced the same Next footer with and without the pointer.
+        target = _reviewed_full_width_next(frame, "883a19e94cfd04d4d8ab58b32ea9e798c87388ad13b1cda8bf5232596febe7c7")
+        return (target, None) if target is not None else None
     reviewed = {
         "features": ("lineageos features", (681, 116, 985, 152), "contribute diagnostic data", "next"),
         "theme": ("theme", (33, 164, 650, 209),
