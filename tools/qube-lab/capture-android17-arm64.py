@@ -553,7 +553,7 @@ with (out/"qemu.log").open("wb") as log:
                             return tuple(hashlib.sha256(img.crop(r).tobytes()).hexdigest()
                                          for r in ((45,665,660,740),(1028,635,1238,741)))
                         before=welcome_shot()
-                        # Wait once for each distinct, reviewed system dialog.
+                        # Wait once per reviewed setup stage and at most twice per process.
                         # Never close a system process or count input as a boot pass.
                         anr_signature=tuple(hashlib.sha256(before.crop(r).tobytes()).hexdigest()
                                            for r in ((385,345,670,385),(388,445,525,488)))
@@ -564,12 +564,23 @@ with (out/"qemu.log").open("wb") as log:
                             anr_kind,wait_x,wait_y=match
                             anr_report=report["systemui_anr"]
                             anr_report["observed"]=True
-                            dialog=anr_report["dialogs"].setdefault(anr_kind,{"wait_attempted":False})
-                            if not dialog["wait_attempted"]:
+                            dialogs=anr_report["dialogs"]
+                            wait_key=anr_kind
+                            wait_limit=1
+                            if wizard_enabled:
+                                earlier_steps=[report["welcome_input"],report["language_input"]]
+                                earlier_steps.extend(report[field] for _, _, field, _ in offline_setup_steps)
+                                earlier_steps.extend(report["reviewed_wizard_steps"].values())
+                                progress=sum(step["status"]=="input_sent_visual_review_required" for step in earlier_steps)
+                                wait_key=f"{anr_kind}-step-{progress}"
+                                wait_limit=2
+                            wait_count=sum(item["kind"]==anr_kind and item["wait_attempted"] for item in dialogs.values())
+                            if wait_key not in dialogs and wait_count<wait_limit:
+                                dialog={"kind":anr_kind,"wait_attempted":True}
+                                dialogs[wait_key]=dialog
                                 dialog["region_sha256"]=list(anr_signature)
-                                dialog["before_file"]=f"arm64-{anr_kind}-anr-before-wait.png"
+                                dialog["before_file"]=f"arm64-{wait_key}-anr-before-wait.png"
                                 before.save(out/dialog["before_file"])
-                                dialog["wait_attempted"]=True
                                 anr_report["wait_attempted"]=True
                                 save()
                                 try:
@@ -581,7 +592,7 @@ with (out/"qemu.log").open("wb") as log:
                                 print("ARM64_REVIEWED_ANR_WAIT_SENT",anr_kind,flush=True)
                                 time.sleep(10)
                                 before=welcome_shot()
-                                dialog["after_file"]=f"arm64-{anr_kind}-anr-after-wait.png"
+                                dialog["after_file"]=f"arm64-{wait_key}-anr-after-wait.png"
                                 before.save(out/dialog["after_file"])
                                 save()
                         expected=("9c6cb1d1a2b9b1520545edaf33a11ffbb8e14fcdfd94901167bd14328377b97c",

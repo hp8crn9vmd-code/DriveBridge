@@ -53,7 +53,12 @@ def _footer(frame, label):
 def reviewed_system_wait_control(frame):
     if frame.size != (1280, 800) or frame.mode != "RGB":
         return None
-    titles = {"process system isnt responding": "system_process", "system ui isnt responding": "systemui"}
+    titles = {
+        "process system isnt responding": "system_process",
+        "system ui isnt responding": "systemui",
+        # The capital I was read as a lowercase l in artifact 16369938038.
+        "system ul isnt responding": "systemui",
+    }
     for offset in (-16, 0, 16, 32):
         title = _label(frame, (382, 330 + offset, 730, 369 + offset))
         if title not in titles or _label(frame, (435, 382 + offset, 545, 423 + offset)) != "close app":
