@@ -69,11 +69,36 @@ def reviewed_system_wait_control(frame):
     return None
 
 
+def reviewed_location_target(frame):
+    # Native run 16: the single full-width Next button follows Restore Skip.
+    # Require the reviewed heading, both service labels and complete button.
+    if frame.size != (1280, 800) or frame.mode != "RGB":
+        return None
+    import hashlib
+    def digest(rect):
+        return hashlib.sha256(frame.crop(rect).tobytes()).hexdigest()
+    regions = ((40,103,455,161), (45,168,610,223),
+               (681,116,950,153), (681,207,980,244))
+    if tuple(map(digest, regions)) != (
+        "691e6546a7912361a110a95674e43990b91cb6ddde70f97f93804fd950792ce0",
+        "3658ad20f284e2d0d56a13f8f6b0b7afb29e26fd2301c85cd84e80c97d7ae489",
+        "bf2ebeba7beab32b05e5062c12fdc3f2f795783fc4b98b783ddb18424c81a541",
+        "2d545ef6b33ce359799324d5c690a0da1cf97634466aec397f0c73a4dda342c9",
+    ):
+        return None
+    if digest((676,700,1232,792)) == "1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00":
+        return (954, 764)
+    return None
+
+
 def reviewed_setup_control(frame, step):
     """Supply one control location or a tutorial swipe for the expected page."""
     if frame.size not in ((1280, 720), (1280, 800)) or frame.mode != "RGB":
         return None
     height = frame.height
+    if step == "location":
+        target = reviewed_location_target(frame)
+        return (target, None) if target is not None else None
     if step == "tutorial":
         if _label(frame, (512, height - 85, 757, height - 21)) == "swipe up to go home":
             return (640, height - 10), (640, height // 2)
