@@ -75,11 +75,12 @@ def _fingerprint(frame, box):
 
 
 def _reviewed_full_width_next(frame, pointer_variant):
-    # The clean button is shared by the reviewed 800 px setup pages.
-    footer = _fingerprint(frame, (676, 700, 1232, 792))
-    if footer in ("1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00", pointer_variant):
-        return (954, 764)
-    return None
+    # Native runs 16, 18 and 19 exposed two footer placements with the same
+    # rendering. Compare the whole button relative to each reviewed center.
+    accepted = ("1a0cd2b82d7573daaf08bd8efbc6ec34d92a91f17a85e8e5e105dc13ff210e00", pointer_variant)
+    matches = [(954, y) for y in (732, 764)
+               if _fingerprint(frame, (676, y - 64, 1232, y + 28)) in accepted]
+    return matches[0] if len(matches) == 1 else None
 
 
 def reviewed_location_target(frame):
