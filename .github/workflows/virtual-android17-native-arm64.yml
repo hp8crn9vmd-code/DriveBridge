@@ -5,6 +5,8 @@ on:
     paths:
       - '.github/workflows/virtual-android17-native-arm64.yml'
       - 'tools/qube-lab/capture-android17-arm64.py'
+      - 'tools/qube-lab/arm64_setup_wizard.py'
+      - 'tools/qube-lab/test-arm64-input-evidence.py'
       - 'tools/qube-lab/prepare-arm64-guest.py'
       - 'tools/qube-lab/summarize_arm64_serial.py'
   workflow_dispatch:
@@ -28,6 +30,7 @@ jobs:
       DB_ARM64_OFFLINE_SETUP: "1"
       DB_ARM64_DATE_INPUT: "1"
       DB_ARM64_SKIP_RESTORE: "1"
+      DB_ARM64_FINISH_SETUP: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +38,7 @@ jobs:
       - name: Verify actual ARM64 host and install virtualization tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil adb libgl1-mesa-dri mesa-utils xdotool
+          sudo apt-get install -y --no-install-recommends qemu-system-arm qemu-system-gui qemu-utils qemu-efi-aarch64 xvfb xauth python3-pil tesseract-ocr tesseract-ocr-eng adb libgl1-mesa-dri mesa-utils xdotool
           mkdir -p android17-arm64-evidence
           test "$(uname -m)" = aarch64
           uname -a | tee android17-arm64-evidence/native-host.txt

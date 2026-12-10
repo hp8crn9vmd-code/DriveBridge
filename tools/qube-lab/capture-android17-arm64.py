@@ -356,7 +356,7 @@ with (out/"qemu.log").open("wb") as log:
                     if "error" in r:raise RuntimeError(str(r["error"]))
                     if "return" in r:return r["return"]
             receive();qmp("qmp_capabilities")
-            def guarded_absolute_click(pixel_x,pixel_y,width,height,evidence):
+            def guarded_absolute_click(pixel_x,pixel_y,width,height,evidence,drag_to=None):
                 # QMP acknowledgement proves transport acceptance, not Android delivery.
                 evidence["transport"]="qmp-absolute"
                 evidence["guest_pixel"]=[pixel_x,pixel_y]
@@ -384,6 +384,9 @@ with (out/"qemu.log").open("wb") as log:
                     if extent<2 or not 0<=pixel<extent:raise ValueError("Input outside guest screen")
                     return round(pixel*32767/(extent-1))
                 norm_x,norm_y=absolute_axis(pixel_x,width),absolute_axis(pixel_y,height)
+                if drag_to is not None:
+                    end_x,end_y=absolute_axis(drag_to[0],width),absolute_axis(drag_to[1],height)
+                    evidence["guest_drag_end"]=list(drag_to)
                 evidence["normalized_pointer"]=[norm_x,norm_y]
                 evidence["qmp_acknowledged"]=False
                 qmp("input-send-event",{"events":[
@@ -391,7 +394,15 @@ with (out/"qemu.log").open("wb") as log:
                     {"type":"abs","data":{"axis":"y","value":norm_y}}]})
                 time.sleep(0.15)
                 qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":True}}]})
-                try:time.sleep(0.15)
+                try:
+                    if drag_to is None:
+                        time.sleep(0.15)
+                    else:
+                        for part in range(1,11):
+                            qmp("input-send-event",{"events":[
+                                {"type":"abs","data":{"axis":"x","value":round(norm_x+(end_x-norm_x)*part/10)}},
+                                {"type":"abs","data":{"axis":"y","value":round(norm_y+(end_y-norm_y)*part/10)}}]})
+                            time.sleep(0.045)
                 finally:qmp("input-send-event",{"events":[{"type":"btn","data":{"button":"left","down":False}}]})
                 evidence["qmp_acknowledged"]=True
             from PIL import Image, ImageGrab
@@ -407,6 +418,12 @@ with (out/"qemu.log").open("wb") as log:
             report["date_setup_input"]={"status":"not_attempted" if date_enabled else "disabled"}
             skip_restore_enabled=date_enabled and os.environ.get("DB_ARM64_SKIP_RESTORE")=="1"
             report["restore_setup_input"]={"status":"not_attempted" if skip_restore_enabled else "disabled"}
+            wizard_enabled=skip_restore_enabled and os.environ.get("DB_ARM64_FINISH_SETUP")=="1"
+            wizard_steps=("location","features","protect","lock-confirmation","theme","navigation","tutorial")
+            report["reviewed_wizard_steps"]={}
+            if wizard_enabled:
+                from arm64_setup_wizard import reviewed_setup_control
+                report["reviewed_wizard_steps"]={name:{"status":"not_attempted"} for name in wizard_steps}
             offline_setup_steps=(
                 ("offline-setup", "language_input", "offline_setup_input", reviewed_offline_setup_target),
                 ("date-setup", "offline_setup_input", "date_setup_input", reviewed_date_setup_target),
@@ -461,8 +478,9 @@ with (out/"qemu.log").open("wb") as log:
                 welcome_pending=report["welcome_input"]["status"]=="not_attempted"
                 language_pending=report["language_input"]["status"]=="not_attempted"
                 offline_pending=any(report[field]["status"]=="not_attempted" for _, _, field, _ in offline_setup_steps)
+                wizard_pending=any(step["status"]=="not_attempted" for step in report["reviewed_wizard_steps"].values())
                 # Keep observing the same verified guest window through setup.
-                if welcome_enabled and (welcome_pending or language_pending or offline_pending):
+                if welcome_enabled and (welcome_pending or language_pending or offline_pending or wizard_pending):
                     geometry=None
                     capture_box=None
                     welcome_shot=None
@@ -627,6 +645,23 @@ with (out/"qemu.log").open("wb") as log:
                                         "regions_changed":reviewed_language_target(followup) is None,
                                     })
                                     save()
+                        def capture_setup_action(label,step,current,target,drag,match):
+                            current.save(out/f"arm64-before-{label}.png")
+                            guarded_absolute_click(*target,width,height,step,drag_to=drag)
+                            step.update(status="input_sent_visual_review_required",after_frames=[])
+                            print(f"ARM64_GUEST_{label.upper().replace('-', '_')}_CLICK_SENT",flush=True)
+                            save()
+                            after_click=time.monotonic()
+                            for delay in (3,10,30):
+                                time.sleep(max(0,after_click+delay-time.monotonic()))
+                                followup=welcome_shot()
+                                name=f"arm64-after-{label}-{delay}s.png"
+                                followup.save(out/name)
+                                step["after_frames"].append({
+                                    "file":name, "target_delay_seconds":delay,
+                                    "regions_changed":match(followup) is None,
+                                })
+                                save()
                         for label, prerequisite, field, match in offline_setup_steps:
                             step=report[field]
                             if step["status"]!="not_attempted" or report[prerequisite]["status"]!="input_sent_visual_review_required":
@@ -634,22 +669,18 @@ with (out/"qemu.log").open("wb") as log:
                             current=welcome_shot()
                             target=match(current)
                             if target is not None:
-                                current.save(out/f"arm64-before-{label}.png")
-                                guarded_absolute_click(*target,width,height,step)
-                                step.update(status="input_sent_visual_review_required",after_frames=[])
-                                print(f"ARM64_GUEST_{label.upper().replace('-', '_')}_CLICK_SENT",flush=True)
-                                save()
-                                after_click=time.monotonic()
-                                for delay in (3,10,30):
-                                    time.sleep(max(0,after_click+delay-time.monotonic()))
-                                    followup=welcome_shot()
-                                    name=f"arm64-after-{label}-{delay}s.png"
-                                    followup.save(out/name)
-                                    step["after_frames"].append({
-                                        "file":name, "target_delay_seconds":delay,
-                                        "regions_changed":match(followup) is None,
-                                    })
-                                    save()
+                                capture_setup_action(label,step,current,target,None,match)
+                        if wizard_pending and report["restore_setup_input"]["status"]=="input_sent_visual_review_required":
+                            for name,step in report["reviewed_wizard_steps"].items():
+                                if step["status"]!="not_attempted":
+                                    continue
+                                current=welcome_shot()
+                                control=reviewed_setup_control(current,name)
+                                if control is None:
+                                    break
+                                target,drag=control
+                                capture_setup_action(name,step,current,target,drag,
+                                                     lambda frame:reviewed_setup_control(frame,name))
                 print("ACTUAL_GUEST_FRAME",i,method,flush=True)
                 if adb_started and i in (2,5,10,20,30,45,60,75,samples-1):
                     probe_guest(i)
@@ -665,6 +696,9 @@ with (out/"qemu.log").open("wb") as log:
                 raise RuntimeError("Reviewed ARM64 Date & Time screen not acted on")
             if skip_restore_enabled and report["restore_setup_input"]["status"]!="input_sent_visual_review_required":
                 raise RuntimeError("Reviewed ARM64 restore screen not acted on")
+            outstanding=[name for name,step in report["reviewed_wizard_steps"].items() if step["status"]=="not_attempted"]
+            if outstanding:
+                raise RuntimeError("Reviewed ARM64 setup control not reached: "+outstanding[0])
             # A changed screenshot can be a dialog or animation; never mark boot
             # or guest input delivery verified without independent runtime evidence.
             report["distinct_frames"]=len({f["pixel_sha256"] for f in report["frames"]})

@@ -52,6 +52,22 @@ class InputTests(unittest.TestCase):
             self.click(pixel, 0, 1280, 800, evidence)
             self.assertEqual(evidence["normalized_pointer"], [expected,0])
 
+    def test_tutorial_swipe_holds_and_releases_same_guest_pointer(self):
+        evidence = {}
+        self.click(640, 790, 1280, 800, evidence, drag_to=(640, 400))
+        events = [args["events"] for command, args in self.calls if command == "input-send-event"]
+        self.assertTrue(events[1][0]["data"]["down"])
+        self.assertEqual(len(events[2:-1]), 10)
+        self.assertEqual(events[-2][1]["data"]["value"], round(400*32767/799))
+        self.assertFalse(events[-1][0]["data"]["down"])
+        self.assertEqual(evidence["guest_drag_end"], [640, 400])
+        self.assertTrue(evidence["qmp_acknowledged"])
+
+    def test_out_of_bounds_swipe_never_presses_guest_pointer(self):
+        with self.assertRaises(ValueError):
+            self.click(640, 790, 1280, 800, {}, drag_to=(640, -1))
+        self.assertEqual([command for command, _ in self.calls], ["query-mice"])
+
     def test_invalid_coordinates_never_send_input(self):
         for args in ((-1,0,1280,800),(1280,0,1280,800),(0,800,1280,800),(0,0,1,800)):
             self.calls.clear()
