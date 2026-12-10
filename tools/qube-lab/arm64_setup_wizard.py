@@ -138,11 +138,18 @@ def reviewed_setup_control(frame, step):
                   "dark theme uses a black background to help keep battery alive longer on", "next"),
         "navigation": ("navigation", (32, 168, 614, 211), "choose preferred navigation method", "finish"),
     }
-    if step == "protect" and title == "protect your device":
-        label, target = _read_label(frame, (676, 275, 822, 349))
-        if label == "not now":
-            return target, None
-        return None
+    if step == "protect":
+        if height == 800 and _label(frame, (40, 94, 485, 145)) == "protect your phone":
+            # The native phone layout uses an earlier heading and shorter rows.
+            rows = ((735, 120, 820, 150), (735, 176, 803, 204), (735, 231, 840, 261))
+            if tuple(_label(frame, box) for box in rows) != ("pattern", "pin", "password"):
+                return None
+            label, target = _read_label(frame, (676, 283, 805, 320))
+        elif title == "protect your device":
+            label, target = _read_label(frame, (676, 275, 822, 349))
+        else:
+            return None
+        return (target, None) if label == "not now" else None
     if step not in reviewed or title != reviewed[step][0]:
         return None
     _, detail_box, detail_text, action = reviewed[step]
