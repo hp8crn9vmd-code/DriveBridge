@@ -51,9 +51,19 @@ For each pair, run both apps on the same phone, receiver, cable, power state and
 - Clean room ([CLEAN_ROOM.md](CLEAN_ROOM.md)): this specification uses only measured performance and observable timings. The DriveBridge metrics above are DriveBridge's own instrumentation of its own code paths.
 - Emulator runs can check the procedure, but they cannot replace the phone and receiver pairing.
 
+## Run procedure (DriveBridge side)
+
+1. Install the exact build under test, then record its commit, the phone model and the build fingerprint.
+2. Settings → Help → turn on "Local performance measurements". Turning it off first deletes earlier data.
+3. On the receiver, select the agreed resolution. The plan pins 1280x688; the Stream HU emulator offers 1104×800 and 1280×720, so the owner decides before the first paired run. Then start the connection.
+4. Run one scenario per CarLife session: B01 is the connection itself; B06, B07 and B10 run inside the session. Record the order of the sessions, because each new session gets the next session number in the file (numbering restarts when the app process restarts).
+5. Settings → Help → "Share performance measurements", and save the file off the phone.
+6. `python3 tools/qa/db-p02-summarize.py --sessions <numbers> <file>` prints the table. Percentiles are per window (5 s): the table shows the median window p50 and the max window p95, never a merged percentile.
+7. Commit only the summary table and the run metadata. The shared file stays private unless the owner reviews it.
+
 ## Open items before the first paired run
 
 1. Owner: define "link start" and "frame age" as the HSD log reports them (observable meaning only), so that both origins match.
 2. Implement in DriveBridge, in its own code: a link-start origin and `FRAME_AGE_AT_WRITE`, both waiting for item 1. `TOUCH_TO_NEXT_WRITE`, `VIDEO_FRAMES_DROPPED` and in-session PSS/RSS were done in EV-174.
 3. Owner: provide the pinned HSD 0.8.5 (238) build and the phone, and confirm the Stream HU emulator version.
-4. Write the B01/B06/B07/B10 run scripts and the sanitized result format.
+4. Scripted receiver-side workloads for B06/B07 (scroll loop, 1,000 touches). The receiver-side app is not part of this repository. The result format and the summary tool are done (EV-175).
