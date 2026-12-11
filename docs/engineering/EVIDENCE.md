@@ -1713,3 +1713,30 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1499, 0 failu
 **Not covered**
 - The Android Auto path is still landscape only. That is the next step.
 - Not verified on a device: a head unit decoding and showing a portrait stream, and phone encoders at portrait sizes beyond the declared capability check.
+
+## EV-196 — DB-P05: Android Auto path supports portrait (2026-12-11)
+
+Branch `feat/db-p05-aa-portrait` from main 3997b83 (PR 55 merged, EV-195). This follows the owner decision recorded in EV-195.
+
+**Changes**
+- AA service discovery now sends portrait frames with resolution codes 720x1280 = 6 and 1080x1920 = 7. The codes come from the public `VideoCodecResolutionType` definition in opencardev/aasdk (`protobuf/aap_protobuf/service/media/sink/message/VideoCodecResolutionType.proto`). Only the numeric values are used; no code was copied.
+- New presets `P720` (720×1280) and `P1080` (1080×1920). Each has no margins and uses the density and bitrate of its landscape twin. They are appended after the existing presets, so saved preset names keep their meaning. Settings shows them in a new "Portrait screens" group with ratio 9:16.
+- `CustomVideoMode` accepts any orientation: long side 640–2240, short side 640–1080, even. Accepted landscape sizes are unchanged.
+  - A portrait size uses the smallest portrait AA frame that contains it. If none does, it is fitted into 1080×1920 and scaled; 976×2240 mirrors WIDE_976.
+  - The `CustomResError` values are now LONG_RANGE, SHORT_RANGE and ODD, with matching developer screen messages and hint.
+- The passthrough fallback keeps the orientation: `VideoMode.passthroughFallback` gives P720 for portrait and R720 otherwise.
+
+**Tests**
+- `AaGeometryMatrixTest` adds 7 portrait custom sizes, and the two new presets are covered through `VideoMode.entries`. The aspect, crop, touch, passthrough, density and bitrate invariants hold for all of them.
+- New: the passthrough substitute keeps the orientation; portrait geometries use portrait AA frames; every geometry has a resolution code in service discovery.
+- `VideoModeTest` and `CustomVideoModeTest` are updated for the new presets and portrait validity.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1501, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Not verified**
+- Whether the phone's Android Auto honours a portrait frame request.
+- How a head unit shows the portrait stream.
+- Transcoder and SPS-crop behaviour on real portrait streams.
+
+All three need a device, and are recorded for the release-candidate batch.

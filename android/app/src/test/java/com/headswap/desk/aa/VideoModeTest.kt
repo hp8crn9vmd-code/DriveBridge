@@ -24,6 +24,8 @@ class VideoModeTest {
             VideoMode.WIDE_2_1 to Row("1280x720", 0, 80, 160, 1280, 640, 4_000_000),
             VideoMode.WIDE_976 to Row("1920x1080", 0, 244, 160, 2240, 976, 8_000_000),
             VideoMode.WIDE_836 to Row("1920x1080", 0, 244, 160, 1920, 836, 6_000_000),
+            VideoMode.P720 to Row("720x1280", 0, 0, 160, 720, 1280, 4_000_000),
+            VideoMode.P1080 to Row("1080x1920", 0, 0, 240, 1080, 1920, 8_000_000),
         )
         assertEquals(expected.keys, VideoMode.values().toSet())
         for ((m, r) in expected) {
@@ -142,7 +144,9 @@ class VideoModeTest {
         assertTrue(c640.needsTranscode)
         assertEquals("1920×640", c640.outLabel)
         assertEquals(VideoMode.WIDE_640, VideoMode.parse("WIDE_640"))
-        assertEquals(listOf(VideoMode.WIDE, VideoMode.WIDE_MID, VideoMode.WIDE_HD, VideoMode.WIDE_640, VideoMode.WIDE_2_1, VideoMode.WIDE_976, VideoMode.WIDE_836), VideoMode.values().takeLast(7))
+        assertEquals(listOf(VideoMode.WIDE, VideoMode.WIDE_MID, VideoMode.WIDE_HD, VideoMode.WIDE_640, VideoMode.WIDE_2_1, VideoMode.WIDE_976, VideoMode.WIDE_836), VideoMode.values().dropLast(2).takeLast(7))
+        // DB-P05 portrait presets follow, so saved preset names keep their meaning
+        assertEquals(listOf(VideoMode.P720, VideoMode.P1080), VideoMode.values().takeLast(2))
     }
 
     @Test

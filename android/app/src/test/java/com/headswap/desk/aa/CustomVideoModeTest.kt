@@ -60,12 +60,18 @@ class CustomVideoModeTest {
         assertNull(CustomVideoMode.from(1281, 720))        // odd width
         assertNull(CustomVideoMode.from(1280, 721))        // odd height
         assertNull(CustomVideoMode.from(1920, 1082))       // height > 1080
-        assertNull(CustomVideoMode.from(700, 1000))        // portrait
+        assertNull(CustomVideoMode.from(1082, 1920))       // portrait short side > 1080
+        assertNull(CustomVideoMode.from(800, 2242))        // portrait long side > 2240
         assertNull(CustomVideoMode.from(0, 0))
-        assertEquals(CustomResError.WIDTH_RANGE, CustomVideoMode.check(2242, 800))
-        assertEquals(CustomResError.HEIGHT_RANGE, CustomVideoMode.check(1920, 1082))
+        assertEquals(CustomResError.LONG_RANGE, CustomVideoMode.check(2242, 800))
+        assertEquals(CustomResError.SHORT_RANGE, CustomVideoMode.check(1920, 1082))
         assertEquals(CustomResError.ODD, CustomVideoMode.check(1281, 720))
-        assertEquals(CustomResError.PORTRAIT, CustomVideoMode.check(700, 1000))
+        // DB-P05: portrait is valid, with the same limits on the long and short side
+        assertNull(CustomVideoMode.check(700, 1000))
+        assertNull(CustomVideoMode.check(1080, 2240))
+        assertEquals(CustomResError.LONG_RANGE, CustomVideoMode.check(800, 2242))
+        assertEquals(CustomResError.SHORT_RANGE, CustomVideoMode.check(1082, 1920))
+        assertEquals(CustomResError.SHORT_RANGE, CustomVideoMode.check(639, 1280))
         assertNull(CustomVideoMode.check(640, 640))
         assertNull(CustomVideoMode.check(2240, 1080))
         assertEquals(CustomVideoMode(2240, 976), CustomVideoMode.from(2240, 976))
@@ -147,7 +153,9 @@ class CustomVideoModeTest {
         // invalid saved values = preset
         assertSame(VideoMode.WIDE, CustomVideoMode.resolve(true, 639, 976, VideoMode.WIDE))
         assertSame(VideoMode.WIDE, CustomVideoMode.resolve(true, 1281, 720, VideoMode.WIDE))
-        assertSame(VideoMode.WIDE, CustomVideoMode.resolve(true, 700, 1000, VideoMode.WIDE))
+        assertSame(VideoMode.WIDE, CustomVideoMode.resolve(true, 1082, 1920, VideoMode.WIDE))
+        // DB-P05: a saved portrait size is valid now
+        assertEquals(CustomVideoMode(700, 1000), CustomVideoMode.resolve(true, 700, 1000, VideoMode.WIDE))
         assertSame(VideoMode.WIDE, CustomVideoMode.resolve(true, 0, 0, VideoMode.WIDE))
     }
 

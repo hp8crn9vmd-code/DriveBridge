@@ -18,6 +18,8 @@ class AaGeometryMatrixTest {
     private val customSizes = listOf(
         640 to 640, 800 to 640, 1280 to 640, 1280 to 720, 1600 to 900, 1920 to 720, 1920 to 1080,
         2240 to 976, 2240 to 1080, 2000 to 700,
+        // DB-P05 portrait
+        640 to 800, 720 to 1280, 640 to 1280, 1080 to 1920, 720 to 1920, 976 to 2240, 1080 to 2240,
     )
 
     private fun geometries(): List<Pair<String, VideoGeometry>> =
@@ -84,6 +86,35 @@ class AaGeometryMatrixTest {
         assertEquals(wide, wide.effective(false))
         assertEquals(listOf(VideoMode.WIDE_HD.aaW, VideoMode.WIDE_HD.aaH, VideoMode.WIDE_HD.marginW, VideoMode.WIDE_HD.marginH),
             listOf(wide.aaW, wide.aaH, wide.marginW, wide.marginH))
+        // DB-P05: a passthrough substitute keeps the orientation.
+        for ((name, g) in geometries()) {
+            val passthrough = g.effective(false)
+            assertEquals(name, g.outW < g.outH, passthrough.outW < passthrough.outH)
+        }
+        assertEquals(VideoMode.P720, CustomVideoMode(976, 2240).effective(false))
+        assertEquals(VideoMode.P720, CustomVideoMode(720, 1280).effective(false))
+        val narrow = CustomVideoMode(640, 1280) // 1:1 in the 720x1280 portrait frame with cropable side margins
+        assertEquals(narrow, narrow.effective(false))
+    }
+
+    @Test fun portraitGeometriesUsePortraitAaFramesWithTheirLandscapeTwinsScale() {
+        for ((name, g) in geometries().filter { it.second.outW < it.second.outH })
+            assertTrue("$name frame ${g.aaResolution}", g.aaW < g.aaH)
+        for ((name, g) in geometries().filter { it.second.outW >= it.second.outH })
+            assertTrue("$name frame ${g.aaResolution}", g.aaW > g.aaH)
+        assertEquals(VideoMode.R720.density, VideoMode.P720.density)
+        assertEquals(VideoMode.R1080.density, VideoMode.P1080.density)
+        assertEquals(VideoMode.R720.bitrate, VideoMode.P720.bitrate)
+        assertEquals(VideoMode.R1080.bitrate, VideoMode.P1080.bitrate)
+        // 976x2240 mirrors WIDE_976: fitted into 1080x1920 and scaled.
+        val tall = CustomVideoMode(976, 2240)
+        assertEquals(listOf(1080, 1920, 836, 1920), listOf(tall.aaW, tall.aaH, tall.areaW, tall.areaH))
+    }
+
+    @Test fun everyGeometryHasAnAaResolutionCodeInServiceDiscovery() {
+        // Throws for an AA frame without a protocol resolution code.
+        for ((name, g) in geometries())
+            assertNotNull(name, AapMessages.serviceDiscoveryResponse(g.sdOptions(fullAudio = false)))
     }
 
     @Test fun densityAndBitrateStayInTheirSupportedRanges() {

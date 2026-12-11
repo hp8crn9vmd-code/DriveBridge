@@ -397,10 +397,9 @@ class DevScreen(host: MainActivity) : Screen(host) {
         val w = customWField?.text?.toString()?.toIntOrNull() ?: 0
         val h = customHField?.text?.toString()?.toIntOrNull() ?: 0
         val problem = when (CustomVideoMode.check(w, h)) {
-            CustomResError.WIDTH_RANGE -> R.string.dev_custom_err_width
-            CustomResError.HEIGHT_RANGE -> R.string.dev_custom_err_height
+            CustomResError.LONG_RANGE -> R.string.dev_custom_err_long
+            CustomResError.SHORT_RANGE -> R.string.dev_custom_err_short
             CustomResError.ODD -> R.string.dev_custom_err_odd
-            CustomResError.PORTRAIT -> R.string.dev_custom_err_portrait
             null -> if (encoderSupports(w, h)) 0 else R.string.dev_custom_err_encoder
         }
         if (problem != 0) {
