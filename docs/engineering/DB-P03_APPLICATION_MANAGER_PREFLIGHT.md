@@ -54,4 +54,5 @@ Acceptance (issue #5):
    - Media continued and a steady app kept its task across 30 switches in three runs, five apps each opened twice.
    - Return switches needed a second request in 4 of 15 cases: either the previous app stayed in front, or another app's sign-in page came forward. The pane does not repeat such a request yet; this is the next step.
    - Still open: navigation, calls, first frames, two apps that both produce output (B04), and device runs.
+   - EV-180: a dashboard pane now repeats a held-back start once when the app's task is on its display but not in front. A start that creates a new task each time is never repeated. The effect on the dashboard path is not yet observed.
 5. **Acceptance review** against issue #5.

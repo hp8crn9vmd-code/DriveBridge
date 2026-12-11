@@ -1246,3 +1246,35 @@ Not covered by this evidence:
 - first frames and CarLife projection (placement only);
 - the B04 case with two apps that both produce output;
 - any device.
+
+## EV-180 — DB-P03 dashboard pane repeats a held-back start once (2026-12-11)
+
+Branch `feat/db-p03-return-repeat` from main 63d25f2 (PR 38 merged, EV-179), code commit 95d5b7c. Follow-up to the EV-179 finding, step 4 of [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md).
+
+Code:
+- `DashboardPlacement.decide` gains a `REPEAT` decision. It applies when all of these hold:
+  - the start is repeatable;
+  - the app's task is already on its child display but not in front (state 1);
+  - 2.5 s have passed since the start.
+- `EmbeddedSessionRegistry.launchDashboardApp` now reports whether the start reuses the app's task or creates a new task each time (`FLAG_ACTIVITY_MULTIPLE_TASK`). It also reports when consent is required, which before was `false`.
+- `DesktopAppPane` repeats a task-reusing dashboard start at most once, within the existing 12 s deadline. A start that creates a new task is never repeated, so a repeat cannot add a task.
+- A rejected repeat leaves the original wait to decide. The lifecycle placement time includes any repeat.
+
+Tests:
+- `DashboardPlacementTest` +1. It covers:
+  - no repeat before 2.5 s;
+  - no repeat without the app's task on the display, or for an unknown state;
+  - no repeat when not repeatable, or once the single repeat is spent;
+  - confirmation and the deadline still take precedence.
+- A local mutation check that dropped the state-1 condition made the new test fail; the source was restored.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1499, 0 failures, 28 skipped.
+
+Regression on an emulator:
+- The DB-P01 paired workflow was triggered on this branch only by a temporary trigger edit, reverted before review.
+- [Run 48806915549](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48806915549): SUCCESS, 28/28 steps, four instrumentation runs RESULT_OK, widget regression 6 VERIFIED.
+- `ownershipVerdict=UNAVAILABLE` is diagnostic only and matches the DB-P01 baseline.
+
+Limitations:
+- EV-179 observed held-back returns on the shell child launch path. This change applies to the dashboard pane path, the only pane path that waits for placement.
+- No run here has yet shown a repeat taking place on the dashboard path, and the paired regression does not provoke one. Its effect needs a dashboard-path switching probe or the owner's device test.
+- The plain launch path still has no placement watch, as recorded in EV-178.

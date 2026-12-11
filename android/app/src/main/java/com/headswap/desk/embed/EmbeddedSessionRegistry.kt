@@ -302,11 +302,14 @@ internal object EmbeddedSessionRegistry {
 
     /** Starts only as the ordinary host UID. For an existing/unknown single-task window we first
      * return to the host for confirmation. Only a stopped package is definitively cold. */
+    enum class DashboardStart { CONSENT_REQUIRED, REUSES_TASK, NEW_TASK }
+
     fun launchDashboardApp(activity: Activity, handle: Int, provider: DesktopComponentEntry,
-        target: ComponentName, allowTaskMove: Boolean, stillCurrent: () -> Boolean): Boolean {
+        target: ComponentName, allowTaskMove: Boolean, stillCurrent: () -> Boolean): DashboardStart {
         val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(target.packageName)
         val pm = activity.packageManager
-        return launchHostChild(activity, handle, target, { _, _ ->
+        var multiple = false
+        val started = launchHostChild(activity, handle, target, { _, _ ->
             check(stillCurrent() && provider == DesktopComponents.selected(activity))
         }) {
             check(stillCurrent() && provider.profileChrome && provider == DesktopComponents.selected(activity))
@@ -324,7 +327,13 @@ internal object EmbeddedSessionRegistry {
                 declared.flags and ActivityInfo.FLAG_ALLOW_TASK_REPARENTING != 0)
             if (!isolated && !allowTaskMove && (info.applicationInfo.flags and ApplicationInfo.FLAG_STOPPED) == 0)
                 return@launchHostChild null
+            multiple = true
             query.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        }
+        return when {
+            !started -> DashboardStart.CONSENT_REQUIRED
+            multiple -> DashboardStart.NEW_TASK
+            else -> DashboardStart.REUSES_TASK
         }
     }
 
