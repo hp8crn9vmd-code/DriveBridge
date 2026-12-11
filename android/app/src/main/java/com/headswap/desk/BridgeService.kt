@@ -84,7 +84,7 @@ import java.util.concurrent.ScheduledExecutorService
  * the CarLife session, while AA stays alive for BridgeHost.GRACE_MS and is adopted by the next USB session.
  * All service state (session, host, stopRequested) is accessed only by the main thread.
  */
-class BridgeService : Service() {
+open class BridgeService : Service() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))
     }
@@ -1432,6 +1432,9 @@ class BridgeService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.headswap.desk.STOP"
+        /** Protocol integration: true when the user stopped the session (vs. an automatic/transport stop).
+         *  Consumed by the universal projection services (AutoService); the CarLife stop path may read it later. */
+        const val EXTRA_USER_STOP = "com.headswap.desk.USER_STOP"
         const val ACTION_PHONE_SCREEN_OFF = "com.headswap.desk.PHONE_SCREEN_OFF"
         const val ACTION_PHONE_SCREEN_ON = "com.headswap.desk.PHONE_SCREEN_ON"
         const val ACTION_DESKTOP_HOME = "com.headswap.desk.DESKTOP_HOME"

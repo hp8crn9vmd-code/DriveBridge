@@ -23,6 +23,12 @@ android {
         versionName = "0.6.20"
         // Wireless CarLife uses the same desktop source and channel protocol as USB.
         buildConfigField("boolean", "WIRELESS_BETA", "true")
+        // Protocol integration: universal Android Auto / CarPlay projection path.
+        // Defaults to false so native CarLife stays the production default until the
+        // BridgeService template-method reconciliation is complete and verified (see
+        // docs/engineering/PROTOCOL_INTEGRATION_PLAN.md). Flip to true only in a build
+        // that has the reconciled universal BridgeService base.
+        buildConfigField("boolean", "PHONE_PROJECTION", "false")
     }
 
     buildFeatures {
@@ -98,6 +104,8 @@ androidComponents {
 
 dependencies {
     implementation(project(":desktop-panel-sdk"))
+    implementation(project(":aap-transport"))
+    implementation("org.bouncycastle:bcprov-jdk18on:1.83")
     implementation("androidx.core:core:1.7.0") // FileProvider for verified component APKs
     implementation("androidx.annotation:annotation:1.8.1")
     implementation("dev.rikka.shizuku:api:13.1.5")
@@ -108,6 +116,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Unit tests use android.jar stubs (isReturnDefaultValues); LogDiag needs the real org.json.
     testImplementation("org.json:json:20240303")
+    testImplementation("org.bouncycastle:bcpkix-jdk18on:1.83")
 }
 
 // AA head unit certificates (assets/aa/<profile>/cert.pem, key.pem) are not in Git and are absent in a fresh worktree.
