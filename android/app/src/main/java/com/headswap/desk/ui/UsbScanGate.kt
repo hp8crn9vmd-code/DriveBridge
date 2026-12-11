@@ -96,6 +96,13 @@ internal object UsbAccessoryPolicy {
         (manufacturer == "Baidu" && model == "CarLife") ||
             (manufacturer == "Mac HU Lab" && model == "CarLife HU")
 
+    /**
+     * The Android Open Accessory identity a phone advertises when it enters AOA mode for
+     * Android Auto. Separate from [accepts] so the CarLife head-unit scan is unchanged.
+     */
+    fun acceptsAndroidAuto(manufacturer: String?, model: String?): Boolean =
+        manufacturer == "Android" && model == "Android Auto"
+
     /** Neither serial (permission protected) nor Binder/object identity participates. */
     fun key(manufacturer: String?, model: String?, description: String?, version: String?, uri: String?): String =
         listOf(manufacturer, model, description, version, uri).joinToString("") {

@@ -208,6 +208,31 @@ object Actions {
         publish(UsbScanState.DETACHED, "USB disconnected. Waiting for reconnection; access preserved", "physical USB disconnection")
     }
 
+    // Context-carrying overloads for the Android Auto USB path (AutoService). The USB state
+    // machine is shared with CarLife, so each delegates to the no-arg form above; @Synchronized
+    // is reentrant on the same thread, so the delegation does not deadlock.
+    @Synchronized fun onUsbSessionStarted(@Suppress("UNUSED_PARAMETER") context: Context) = onUsbSessionStarted()
+
+    @Synchronized fun onUsbSessionClosed(@Suppress("UNUSED_PARAMETER") context: Context) = onUsbSessionClosed()
+
+    @Synchronized fun onUsbDetached(@Suppress("UNUSED_PARAMETER") context: Context) = onUsbDetached()
+
+    /** A user Stop must not immediately auto-restart; mark auto-connect stopped as [stopBridge] does. */
+    @Synchronized fun stopUsbAutoStartForSession() {
+        autoConnect.stop()
+        detachedIdle.explicitConnect()
+    }
+
+    /** Handshake failed after the accessory was opened; fail the gate and surface the reason. */
+    @Synchronized fun onUsbHandshakeFailed(accessory: android.hardware.usb.UsbAccessory, detail: String) {
+        usbGate.failed()
+        AppLog.i("USB handshake failed · ${accessory.description ?: accessory.model} · $detail", false)
+        publish(UsbScanState.FAILED, detail, "USB handshake failed")
+    }
+
+    /** A projection-route change tears down the current session so it restarts on the new route. */
+    @Synchronized fun routeChanged(context: Context) = stopBridge(context, userInitiated = false)
+
     private fun publish(state: UsbScanState, detail: String, reason: String): UsbScanResult {
         val result = UsbScanResult(state, detail)
         if (result != lastUsbResult) AppLog.i("USB state=$state ($reason): $detail")
