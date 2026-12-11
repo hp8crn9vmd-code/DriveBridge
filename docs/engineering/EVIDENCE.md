@@ -1027,3 +1027,43 @@ Not done:
 - Frame age, touch-to-next-write, dropped frames, process memory/CPU and app first frame are not wired.
 
 Next: measure overhead against the unchanged baseline (switch off, switch on, and main 7190fd6) on an emulator, then on a device.
+
+## EV-173 — DB-P02 telemetry hook overhead on an emulator (2026-12-11)
+
+Branch `feat/db-p02-overhead-benchmark` from main 7f8af35 (PR 31 merged, EV-172), commit 7b2c423.
+
+What was run:
+- Workflow `DB-P02 telemetry overhead`, run 48780848491: SUCCESS. It included the strict CI build task list.
+- Emulator: `sdk_gphone64_x86_64`, API 36 (`ranchu`), KVM acceleration.
+- Probe `telemetry-overhead` (`TelemetryOverheadProbe`), run three times; each run returned RESULT_OK.
+
+Method:
+- One event = one video-write hook plus one input hook.
+- Four variants, interleaved round by round:
+  - BASELINE: the same loop with no telemetry call, as the hook sites were before EV-172;
+  - OFF: the shipped default;
+  - ON_MEMORY: on, windows discarded;
+  - ON_FILE: on, with the app's background file writer.
+- 5 warm-up rounds and 31 measured rounds of 20,000 events each.
+- Reported: nanoseconds per event, as the median and p90 of the round means.
+- The probe uses its own collectors and the target package's cache, so the app's stored choice and files are not touched.
+
+| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) | Lines written |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 130.6 ns | 135.4 ns (+4.8) | 2546.7 ns (+2416.2) | 2495.6 ns (+2365.0) | 9 |
+| 2 | 69.9 ns | 90.0 ns (+20.1) | 1150.0 ns (+1080.1) | 1167.0 ns (+1097.1) | 9 |
+| 3 | 110.0 ns | 99.8 ns (−10.2) | 2748.2 ns (+2638.2) | 2214.5 ns (+2104.5) | 5 |
+
+Reading:
+- Switched off (the default), the difference from the baseline is −10 to +20 ns per event pair. That is within the variation between runs, which is about 60 ns in the baseline itself.
+- Switched on, the hooks cost about 1.1–2.6 µs per event pair on this emulator.
+- ON_FILE and ON_MEMORY are not distinguishable, because file appends happen on the background thread and only when a window closes.
+- p90 values reach 9.3 µs in some rounds; this is scheduling noise on the emulator.
+
+Limits:
+- This is a micro-measurement of the hook cost on one emulator. It is not an end-to-end projection measurement and not a physical device.
+- The master plan sets no overhead budget, so no pass or fail is claimed.
+- The artifact host is blocked from this session; the values above are copied from the job log.
+
+Next: the same probe on a physical device; matched HSD scenarios.
+

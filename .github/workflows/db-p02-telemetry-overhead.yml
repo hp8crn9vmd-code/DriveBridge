@@ -1,0 +1,73 @@
+name: DB-P02 telemetry overhead
+on:
+  push:
+    branches: [feat/db-p02-overhead-benchmark]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: db-p02-overhead-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  overhead:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          mkdir -p overhead-evidence
+          "$SDKM" --list > overhead-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' overhead-evidence/sdk-packages.txt | sort -uV | head -1)
+          echo "${PLAT:?No SDK 37 platform available}" | tee overhead-evidence/compile-platform.txt
+          "$SDKM" --install "$PLAT"
+      - name: Build host and instrumentation APK
+        working-directory: android
+        shell: bash
+        run: |
+          set -uo pipefail
+          logs="$GITHUB_WORKSPACE/overhead-evidence/build-logs"; mkdir -p "$logs"
+          for attempt in 1 2 3; do
+            log="$logs/host-attempt-$attempt.log"
+            if ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease 2>&1 | tee "$log"; then exit 0; fi
+            # Retry only Maven Central dependency-transfer throttling; sources, versions and verification are unchanged.
+            if ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" || test "$attempt" = 3; then exit 1; fi
+            echo "Maven Central HTTP 429: retaining downloaded dependencies and retrying"
+            sleep "$((60 * attempt))"
+          done
+      - name: Prepare emulator acceleration
+        id: acceleration
+        run: |
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"; echo KVM > overhead-evidence/acceleration.txt
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"; echo Software > overhead-evidence/acceleration.txt
+          fi
+      - name: Measure telemetry hook overhead on API 36
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash tools/qa/telemetry-overhead.sh
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-p02-telemetry-overhead-evidence
+          path: overhead-evidence/
