@@ -173,6 +173,9 @@ class CarLifeSession(
             else TelemetryRuntime.collector.desktopFrameWritten(this, now,
                 timing.encodedUs * 1000, timing.queuedUs * 1000, timing.writeUs * 1000)
         },
+        observeAudio = { ageUs ->
+            TelemetryRuntime.collector.audioSent(this, SystemClock.elapsedRealtimeNanos(), ageUs?.times(1000))
+        },
         emit = transport::sendTimed)
     private var videoInited = false
     private var source: VideoSource? = null

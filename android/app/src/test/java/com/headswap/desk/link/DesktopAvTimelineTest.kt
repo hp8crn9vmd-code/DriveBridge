@@ -62,6 +62,40 @@ class DesktopAvTimelineTest {
         assertEquals(7, seen.size)
         assertThrows(IllegalArgumentException::class.java) { FrameTiming(-1, 0, 0) }
     }
+    @Test fun everyJudgedPcmPacketIsObservedWithItsAgeOrAsStale() {
+        var now = 1_000_000L
+        val ages = mutableListOf<Long?>()
+        val sent = mutableListOf<Int>()
+        val t = DesktopAvTimeline({ now }, observeAudio = { ages += it }) { _, b, _ -> sent += b[0].toInt() }
+        t.reset(true)
+        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() } // a picture: audio may flow
+        // Released at its own time: handed over with its capture age.
+        assertTrue(t.pcm(3, byteArrayOf(1), now - 20_000))
+        assertEquals(listOf(1), sent)
+        assertEquals(listOf<Long?>(20_000L), ages)
+        // Too old on arrival: skipped, stale.
+        assertFalse(t.pcm(3, byteArrayOf(2), now - 1_000_000))
+        assertEquals(null, ages.last())
+        // Held behind a stalled video write, then too old by the time it could leave: dropped, stale.
+        val blocked = t.frame(now, false, 30)!!
+        assertTrue(blocked.begin())
+        assertTrue(t.pcm(3, byteArrayOf(3), now + 10_000))
+        assertEquals(2, ages.size) // still held, not judged
+        now += 400_000
+        blocked.written()
+        assertEquals(null, ages.last())
+        assertEquals(3, ages.size)
+        // Cleared by a reset: never judged.
+        t.frame(now, true, 30)!!.apply { assertTrue(begin()); written() }
+        val stall = t.frame(now, false, 30)!!
+        assertTrue(stall.begin())
+        assertTrue(t.pcm(3, byteArrayOf(4), now + 10_000))
+        val judged = ages.size
+        t.reset(true)
+        assertEquals(judged, ages.size)
+        assertTrue(ages.filterNotNull().all { it >= 0 })
+    }
+
     @Test fun stalledVideoCannotReplayAnOldGopOrLetPcmRunAhead() {
         var now = 1_000_000L
         val heard = mutableListOf<Int>()

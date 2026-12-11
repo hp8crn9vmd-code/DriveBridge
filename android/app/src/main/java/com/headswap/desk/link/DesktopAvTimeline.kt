@@ -31,6 +31,13 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                                   * reset are not judged.
                                   */
                                  private val observe: (FrameTiming?) -> Unit = {},
+                                 /**
+                                  * DB-P08: each PCM packet's outcome, called outside this lock: its capture to
+                                  * hand-off age in microseconds when handed to the transport, or null when it was
+                                  * skipped or dropped as stale or over budget. Packets cleared by a reset or a
+                                  * receiver calibration change are not judged.
+                                  */
+                                 private val observeAudio: (ageUs: Long?) -> Unit = {},
                                  private val emit: (Int, ByteArray, Long) -> Unit) {
     private data class Pcm(val pts: Long, val chan: Int, val bytes: ByteArray)
     private val audio = ArrayDeque<Pcm>()
@@ -47,6 +54,8 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     private var trim = 0L
     private var lag = 0L
     private var expiredVideo = 0L
+    /** PCM outcomes gathered under the lock and reported by [reportAudio] after it; -1 marks stale. */
+    private val audioOutcomes = ArrayList<Long>()
     private var skippedAudio = 0L
     // Allow ordinary codec/transport latency plus jitter. A fixed cutoff measured from
     // capture would repeatedly break a healthy reference chain on slower encoders.
@@ -122,25 +131,42 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                     }
                 }
                 if (judged) observe(timing)
+                reportAudio() // A completed write can release held PCM.
             }
         }
     }
 
-    @Synchronized fun pcm(channel: Int, inner: ByteArray, pts: Long): Boolean {
+    fun pcm(channel: Int, inner: ByteArray, pts: Long): Boolean {
+        val accepted = synchronized(this) { offerPcm(channel, inner, pts) }
+        reportAudio()
+        return accepted
+    }
+
+    private fun reportAudio() {
+        val outcomes = synchronized(this) {
+            if (audioOutcomes.isEmpty()) return
+            audioOutcomes.toLongArray().also { audioOutcomes.clear() }
+        }
+        for (age in outcomes) observeAudio(age.takeIf { it >= 0 })
+    }
+
+    private fun offerPcm(channel: Int, inner: ByteArray, pts: Long): Boolean {
         if (closed) return false
         val now = nowUs()
         val correction = adjustmentMs().coerceIn(0, ReceiverAudioCalibration.MAX_MS) * 1000L
         if (correction != trim) { clearAudio(); trim = correction }
         val budgetBytes = MAX_BYTES + trim * 224 / 1000 // 48 kHz stereo 16-bit, plus packet headers
         val budgetCount = MAX_PACKETS + trim / 500
-        if (now - pts >= AUDIO_SLACK + lag + trim || inner.size > budgetBytes) { skippedAudio++; return false }
+        if (now - pts >= AUDIO_SLACK + lag + trim || inner.size > budgetBytes) {
+            skippedAudio++; audioOutcomes += STALE; return false
+        }
         while (audio.isNotEmpty() && (audioBytes + inner.size > budgetBytes || audio.size >= budgetCount)) drop()
         audio.addLast(Pcm(pts, channel, inner)); audioBytes += inner.size
         flush(now)
         return true
     }
 
-    private fun drop() { audioBytes -= audio.removeFirst().bytes.size; skippedAudio++ }
+    private fun drop() { audioBytes -= audio.removeFirst().bytes.size; skippedAudio++; audioOutcomes += STALE }
     private fun flush(now: Long) {
         while (audio.isNotEmpty()) {
             val first = audio.first()
@@ -154,6 +180,7 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                 first.pts > (lastPicture?.plus(period) ?: Long.MIN_VALUE)) break
             if (first.pts + lag + trim > now) break
             audio.removeFirst(); audioBytes -= first.bytes.size
+            audioOutcomes += (now - first.pts).coerceAtLeast(0)
             emit(first.chan, first.bytes, (remaining + 999) / 1000)
         }
     }
@@ -163,5 +190,6 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
         private const val AUDIO_SLACK = 150_000L
         private const val MAX_BYTES = 128 * 1024
         private const val MAX_PACKETS = 96
+        private const val STALE = -1L
     }
 }

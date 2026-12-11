@@ -306,6 +306,32 @@ class TelemetryCollectorTest {
         assertThrows(IllegalArgumentException::class.java) { c.videoSettings(other, 80, 30, 1, 3) }
     }
 
+    @Test fun audioRecordsAgeStaleShareAndNonSilentShare() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.audioSent(owner, 5, 1)          // No session: ignored.
+        c.audioCaptured(6, true)
+        c.sessionStarted(owner, 10)
+        c.audioSent(owner, 20, 30_000_000)
+        c.audioSent(owner, 30, 45_000_000)
+        c.audioSent(owner, 40, null)
+        c.audioSent(Any(), 45, 1)        // Another owner: ignored.
+        c.audioCaptured(50, true)
+        c.audioCaptured(60, false)
+        c.audioCaptured(70, true)
+        c.sessionEnded(owner, 80)
+        val age = of(Metric.AUDIO_AGE_AT_SEND).single()
+        assertEquals(2L, age.count); assertEquals(45_000_000L, age.max)
+        val stale = of(Metric.AUDIO_PCM_STALE).single()
+        assertEquals(3L, stale.count); assertEquals(1L, stale.sum)
+        val signal = of(Metric.AUDIO_NON_SILENT).single()
+        assertEquals(3L, signal.count); assertEquals(2L, signal.sum)
+        assertEquals(Stage.AUDIO, Metric.AUDIO_NON_SILENT.stage)
+        assertEquals(Stage.TRANSPORT, Metric.AUDIO_AGE_AT_SEND.stage)
+        assertThrows(IllegalArgumentException::class.java) { c.audioSent(owner, 90, -1) }
+    }
+
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)
