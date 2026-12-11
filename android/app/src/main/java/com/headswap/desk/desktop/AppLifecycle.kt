@@ -49,12 +49,15 @@ class AppLifecycle {
         return true
     }
 
-    /** The app's task was observed on the owned display. */
-    fun placed(task: Int, nowNs: Long) {
-        require(task >= 0) { "task" }
+    /** The app's task was observed on the owned display; [task] is null when its id is not read. */
+    fun placed(task: Int?, nowNs: Long) {
+        require(task == null || task >= 0) { "task" }
         if (state == State.LAUNCHING && placedNs == null) placedNs = nowNs
-        if (state == State.LAUNCHING || taskId == null) taskId = task
+        if (task != null && (state == State.LAUNCHING || taskId == null)) taskId = task
     }
+
+    /** True while a launch has seen its placement but not yet its first frame. */
+    val awaitingFirstFrame: Boolean get() = state == State.LAUNCHING && placedNs != null
 
     /** The first frame of the app was rendered on the owned surface; completes a launch. */
     fun firstFrame(nowNs: Long): Launch? {

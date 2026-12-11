@@ -40,6 +40,7 @@ internal class DesktopAppPane(
     }
     private val motionQueue = com.headswap.desk.shared.MotionDispatchBuffer(work)
     private val inputTiming = com.headswap.desk.dex.DesktopInputDiagnostics("child-pane")
+    private val lifecycle = PaneLifecycleFeed()
     private val uid = Process.myUid()
     @Volatile private var current: Output? = null
     @Volatile private var wanted: DesktopAppCatalog.Entry? = null
@@ -155,6 +156,7 @@ internal class DesktopAppPane(
     }
 
     fun home() {
+        lifecycle.closed()
         notification = null
         dashboardLaunch = null
         if (component != null) resetChild()
@@ -176,6 +178,7 @@ internal class DesktopAppPane(
     }
 
     private fun releaseChild(output: Output) {
+        lifecycle.closed()
         EmbeddedSessionRegistry.releaseOwnSurface(uid, output.token)
         output.handle = 0
         output.buffer = null
@@ -232,7 +235,7 @@ internal class DesktopAppPane(
         }
     }
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = lifecycle.frame()
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         val output = current ?: return true
@@ -266,6 +269,7 @@ internal class DesktopAppPane(
         val height = view.height
         work.execute {
             if (output.retired || request != serial) return@execute
+            lifecycle.requested(entry.packageName) // A retry of the same launch is ignored by the model.
             try {
                 if (notificationTicket != null) {
                     check(notificationTicket.current(activity))
@@ -298,6 +302,7 @@ internal class DesktopAppPane(
                     val target = ComponentName(entry.packageName, entry.className)
                     if (output.dashboardTarget == target &&
                         EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) == 2) {
+                        lifecycle.placed()
                         main.post { if (!output.retired && request == serial) onOpened() }
                         return@execute
                     }
@@ -343,6 +348,7 @@ internal class DesktopAppPane(
                     }, 150)
                     return@execute
                 }
+                if (!output.retired && request == serial) lifecycle.failed(AppLifecycle.Failure.START_REJECTED)
                 if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
                 main.post {
@@ -360,14 +366,18 @@ internal class DesktopAppPane(
         if (output.retired || current !== output || request != serial || output.handle <= 0) return
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
         when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
-            DashboardPlacement.Decision.CONFIRMED -> main.post {
-                Log.i("DriveBridgeSplit", "pane-placement-confirmed")
-                if (!output.retired && current === output && request == serial) onOpened()
+            DashboardPlacement.Decision.CONFIRMED -> {
+                lifecycle.placed()
+                main.post {
+                    Log.i("DriveBridgeSplit", "pane-placement-confirmed")
+                    if (!output.retired && current === output && request == serial) onOpened()
+                }
             }
             DashboardPlacement.Decision.WAIT -> work.schedule({
                 awaitDashboardPlacement(output, entry, serial, deadline)
             }, 250, TimeUnit.MILLISECONDS)
             DashboardPlacement.Decision.EXPIRED -> main.post {
+                if (!output.retired && current === output && request == serial) lifecycle.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
                 Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
                 if (!output.retired && current === output && request == serial) {
                     closeApp()
@@ -381,8 +391,10 @@ internal class DesktopAppPane(
         if (output.retired || request != serial || output.handle <= 0) return
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
         if (state == 2) {
+            lifecycle.placed()
             main.post { if (!output.retired && request == serial) onOpened() }
         } else if (SystemClock.elapsedRealtime() >= deadline) {
+            lifecycle.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
             main.post { if (!output.retired && request == serial) {
                 wanted = null; request++
                 onError("The notification application did not appear on the head unit screen.")
@@ -398,6 +410,7 @@ internal class DesktopAppPane(
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
         val leaseAlive = EmbeddedSessionRegistry.isComponentLeaseAlive(uid, output.handle)
         if (PanelPlacement.lost(confirmed, state, leaseAlive, SystemClock.elapsedRealtime() >= initialDeadline)) {
+            lifecycle.failed(if (confirmed) AppLifecycle.Failure.LEFT_OWNED_DISPLAY else AppLifecycle.Failure.PLACEMENT_TIMEOUT)
             Log.w(TAG, "Panel placement lost: package=${entry.packageName} state=$state confirmed=$confirmed")
             main.post {
                 if (!output.retired && request == serial) {
@@ -407,7 +420,10 @@ internal class DesktopAppPane(
             }
             return
         }
-        if (!confirmed && state == 2) main.post { if (!output.retired && request == serial) onOpened() }
+        if (!confirmed && state == 2) {
+            lifecycle.placed()
+            main.post { if (!output.retired && request == serial) onOpened() }
+        }
         val placed = confirmed || state == 2
         val delay = PanelPlacement.pollDelay(placed, state, previousDelay)
         work.schedule({ watchComponent(output, entry, serial, placed, initialDeadline, delay) },
