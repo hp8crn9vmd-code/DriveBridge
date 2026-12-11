@@ -39,6 +39,11 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - The receipt time travels with the synchronous handling on the receiving thread (`InputIngress`).
    - A MOVE held by decimation keeps its own receipt time.
    - Input that batch pacing may defer is not measured.
-2. **Pane and coordinate regression through the desktop path.** A 1,000-event replay through CarLife touch handling to the target pane, checking pane identity and coordinates. Needs the emulator batch.
+2. **1,000-event regression.**
+   - **Through the app's own code (EV-203):** receiver bytes, parser, the session's forwarding rule, the bridge, the connectors' shared contact conversion, then the injection worker's contact state.
+     - Every event arrives in order with exact coordinates in four orientations.
+     - Decimation drops only intermediate single-finger MOVEs and keeps the last point before release.
+     - No contact is left down.
+   - **Pane identity inside Android:** needs the emulator batch.
 3. **Receiver display latency.** Needs a real head unit.
 4. **Acceptance review** against issue #9.

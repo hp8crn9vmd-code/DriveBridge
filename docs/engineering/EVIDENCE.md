@@ -1886,3 +1886,47 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1507, 0 failu
 - The receipt is when the session handles the message, after transport reassembly.
 - App rendering and receiver display time are not measured.
 - No measured values yet.
+
+## EV-203 — DB-P07: 1,000-event input regression through the app's own path (2026-12-11)
+
+Branch `test/db-p07-input-regression` from main 40594ce (PR 62 merged, EV-202).
+
+**Change**
+`DesktopTouchState.contacts` is now the single conversion from bridge touch points to injection contacts, with clamping and validation. It replaces identical copies in `ShizukuDexConnector` and `DelegatedDexConnector`; behaviour is unchanged. The legacy DeX connector keeps its own encoder and is out of scope.
+
+**Test**
+`InputRegressionTest` replays exactly 1,000 receiver `TOUCH_ACTION` messages through the real chain:
+- protobuf bytes;
+- `CarlifeTouch.parse`;
+- the session's forwarding rule;
+- `AaBridgeCore` (decimation, finger tracking, mapping);
+- `DesktopTouchState.contacts`;
+- `DesktopTouchState` (the worker's contact state).
+
+The messages are seeded taps, drags, two-finger gestures and cancels.
+
+The test checks:
+- **Decimation off, in 1280×720, 720×1280, 1920×720 and 1080×1080:**
+  - all 1,000 events reach the contact state in order, with the same action, pointer index and exact coordinates for both fingers;
+  - a cancel releases the live contacts;
+  - every DOWN ends in an UP or a cancel;
+  - no contact is left down.
+- **Decimation X2:**
+  - everything except single-finger MOVE arrives unchanged and in order;
+  - MOVEs are thinned;
+  - the point before every release is kept.
+- **Clamping and rejection:** out-of-display coordinates are clamped, and invalid packets (empty, wrong contact count, duplicate ids, zero size) are never injected.
+
+**Mutation check**
+With the decimator's flush of the held MOVE disabled, 1 of 3 tests failed. The change was reverted.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1510, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Not covered**
+- Android's routing of the injected event to the target pane.
+- Real CarLife transport timing.
+- The Samsung DeX mouse path.
+- The Delphi batch pacer.
+
+Pane identity remains for the emulator batch, alongside EV-091.
