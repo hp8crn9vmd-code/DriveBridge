@@ -1389,3 +1389,27 @@ Behaviour change for users:
 - `INSTALL.md` is updated.
 
 Open: the DriveDeck companion patch (`tools/drivedeck-companion`) keeps its own Yandex defaults and the legacy two-package DPI request. It needs a rebuilt companion release.
+
+## EV-184 — Yandex defaults removed from the DriveDeck companion sources (2026-12-11)
+
+Branch `feat/db-p03-companion-yandex` from main 26ca1b6 (PR 42 merged, EV-183). This closes the companion item left open in EV-183, at the owner's direction.
+
+Removed from `tools/drivedeck-companion` and the shared policy:
+- The setup fallback that pinned Yandex Navigator and Yandex Music when no app was selected. Setup now uses only the previously saved packages.
+- The legacy two-package DPI rule (`DesktopRenderPolicy.DEFAULT_PACKAGES`, `isMap` and the package-based `geometry`), and the Navigator reference scale in `EmbeddedRenderProfile`.
+- The Navigator relaunch on resume.
+
+Behaviour now:
+- A host without per-package configuration gets the pane's own size and DPI, unscaled.
+- A package-less render request from an older companion is answered with correction off.
+- Per-package correction for apps the user selected is unchanged.
+
+Tests:
+- Companion JVM tests compiled with `javac --release 8`, as `build.py` does. All 7 pass, including the rewritten `EmbeddedRenderProfileTest`.
+- The companion sources compile against `android-37.0` with the generated AIDL. The `CompanionSymbols` used for this compile was a stub, because the upstream APK is not in this workspace.
+- App: `DesktopRenderConfigTest`, `DesktopRenderPolicyTest` and `DesktopSettingsProbe` now use neutral packages.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1464, 0 failures, 28 skipped.
+- No emulator or device run, per the owner's direction.
+
+Not done:
+- No companion APK was built, signed or released. Users keep the old behaviour until a new companion release is produced through the release workflow with a new version code.

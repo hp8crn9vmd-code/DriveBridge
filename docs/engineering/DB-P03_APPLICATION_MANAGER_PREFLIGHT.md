@@ -86,4 +86,4 @@ Owner scope (AGENTS.md) findings:
   - the Navigator package in the guidance adapter and in the manifest;
   - the vendor display names in DPI correction;
   - the default DPI correction selection of the two Yandex map apps.
-- Still open (separate component): the DriveDeck companion patch under `tools/drivedeck-companion` keeps its own Yandex defaults and the legacy two-package DPI request. Changing it needs a rebuilt companion release.
+- Removed from the DriveDeck companion sources (EV-184): the Yandex setup fallback, the legacy two-package DPI rule and the Navigator relaunch. A rebuilt companion release is still needed to deliver it.

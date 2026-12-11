@@ -36,21 +36,21 @@ class DesktopRenderConfigTest {
             assertThrows(IllegalStateException::class.java) { EmbeddedSessionRegistry.renderConfig(4, false) }
 
             EmbeddedSessionRegistry.activate(owner, remote, 7, worker, DesktopModePolicy.ANDROID_DESKTOP, 96, true,
-                DesktopRenderPolicy.DEFAULT_PACKAGES)
+                setOf("example.maps"))
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(4, true) }
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(7, false) }
-            assertArrayEquals(intArrayOf(96, 1), EmbeddedSessionRegistry.renderConfig(7, true))
+            assertArrayEquals(intArrayOf(96, 1), EmbeddedSessionRegistry.renderConfig(7, true, "example.maps"))
         } finally {
             EmbeddedSessionRegistry.deactivate(owner)
             worker.shutdownNow()
         }
     }
 
-    @Test fun noAppIsCorrectedByDefaultAndTheLegacyPairOnlyWhenTheUserSelectedIt() {
+    @Test fun noAppIsCorrectedByDefaultOrByAPackagelessLegacyRequest() {
         val worker = Executors.newSingleThreadExecutor()
         try {
             for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK)) {
-                // Default: no vendor app is preselected, so even the legacy one-flag request is off.
+                // Default: no app is preselected.
                 val plain = Any()
                 EmbeddedSessionRegistry.activate(plain, liveService(), 42, worker, mode, 160, true)
                 try {
@@ -59,17 +59,12 @@ class DesktopRenderConfigTest {
                 } finally { EmbeddedSessionRegistry.deactivate(plain) }
                 for (compact in listOf(true, false)) {
                     val owner = Any()
-                    // An older companion asks once for its fixed pair; honour only an explicit user selection.
+                    // An older companion asks once without a package; no app is corrected by name.
                     EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, compact,
-                        DesktopRenderPolicy.DEFAULT_PACKAGES)
+                        setOf("example.maps", "example.music"))
                     try {
-                        val config = EmbeddedSessionRegistry.renderConfig(42, ownDesktop = mode == DesktopModePolicy.ANDROID_DESKTOP)
-                        for (pkg in listOf("ru.yandex.yandexmaps", "ru.yandex.yandexnavi", "example.music")) {
-                            val buffer = DesktopRenderPolicy.geometry(pkg, 576, 684, config[0], config[1] == 1)
-                            val expected = if (compact && pkg != "example.music") intArrayOf(1152, 1368, 320)
-                                else intArrayOf(576, 684, 160)
-                            assertArrayEquals(expected, buffer)
-                        }
+                        assertArrayEquals(intArrayOf(160, 0),
+                            EmbeddedSessionRegistry.renderConfig(42, ownDesktop = mode == DesktopModePolicy.ANDROID_DESKTOP))
                     } finally { EmbeddedSessionRegistry.deactivate(owner) }
                 }
             }
@@ -82,7 +77,7 @@ class DesktopRenderConfigTest {
             for (mode in listOf(DesktopModePolicy.DRIVEDECK, DesktopModePolicy.ANDROID_DESKTOP)) {
                 val owner = Any()
                 val own = mode == DesktopModePolicy.ANDROID_DESKTOP
-                val selected = mutableSetOf("ru.yandex.yandexnavi", "example.music")
+                val selected = mutableSetOf("example.navigation", "example.music")
                 EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, true, selected)
                 try {
                     selected.clear() // Edits belong to the next connection.
@@ -90,11 +85,11 @@ class DesktopRenderConfigTest {
                         val cfg = EmbeddedSessionRegistry.renderConfig(42, own, pkg)
                         return DesktopRenderPolicy.geometry(600, 480, cfg[0], cfg[1] == 1)
                     }
-                    for (pkg in listOf("ru.yandex.yandexnavi", "example.music"))
+                    for (pkg in listOf("example.navigation", "example.music"))
                         assertArrayEquals(intArrayOf(1200, 960, 320), render(pkg))
-                    for (pkg in listOf("ru.yandex.yandexmaps", "example.music.player", "example.other"))
+                    for (pkg in listOf("example.maps", "example.music.player", "example.other"))
                         assertArrayEquals(intArrayOf(600, 480, 160), render(pkg))
-                    // Tx11 has just one boolean for both legacy packages.
+                    // Tx11 without a package never corrects.
                     assertArrayEquals(intArrayOf(160, 0), EmbeddedSessionRegistry.renderConfig(42, own))
                     assertThrows(IllegalArgumentException::class.java) { render("invalid/name") }
                     assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(41, own, "example.music") }
@@ -107,12 +102,12 @@ class DesktopRenderConfigTest {
     @Test fun emptyOrDisabledSelectionDoesNotApplyCorrection() {
         val worker = Executors.newSingleThreadExecutor()
         try {
-            for ((enabled, selected) in listOf(true to emptySet<String>(), false to DesktopRenderPolicy.DEFAULT_PACKAGES)) {
+            for ((enabled, selected) in listOf(true to emptySet<String>(), false to setOf("example.maps"))) {
                 val owner = Any()
                 EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker,
                     DesktopModePolicy.DRIVEDECK, 128, enabled, selected)
                 try {
-                    for (pkg in listOf(null, "ru.yandex.yandexmaps", "example.music"))
+                    for (pkg in listOf(null, "example.maps", "example.music"))
                         assertArrayEquals(intArrayOf(128, 0), EmbeddedSessionRegistry.renderConfig(42, false, pkg))
                 } finally { EmbeddedSessionRegistry.deactivate(owner) }
             }

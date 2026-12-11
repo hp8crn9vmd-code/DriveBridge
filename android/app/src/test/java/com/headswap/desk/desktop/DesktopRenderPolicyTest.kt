@@ -33,10 +33,8 @@ class DesktopRenderPolicyTest {
                     val policy = EmbeddedSessionRegistry.renderConfig(4, mode == DesktopModePolicy.ANDROID_DESKTOP)
                     assertArrayEquals(intArrayOf(dpi, 0), policy)
                     // Android Desktop and DriveDeck code303 use this same geometry contract.
-                    for (pkg in listOf("ru.yandex.yandexmaps", "ru.yandex.yandexnavi", "ru.yandex.music", "example.other")) {
-                        assertArrayEquals(intArrayOf(705, 541, dpi),
-                            DesktopRenderPolicy.geometry(pkg, 705, 541, policy[0], policy[1] == 1))
-                    }
+                    assertArrayEquals(intArrayOf(705, 541, dpi),
+                        DesktopRenderPolicy.geometry(705, 541, policy[0], policy[1] == 1))
                 }
             }
         } finally {

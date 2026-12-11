@@ -28,7 +28,6 @@ import android.view.WindowManager;
 import android.widget.TextView;
 import android.widget.Toast;
 import com.headswap.desk.embed.IEmbeddedDisplayGateway;
-import com.headswap.desk.shared.DesktopRenderPolicy;
 import com.headswap.desk.shared.MotionDispatchBuffer;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -54,7 +53,6 @@ public final class EmbeddedDisplayClient {
     private static final Map<Activity, EmbeddedResumeGate> RESUMES = new WeakHashMap<>(); // MAIN only.
     private static volatile IEmbeddedDisplayGateway gateway;
     private static volatile boolean binding;
-    private static volatile boolean highResolutionSupported;
     private static volatile int gatewayCapabilities;
     private static final int HOST_RENDER_CONFIG = 0x10;
     private static final int APP_RENDER_CONFIG = 0x20;
@@ -129,8 +127,8 @@ public final class EmbeddedDisplayClient {
         }
     }
 
-    // A legacy gateway returns one flag for both Yandex packages. New hosts decide each package
-    // separately. Empty unconfigured tiles need the parent's DPI but no application correction.
+    // Hosts decide each package separately. A legacy one-flag answer never corrects an app.
+    // Empty unconfigured tiles need the parent's DPI but no application correction.
     private static ParentConfig configFor(IEmbeddedDisplayGateway service, int parentId, String pkg) throws RemoteException {
         boolean exact = (gatewayCapabilities & APP_RENDER_CONFIG) != 0 && !pkg.isEmpty();
         int[] data = exact ? service.appRenderConfig(parentId, pkg) : service.desktopRenderConfig(parentId);
@@ -152,7 +150,6 @@ public final class EmbeddedDisplayClient {
                     try { capabilities = connected.capabilities(); }
                     catch (RemoteException | RuntimeException unavailable) { Log.i(TAG, "Standard child resolution: gateway has no high-resolution capability"); }
                     gatewayCapabilities = capabilities;
-                    highResolutionSupported = (capabilities & 1) != 0;
                     binder.linkToDeath(() -> disconnected(binder), 0);
                     gateway = connected;
                     for (Lease lease : leases()) if (!lease.closed && lease.handle < 0) scheduleCreate(lease, 0);
@@ -172,7 +169,6 @@ public final class EmbeddedDisplayClient {
             IEmbeddedDisplayGateway old = gateway;
             if (dead != null && old != null && old.asBinder() != dead) return;
             gateway = null;
-            highResolutionSupported = false;
             gatewayCapabilities = 0;
             // A bridge death alone does not prove its shell producer has stopped. Keep resources
             // until an explicit release acknowledgement, or process death releases this consumer.
@@ -213,14 +209,14 @@ public final class EmbeddedDisplayClient {
         SharedPreferences.Editor edit = prefs.edit();
         String map = prefs.getString("home_app", "");
         if (map == null || map.isEmpty()) {
-            for (String candidate : new String[]{prefs.getString("startup_app_0", ""), prefs.getString("slot_0", ""), "ru.yandex.yandexnavi"}) {
+            // Only the user's own earlier choices; no vendor app is selected by default.
+            for (String candidate : new String[]{prefs.getString("startup_app_0", ""), prefs.getString("slot_0", "")}) {
                 if (launchable(context, candidate)) { map = candidate; edit.putString("home_app", map); break; }
             }
         }
         if (prefs.getString("slot_0", "").isEmpty() && launchable(context, map)) edit.putString("slot_0", map);
         if ("home".equals(prefs.getString("startup_screen", "home")) && prefs.getString("startup_app_0", "").isEmpty() && launchable(context, map)) edit.putString("startup_app_0", map);
         String music = prefs.getString("music_app_package", "");
-        if ((music == null || music.isEmpty()) && launchable(context, "ru.yandex.music")) { music = "ru.yandex.music"; edit.putString("music_app_package", music); }
         if (prefs.getString("slot_1", "").isEmpty() && launchable(context, music) && !music.equals(map)) edit.putString("slot_1", music);
         edit.apply();
     }
@@ -255,7 +251,7 @@ public final class EmbeddedDisplayClient {
         int parent = parentDensity(renderer);
         int percent = integer(renderer, CompanionSymbols.SCALE, 100);
         int pane = Math.round(parent * Math.max(50, Math.min(120, percent)) / 100f);
-        return EmbeddedRenderProfile.geometry(selected, highResolutionSupported, extended, width, height, parent, pane);
+        return EmbeddedRenderProfile.geometry(extended, width, height, parent, pane);
     }
     public static int density(View renderer) {
         synchronized (LOCK) {
@@ -412,7 +408,7 @@ public final class EmbeddedDisplayClient {
         String selected = selectedPackage(renderer);
         if (selected == null || selected.isEmpty()) return;
         boolean hasHostConfig = (gatewayCapabilities & HOST_RENDER_CONFIG) != 0;
-        if (!hasHostConfig && !EmbeddedRenderProfile.NAVIGATOR_PACKAGE.equals(selected)) return;
+        if (!hasHostConfig) return;
         Object child = field(renderer, "t");
         if (!(child instanceof TextureView)) return;
         TextureView view = (TextureView) child;
@@ -439,15 +435,8 @@ public final class EmbeddedDisplayClient {
             WORK.post(() -> {
                 if (lease.closed || !ticket.isCurrent(lease.parentId) || !selected.equals(lease.selectedPackage)) return;
                 lease.remoteGeometry = null;
-                // The map restore may need to bring its existing task back. Other apps just resize;
-                // navigating within them (including to external activities) must retain their stack.
-                if (DesktopRenderPolicy.isMap(selected)) {
-                    synchronized (LOCK) {
-                        lease.states.remove(selected);
-                        lease.pendingLaunch = selected;
-                        lease.pendingRestore = ticket;
-                    }
-                }
+                // Apps just resize; navigating within them (including to external activities)
+                // must retain their stack. No app is relaunched by name.
                 requestResize(lease, true);
             });
         });

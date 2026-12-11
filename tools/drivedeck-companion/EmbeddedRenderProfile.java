@@ -2,11 +2,9 @@ package ru.drivedeck.headswap;
 
 import com.headswap.desk.shared.DesktopRenderPolicy;
 
-/** Geometry for the surface consumer; older hosts use their protocol-1 compatibility rules. */
+/** Geometry for the surface consumer. Correction applies only to a package the host selected
+ * explicitly; no application is corrected by name, including on older hosts. */
 public final class EmbeddedRenderProfile {
-    public static final String NAVIGATOR_PACKAGE = "ru.yandex.yandexnavi";
-    public static final int REFERENCE_PARENT_DENSITY = 160;
-    public static final int REFERENCE_NAVIGATOR_SCALE = 2;
     private EmbeddedRenderProfile() {}
 
     public static final class Geometry {
@@ -23,7 +21,7 @@ public final class EmbeddedRenderProfile {
     }
 
     public static boolean corrected(String pkg, boolean hostFlag, boolean exactPackageConfig) {
-        return pkg != null && !pkg.isEmpty() && hostFlag && (exactPackageConfig || DesktopRenderPolicy.isMap(pkg));
+        return pkg != null && !pkg.isEmpty() && hostFlag && exactPackageConfig;
     }
 
     public static Geometry configured(int width, int height, int parentDpi, boolean correctThisPackage) {
@@ -32,37 +30,22 @@ public final class EmbeddedRenderProfile {
         return new Geometry(pixels[0], pixels[1], pixels[2], parentDpi, scale, scale);
     }
 
-    public static Geometry geometry(String packageName, boolean highResolutionSupported,
-                                    boolean extendedGeometrySupported,
+    /** Hosts without a render configuration endpoint: the pane's own size and DPI, unscaled. */
+    public static Geometry geometry(boolean extendedGeometrySupported,
                                     int layoutWidth, int layoutHeight, int parentDensity, int baseDensity) {
         int maximumWidth = extendedGeometrySupported ? 1920 : 1600;
         int maximumHeight = extendedGeometrySupported ? 1080 : 900;
         int minimumDensity = extendedGeometrySupported ? 96 : 120;
         int maximumDensity = extendedGeometrySupported ? 640 : 320;
-        boolean navigator = highResolutionSupported && NAVIGATOR_PACKAGE.equals(packageName);
         if (layoutWidth <= 0 || layoutHeight <= 0 || layoutWidth > maximumWidth || layoutHeight > maximumHeight
                 || parentDensity < minimumDensity || parentDensity > maximumDensity
-                || baseDensity < (navigator ? Math.round(parentDensity * 0.5f) : minimumDensity)
-                || baseDensity > (navigator ? Math.round(parentDensity * 1.2f) : maximumDensity)) {
+                || baseDensity < minimumDensity || baseDensity > maximumDensity) {
             throw new IllegalArgumentException(extendedGeometrySupported
                     ? "Window dimensions or DPI out of range: up to 1920×1080, 96 to 640 DPI"
                     : "Update HeadSwap for this window size or DPI (older version: up to 1600×900, 120–320 DPI)");
         }
-        double requestedScale = navigator
-                ? REFERENCE_NAVIGATOR_SCALE * (double) REFERENCE_PARENT_DENSITY / parentDensity : 1;
-        // Fixed MapKit pixels / scale must grow in proportion to the user's parent DPI.
-        // Scaling density by the same factor leaves ordinary Android dp widgets unchanged.
-        // Bound only this extra rendering work, without changing the chosen parent layout/DPI.
-        int maximumBufferWidth = navigator ? maximumWidth * 2 : maximumWidth;
-        int maximumBufferHeight = navigator ? maximumHeight * 2 : maximumHeight;
-        int maximumBufferDensity = navigator ? maximumDensity * 2 : maximumDensity;
-        double effectiveScale = Math.min(requestedScale, Math.min(
-                maximumBufferWidth / (double) Math.max(128, layoutWidth), Math.min(
-                maximumBufferHeight / (double) Math.max(128, layoutHeight),
-                maximumBufferDensity / (double) baseDensity)));
-        int width = Math.max(128, (int) Math.round(Math.max(128, layoutWidth) * effectiveScale));
-        int height = Math.max(128, (int) Math.round(Math.max(128, layoutHeight) * effectiveScale));
-        int density = Math.max(minimumDensity, (int) Math.round(baseDensity * effectiveScale));
-        return new Geometry(width, height, density, parentDensity, requestedScale, effectiveScale);
+        int width = Math.max(128, layoutWidth);
+        int height = Math.max(128, layoutHeight);
+        return new Geometry(width, height, baseDensity, parentDensity, 1, 1);
     }
 }
