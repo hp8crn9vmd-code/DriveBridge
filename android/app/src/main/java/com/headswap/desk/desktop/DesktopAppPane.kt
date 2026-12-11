@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
+import android.telecom.TelecomManager
 import com.headswap.desk.component.DesktopComponentEntry
 import android.util.Log
 import android.view.MotionEvent
@@ -269,7 +270,7 @@ internal class DesktopAppPane(
         val height = view.height
         work.execute {
             if (output.retired || request != serial) return@execute
-            lifecycle.requested(entry.packageName) // A retry of the same launch is ignored by the model.
+            lifecycle.requested(entry.packageName, roleOf(entry.packageName)) // A retry of the same launch is ignored by the model.
             try {
                 if (notificationTicket != null) {
                     check(notificationTicket.current(activity))
@@ -354,18 +355,28 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (!output.retired && request == serial) lifecycle.failed(AppLifecycle.Failure.START_REJECTED)
+                val message = failureText("Could not open “${entry.label}” on the desktop.")
                 if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
                 main.post {
                     if (!output.retired && request == serial) {
                         if (fullscreenDriveDeck) { wanted = null; request++; resetChild() }
                         else if (dashboard != null) closeApp() else home()
-                        onError("Could not open “${entry.label}” on the desktop.")
+                        onError(message)
                     }
                 }
             }
         }
     }
+
+    /** Priority role from the app's declared category and the default dialer; unknown when unreadable. */
+    private fun roleOf(pkg: String): AppProfiles.Role? = runCatching {
+        val dialer = activity.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == pkg
+        AppProfiles.role(activity.packageManager.getApplicationInfo(pkg, 0).category, dialer)
+    }.getOrNull()
+
+    /** Read before the pane closes the app, which ends the pane's link to its profile. */
+    private fun failureText(base: String): String = PaneFailureText.of(base, lifecycle.profile())
 
     private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long,
         submittedAt: Long, repeat: (() -> EmbeddedSessionRegistry.DashboardStart)?) {
@@ -375,6 +386,7 @@ internal class DesktopAppPane(
             DashboardPlacement.Decision.REPEAT -> {
                 // Another app kept or took the front while the start was pending. One more request,
                 // within the same deadline; a rejected repeat leaves the original wait to decide.
+                lifecycle.repeated()
                 val again = runCatching { checkNotNull(repeat)() }.getOrNull()
                 Log.i("DriveBridgeSplit", "pane-start-repeated; accepted=${again != null}")
                 work.schedule({ awaitDashboardPlacement(output, entry, serial, deadline, submittedAt, null) },
@@ -394,8 +406,9 @@ internal class DesktopAppPane(
                 if (!output.retired && current === output && request == serial) lifecycle.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
                 Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
                 if (!output.retired && current === output && request == serial) {
+                    val message = failureText("Application did not appear in its desktop window.")
                     closeApp()
-                    onError("Application did not appear in its desktop window.")
+                    onError(message)
                 }
             }
         }
@@ -428,8 +441,9 @@ internal class DesktopAppPane(
             Log.w(TAG, "Panel placement lost: package=${entry.packageName} state=$state confirmed=$confirmed")
             main.post {
                 if (!output.retired && request == serial) {
+                    val message = failureText("Component “${entry.label}” exited or did not appear in its window.")
                     home()
-                    onError("Component “${entry.label}” exited or did not appear in its window.")
+                    onError(message)
                 }
             }
             return

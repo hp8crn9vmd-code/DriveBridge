@@ -1413,3 +1413,41 @@ Tests:
 
 Not done:
 - No companion APK was built, signed or released. Users keep the old behaviour until a new companion release is produced through the release workflow with a new version code.
+
+## EV-185 — Per-app compatibility, priority and recovery profile (2026-12-11)
+
+Branch `feat/db-p03-app-profiles` from main c68e880 (PR 43 merged, EV-184). Master plan section 05: per-app compatibility, priority and recovery profiling.
+
+Added `desktop/AppProfiles.kt`, a per-app profile built only from what desktop panes observe in this process.
+- Recorded per app:
+  - shown launches, and how many of them were warm;
+  - failures by reason: start rejected, placement timeout, left the owned display;
+  - recovered launches: shown after one or more failures of the same app;
+  - consecutive failures;
+  - repeated held-back starts (the EV-180 dashboard repeat).
+- Compatibility is an observed verdict over the last 8 outcomes, not a prediction:
+  - `UNVERIFIED`: no outcome yet, or fewer than 3 failures in a row with no shown launch;
+  - `PLACES`: no recent failure;
+  - `UNSTABLE`: both shown and failed launches;
+  - `NOT_PLACED`: no recent shown launch and 3 or more failures in a row.
+- Priority role:
+  - comes only from the app's declared `ApplicationInfo.category` and the user's default dialer;
+  - order: calls, navigation, media, other;
+  - is recorded only; decisions that use it under resource pressure belong to DB-P06.
+- Privacy: memory only and bounded to 64 apps, dropping the least recently used. Package names are never written to disk, logged or sent to telemetry.
+
+Wiring:
+- `PaneLifecycleFeed` records each ended launch, each loss of a shown app and each dashboard repeat.
+- The pane reads the role on its worker. A role that cannot be read leaves the recorded role unchanged.
+- One user-visible use: when an app is `NOT_PLACED`, the pane's existing error adds that it has repeatedly failed to open in a desktop window and suggests the phone.
+- No launch, repeat or close decision changes.
+
+Tests:
+- `AppProfilesTest`, 7 tests: roles, priority order, verdict transitions, the recent window, loss after showing, role refresh, bound and LRU, and the error text.
+- `PaneLifecycleFeedTest`, 1 new test: outcomes reach the profile once per launch, and closing keeps what was observed.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1472, 0 failures, 28 skipped.
+- No emulator or device run, per the owner's direction.
+
+Not measured:
+- No real app has a verdict yet. Verdicts appear only at runtime.
+- Recovery here means a later shown launch. There is no automatic relaunch, and none was added.

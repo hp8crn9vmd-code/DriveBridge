@@ -73,7 +73,7 @@ Not a completion claim. The phase stays IN_PROGRESS.
 
 Plan items not yet addressed:
 - Usable interaction is not measured. There is no observable signal for it yet, and it is reported as unmeasured.
-- Per-app compatibility, priority and recovery profiling.
+- Per-app compatibility, priority and recovery profiling: an in-memory model is in place (EV-185). Observed verdicts on real apps and any use of priority under resource pressure (DB-P06) are still open.
 - Multiple independent instances: reported as unsupported unless the app's own launch attributes allow an isolated task (`DesktopComponentPolicy.supportsIsolatedTask`).
 
 Owner scope (AGENTS.md) findings:
