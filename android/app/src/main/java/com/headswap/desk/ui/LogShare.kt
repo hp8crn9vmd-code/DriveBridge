@@ -131,6 +131,22 @@ object LogShare {
         shareFile(ctx, zip, "application/zip", ctx.getString(R.string.share_subject_report))
     }
 
+    /**
+     * Local performance measurements (DB-P02), only when the user taps Share. A separate file,
+     * never added to the report archive. Numbers and enum names only.
+     */
+    fun shareMeasurements(ctx: Context) {
+        val sink = com.headswap.desk.diag.telemetry.TelemetryFileSink(
+            com.headswap.desk.diag.telemetry.TelemetryFileSink.directory(ctx), enabled = true)
+        val out = File(reportDir(ctx), "drivebridge-measurements-v1.jsonl")
+        val lines = try { sink.exportTo(out) } catch (e: java.io.IOException) { 0 }
+        if (lines == 0) {
+            Toast.makeText(ctx, ctx.getString(R.string.set_telemetry_none), Toast.LENGTH_SHORT).show()
+            return
+        }
+        shareFile(ctx, out, "text/plain", ctx.getString(R.string.set_telemetry_share))
+    }
+
     /** Archive to Downloads (MediaStore, no permissions); use Share menu on failure. */
     fun saveZip(ctx: Context) {
         val zip = try {

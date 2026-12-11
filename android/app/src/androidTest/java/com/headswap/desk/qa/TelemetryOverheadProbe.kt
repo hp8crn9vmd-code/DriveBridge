@@ -14,9 +14,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 /**
- * DB-P02 step 3 overhead: cost of the telemetry hooks per simulated event pair (one video write
- * plus one input event), compared with the same loop without telemetry calls (the baseline,
- * identical to the hook sites before EV-172).
+ * DB-P02 overhead: cost of the telemetry hooks per simulated event (one receiver touch, one
+ * encoded-frame outcome, one video write and one input event), compared with the same loop
+ * without telemetry calls (the baseline, identical to the hook sites before EV-172).
  *
  * Variants run interleaved round by round so drift affects them alike:
  * - BASELINE: timestamps only, no telemetry call.
@@ -78,7 +78,7 @@ internal object TelemetryOverheadProbe {
             val base = median(perEvent.getValue(Variant.BASELINE))
             result.putString("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.HARDWARE}")
             result.putString("method", "rounds=$ROUNDS warmup=$WARMUP_ROUNDS iterations=$ITERATIONS; " +
-                "one event = one video write hook + one input hook; ns per event, median and p90 of round means")
+                "one event = touch + frame outcome + video write + input hooks; ns per event, median and p90 of round means")
             for ((variant, values) in perEvent) {
                 val m = median(values)
                 result.putString(variant.name, String.format(Locale.ROOT,
@@ -103,6 +103,8 @@ internal object TelemetryOverheadProbe {
             val t = SystemClock.elapsedRealtimeNanos()
             acc += t
             if (collector != null) {
+                collector.touch(owner, t)
+                collector.videoFrame(owner, t, dropped = false)
                 collector.videoWrite(owner, t)
                 collector.input(t, t, t, true)
             }
