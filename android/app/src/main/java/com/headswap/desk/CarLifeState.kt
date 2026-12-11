@@ -34,6 +34,20 @@ object CarLifeState {
     /** Car Wi-Fi network request: idle / requesting / available / unavailable (written by BridgeService). */
     @Volatile var carNet: String = "idle"
 
+    /** Projection route (Android Auto / CarPlay) is waiting for the head unit Wi-Fi to come up. */
+    @Volatile var waitingForProjectionWifi: Boolean = false
+
+    /** Projection route is waiting for the head unit to send its USB protocol version. */
+    @Volatile var waitingForUsbVersion: Boolean = false
+
+    /** Projection route is waiting for the head unit to open the video receiver. */
+    @Volatile var waitingForVideoReceiver: Boolean = false
+
+    /** Set the screen status line. A function so projection endpoints share one entry point. */
+    fun setStatus(message: String) {
+        status = message
+    }
+
     fun resetSession() {
         protocol = "-"
         auth = "-"

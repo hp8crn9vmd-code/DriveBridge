@@ -29,6 +29,9 @@ android {
         // docs/engineering/PROTOCOL_INTEGRATION_PLAN.md). Flip to true only in a build
         // that has the reconciled universal BridgeService base.
         buildConfigField("boolean", "PHONE_PROJECTION", "false")
+        // Product name used in diagnostic output and projection status text.
+        buildConfigField("String", "BRAND", "\"DriveBridge\"")
+        buildConfigField("String", "APP_TITLE", "\"DriveBridge\"")
     }
 
     buildFeatures {
