@@ -1660,3 +1660,20 @@ Not covered:
 - Receiver evidence for the actual visible area, and the Honda allocation; both need a real head unit.
 - Portrait support, which is unsupported and now reported as such.
 - The fit is not yet shown in the UI.
+
+## EV-193 — DB-P05: Android Auto geometry and touch matrix (2026-12-11)
+
+Branch `feat/db-p05-aa-matrix` from main 0e2bb14 (PR 52 merged, EV-192).
+
+`AaGeometryMatrixTest` adds 4 tests. They cover all 11 `VideoMode` presets and 10 custom sizes, from 640 × 640 to 2240 × 1080, including scaled ones. The test checks invariants rather than per-mode constants:
+- The interface region keeps the picture's aspect ratio within 1 %, so nothing is stretched.
+- Crops are inside the frame and centred. A crop exists exactly when there are margins.
+- Touch maps (0, 0) to (0, 0), and the far corner to within one scaled pixel of the region's far corner. Touch stays inside the region and never runs backwards along either axis. Input outside the frame is clamped into the region.
+- With transcoding, every geometry is unchanged. In passthrough, a cropped geometry stays only when SPS cropping can carry it; any substitute is a known preset that settings show.
+- Density stays within the manual range (100–280) and bitrate within 2–8 Mbps.
+
+Observation: a custom size whose region is 1:1 with cropable margins stays in passthrough through SPS cropping. An example is 1920 × 720, which has the same geometry as the WIDE_HD preset. The `CustomVideoMode` comments said custom sizes are transcoding-only; they are corrected. Behaviour is unchanged.
+
+Local strict build with the CI task list: SUCCESS. App unit tests: 1497, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+Not covered: receiver evidence that the picture fills the head unit's visible area. That needs a real unit.
