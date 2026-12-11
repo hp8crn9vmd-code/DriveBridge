@@ -54,7 +54,7 @@ internal class CarPlayIapChannel(
         life.own(channel::close)
         thread(name = "CarPlay IP iAP2 control", isDaemon = true) {
             try {
-                check(channel.awaitReady(12_000)) { "Нет согласования iAP2 по сети" }
+                check(channel.awaitReady(12_000)) { "No iAP2 negotiation over the network" }
                 fun tx(id: Int, body: ByteArray = byteArrayOf()) =
                     check(channel.sendControl(Iap2Csm.encode(id, body)))
                 val parser = Iap2Csm.Parser()

@@ -139,7 +139,7 @@ class PairSetupClient(
             "pair-setup: 接收端身份 id=${receiverId.toString(Charsets.UTF_8)} " +
                 "pub=${receiverKey.toHexString().take(16)}… 签名校验=$valid",
         )
-        if (!valid) throw IOException("AirPlay: неверная подпись Pair Setup")
+        if (!valid) throw IOException("AirPlay: invalid Pair Setup signature")
         return ReceiverIdentity(receiverId.toString(Charsets.UTF_8), receiverKey)
     }
 
@@ -204,7 +204,7 @@ class PairVerifyClient(
                     receiverEphemeral + receiverId + ephemeral.publicKey,
                     receiverSignature,
                 )
-            if (!valid) throw IOException("AirPlay: неверная подпись Pair Verify")
+            if (!valid) throw IOException("AirPlay: invalid Pair Verify signature")
             log("pair-verify: 接收端签名校验（对照 pk）=$valid")
         }
 

@@ -85,7 +85,7 @@ class CarPlayRfcommTest {
         val fail: (ProjectionResources) -> Closeable = { throw IOException("socket AA:12:34:56:78:9B closed") }
         ProjectionResources().use { life ->
             val error = assertThrows(IOException::class.java) { connectCarPlayRfcomm(life, fail, fail, logs::add) }
-            assertTrue(error.message.orEmpty().contains("Оба канала"))
+            assertTrue(error.message.orEmpty().contains("Both Bluetooth iAP2 channels"))
             assertTrue(logs.any { "incoming failed" in it })
             assertTrue(logs.any { "outgoing failed" in it })
             assertTrue(logs.all { "AA:12" !in it })

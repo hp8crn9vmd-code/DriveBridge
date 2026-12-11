@@ -235,8 +235,21 @@ open class BridgeService : Service() {
         return true
     }
 
+    /**
+     * Protocol integration seam (PI-1). The base service always returns null and runs native CarLife.
+     * A subclass may return an endpoint for a non-CarLife route; it then replaces the CarLife lifecycle.
+     */
+    internal open fun endpoint(route: ProjectionRoute): ProjectionEndpoint? = null
+
+    private var projectionEndpoint: ProjectionEndpoint? = null
+
     override fun onCreate() {
         super.onCreate()
+        projectionEndpoint = endpoint(ProjectionRoute.selected(this))
+        if (projectionEndpoint != null) {
+            AppLog.init(this)
+            return
+        }
         alive = true
         AppLog.init(this)
         val nm = getSystemService(NotificationManager::class.java)
@@ -256,6 +269,7 @@ open class BridgeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        projectionEndpoint?.let { return it.start(intent, startId) }
         serviceStarts.delivered(startId)
         if (intent?.action == ACTION_DESKTOP_HOME) {
             val accepted = !stopRequested && session != null && host?.showDesktop() == true
@@ -1397,6 +1411,12 @@ open class BridgeService : Service() {
     }
 
     override fun onDestroy() {
+        projectionEndpoint?.let {
+            projectionEndpoint = null
+            it.close()
+            super.onDestroy()
+            return
+        }
         unobserveWirelessEnabled?.invoke()
         unobserveWirelessEnabled = null
         try {

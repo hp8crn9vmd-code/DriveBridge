@@ -393,7 +393,7 @@ internal class AutoProjection(private val context: Context, transport: Transport
         if (keyFrame && !submitted) {
             submitted = true
             main.removeCallbacks(deadline)
-            com.headswap.desk.AppLog.i("Android Auto: первый ключевой кадр записан, $width × $height, $bytes байт")
+            com.headswap.desk.AppLog.i("Android Auto: first key frame written, $width × $height, $bytes bytes")
             main.post {
                 if (!stopping && videoChannel.acceptsVideo && !videoChannel.receiverConfirmed) {
                     CarLifeState.waitingForVideoReceiver = true

@@ -85,7 +85,7 @@ internal fun receiverLocalAddresses(connectivity: ConnectivityManager, peer: Ine
 internal fun localSocketFor(connectivity: ConnectivityManager, peer: InetAddress): Socket {
     if (peer.isLoopbackAddress) return Socket()
     val source = lanAddresses(connectivity, peer).firstOrNull()
-        ?: throw NoRouteToHostException("Магнитола ${peer.hostAddress} недоступна в локальной сети")
+        ?: throw NoRouteToHostException("Head unit ${peer.hostAddress} is unreachable on the local network")
     source.network?.let { return it.socketFactory.createSocket() }
     return Socket().apply {
         try { bind(InetSocketAddress(source.address, 0)) }

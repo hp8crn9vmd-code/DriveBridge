@@ -18,7 +18,7 @@ internal fun <T : Closeable> connectCarPlayRfcomm(
     outgoing: (ProjectionResources) -> T,
     log: (String) -> Unit,
     timeoutMs: Long = TimeUnit.MINUTES.toMillis(2),
-    timeoutMessage: String = "Канал Bluetooth iAP2 не открылся. Откройте беспроводной CarPlay на магнитоле.",
+    timeoutMessage: String = "Bluetooth iAP2 channel did not open. Open wireless CarPlay on the head unit.",
 ): T {
     val result = CompletableFuture<Pair<ProjectionResources, T>>()
     val receiving = ProjectionResources()
@@ -41,7 +41,7 @@ internal fun <T : Closeable> connectCarPlayRfcomm(
                         failures[role] = bluetoothError(e)
                         log("RFCOMM $role failed · ${failures[role]}")
                         if (failures.size == 2)
-                            result.completeExceptionally(IOException("Оба канала Bluetooth iAP2 недоступны. Проверьте сопряжение и включите беспроводной CarPlay на магнитоле.", e))
+                            result.completeExceptionally(IOException("Both Bluetooth iAP2 channels are unavailable. Check pairing and turn on wireless CarPlay on the head unit.", e))
                     }
                 }
             }
@@ -109,7 +109,7 @@ internal fun <T : Closeable> dialCarPlayRfcomm(
         if (stopped.await(delayMs, TimeUnit.MILLISECONDS)) break
         delayMs = minOf(delayMs * 2, 12_000)
     }
-    throw IOException("Поиск соединения Bluetooth остановлен")
+    throw IOException("Bluetooth connection search stopped")
 }
 
 private val BLUETOOTH_ADDRESS = Regex("(?i)(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")

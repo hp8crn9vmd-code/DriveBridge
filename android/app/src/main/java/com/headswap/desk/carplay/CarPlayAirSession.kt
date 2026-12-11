@@ -84,7 +84,7 @@ internal class CarPlayAirSession(
         }
         val pinned = stored("peer." + ep.peer)
         if (pinned != null && ep.publicKey != null)
-            require(pinned.contentEquals(ep.publicKey)) { "Ключ сопряжённой магнитолы изменился" }
+            require(pinned.contentEquals(ep.publicKey)) { "Paired head unit key changed" }
         val expected =
             pinned
                 ?: run {
@@ -92,10 +92,10 @@ internal class CarPlayAirSession(
                     val key =
                         setup?.publicKey
                             ?: ep.publicKey
-                            ?: error("Магнитола не предоставила проверяемый ключ AirPlay")
+                            ?: error("Head unit did not provide a verifiable AirPlay key")
                     if (ep.publicKey != null)
                         require(ep.publicKey.contentEquals(key)) {
-                            "Ключ AirPlay отличается от ключа iAP2"
+                            "AirPlay key differs from the iAP2 key"
                         }
                     key
                 }
@@ -165,7 +165,7 @@ internal class CarPlayAirSession(
         AppLog.i("CarPlay keepalive: UDP=${keepPort != 0}, screenStats=$screenStats", false)
         val display =
             (info["displays"] as? List<*>)?.filterIsInstance<Map<*, *>>()?.firstOrNull()
-                ?: error("Магнитола не объявила дисплей CarPlay")
+                ?: error("Head unit did not announce a CarPlay display")
         val width = (display["widthPixels"] as Number).toInt()
         val height = (display["heightPixels"] as Number).toInt()
         val fps = (display["maxFPS"] as? Number)?.toInt()?.coerceIn(1, 60) ?: 30
@@ -173,7 +173,7 @@ internal class CarPlayAirSession(
             display["uuid"]
                 ?: display["UUID"]
                 ?: display["displayUUID"]
-                ?: error("Не указан идентификатор дисплея")
+                ?: error("Display identifier missing")
         val hid =
             (info["hidDevices"] as? List<*>)
                 .orEmpty()
@@ -390,7 +390,7 @@ internal class CarPlayAirSession(
                     val since = feedbackSince.get()
                     if (since > 0 && android.os.SystemClock.elapsedRealtime() - since >= 12_000 &&
                         feedbackSince.compareAndSet(since, -1L))
-                        AppLog.i("CarPlay: магнитола задерживает статистику; видео, звук и heartbeat продолжаются", false)
+                        AppLog.i("CarPlay: head unit is delaying statistics; video, audio and heartbeat continue", false)
                 } catch (e: Exception) {
                     failed(e)
                 }
@@ -413,7 +413,7 @@ internal class CarPlayAirSession(
                     when (e.status) {
                         404, 405, 501 -> return
                         500, 502, 503, 504 -> {
-                            if (delay == 1L) com.headswap.desk.AppLog.i("CarPlay · магнитола временно не предоставляет статистику (RTSP ${e.status})", false)
+                            if (delay == 1L) com.headswap.desk.AppLog.i("CarPlay · head unit temporarily not providing statistics (RTSP ${e.status})", false)
                             delay = (delay * 2).coerceAtMost(30L)
                         }
                         else -> { failed(e); return }

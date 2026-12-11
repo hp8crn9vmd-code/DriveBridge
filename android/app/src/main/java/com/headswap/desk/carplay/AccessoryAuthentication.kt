@@ -33,7 +33,7 @@ internal class AccessoryAuthentication(private val authorities: Collection<X509C
                 it.startsWith("cn=ipa_")
             } && device.notBefore.time >= 1149033600000L
         ) {
-            "Сертификат не идентифицирует аксессуар iAP"
+            "Certificate does not identify an iAP accessory"
         }
         require(device.keyUsage?.getOrNull(0) != false)
         fun chainsToApple(cert: X509Certificate, seen: Set<X509Certificate>): Boolean {
@@ -50,7 +50,7 @@ internal class AccessoryAuthentication(private val authorities: Collection<X509C
             }
         }
         require(chainsToApple(device, emptySet())) {
-            "Сертификат магнитолы не подписан центром Apple Accessories"
+            "Head unit certificate is not signed by the Apple Accessories authority"
         }
         val hash =
             when (val key = device.publicKey) {
@@ -62,7 +62,7 @@ internal class AccessoryAuthentication(private val authorities: Collection<X509C
                     require(key.modulus.bitLength() >= 1024)
                     "SHA-1"
                 }
-                else -> error("Неизвестный ключ iAP")
+                else -> error("Unknown iAP key")
             }
         val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
         leaf = device

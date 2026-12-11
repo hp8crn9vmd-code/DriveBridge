@@ -27,7 +27,7 @@ internal class ProjectionResources : Closeable {
             }
         }
         runCatching(release)
-        throw IOException("Соединение остановлено")
+        throw IOException("Connection stopped")
     }
 
     override fun close() {

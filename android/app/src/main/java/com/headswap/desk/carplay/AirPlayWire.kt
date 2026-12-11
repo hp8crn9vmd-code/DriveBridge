@@ -134,15 +134,15 @@ internal class AirPlayWire(socket: Socket, private val channel: String = "RTSP")
             Thread.currentThread().interrupt()
             throw IOException("$channel interrupted", error)
         }
-        check((response.headers["cseq"]?.toIntOrNull() ?: number) == number) { "CarPlay: неожиданный CSeq" }
-        val status = response.line.split(' ').getOrNull(1)?.toIntOrNull() ?: throw IOException("Некорректный ответ RTSP")
+        check((response.headers["cseq"]?.toIntOrNull() ?: number) == number) { "CarPlay: unexpected CSeq" }
+        val status = response.line.split(' ').getOrNull(1)?.toIntOrNull() ?: throw IOException("Malformed RTSP response")
         if (status !in 200..299) throw RtspError(status, method, path)
         response.headers["session"]?.substringBefore(';')?.let { synchronized(this) { sessionToken = it } }
         return response.data
     }
 
     fun read(): Message {
-        val (line, headers) = head(input) ?: throw EOFException("Магнитола закрыла $channel")
+        val (line, headers) = head(input) ?: throw EOFException("Head unit closed $channel")
         val len = headers["content-length"]?.toInt() ?: 0
         require(len in 0..2097152)
         return Message(line, headers, ByteArray(len).also { DataInputStream(input).readFully(it) })
@@ -188,7 +188,7 @@ internal class AirPlayWire(socket: Socket, private val channel: String = "RTSP")
                             }
                 }
             }
-            throw IOException("Слишком большой заголовок CarPlay")
+            throw IOException("CarPlay header too large")
         }
     }
 }

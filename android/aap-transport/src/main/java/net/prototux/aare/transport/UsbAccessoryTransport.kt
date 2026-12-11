@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** AAP over AOA bulk endpoints. FrameReader buffers a whole USB transfer before parsing headers. */
 class UsbAccessoryTransport(fd: ParcelFileDescriptor, override val name: String) : Transport {
     constructor(usb: UsbManager, accessory: UsbAccessory) : this(
-        usb.openAccessory(accessory) ?: throw AapException("Android не открыл USB-аксессуар"),
+        usb.openAccessory(accessory) ?: throw AapException("Android did not open the USB accessory"),
         "USB ${accessory.manufacturer} ${accessory.model}"
     )
 

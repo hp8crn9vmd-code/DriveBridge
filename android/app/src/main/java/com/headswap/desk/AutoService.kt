@@ -327,7 +327,7 @@ private class AutoEndpoint(private val service: Service, private val route: Proj
             val delay = carPlayRecovery.retry(now, carPlay.firstFrameAt?.let { now - it }, carPlay.linkInterrupted)
             if (delay != null) {
                 retryPending = true
-                AppLog.i("CarPlay: связь с выбранной магнитолой потеряна · повтор через ${delay} мс", false)
+                AppLog.i("CarPlay: link to the selected head unit lost · retry in ${delay} ms", false)
                 update(service.getString(R.string.desktop_head_unit_disconnected_reconnecting_carplay))
                 main.postDelayed(reconnect, delay)
                 return

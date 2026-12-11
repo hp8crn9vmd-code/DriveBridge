@@ -155,7 +155,7 @@ internal class CarPlayDiscovery(
                 }
                 .distinct()
                 .sortedBy { it !is Inet4Address }
-        require(local.isNotEmpty()) { "CarPlay Wi-Fi не имеет адреса" }
+        require(local.isNotEmpty()) { "CarPlay Wi-Fi has no address" }
         val listeners = mutableListOf<ServerSocket>()
         for (host in local) {
             val scoped = address(host.hostAddress.orEmpty()) ?: continue
@@ -166,7 +166,7 @@ internal class CarPlayDiscovery(
         }
         val invitationPort =
             listeners.firstOrNull()?.localPort
-                ?: error("Не удалось открыть порт приглашений CarPlay")
+                ?: error("Could not open the CarPlay invitation port")
         val info =
             NsdServiceInfo().apply {
                 serviceName = "HSD"

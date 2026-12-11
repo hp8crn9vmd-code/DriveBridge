@@ -68,7 +68,7 @@ internal object LocalBluetoothIdentity {
         }
         val legacy = normalize(route.getString(oldKey, null))
         val address = detected ?: cached ?: legacy
-            ?: throw IllegalStateException("Не удалось определить Bluetooth-адрес телефона. Включите Bluetooth и проверьте выбранный способ доступа в HSD → Настройки → Активация.")
+            ?: throw IllegalStateException("Could not determine the phone's Bluetooth address. Turn on Bluetooth and check the selected access method in DriveBridge → Settings → Activation.")
         if (address != cached) {
             synchronized(this) {
                 val dest = file(context)

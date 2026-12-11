@@ -109,8 +109,8 @@ internal class CarPlayBootstrap(
             prefs.getString("bluetoothPeer", null) ?: error(context.getString(R.string.desktop_select_a_paired_head_unit))
         val adapter =
             context.getSystemService(BluetoothManager::class.java)?.adapter
-                ?: error("Bluetooth недоступен")
-        check(adapter.isEnabled) { "Включите Bluetooth и повторите подключение" }
+                ?: error("Bluetooth unavailable")
+        check(adapter.isEnabled) { "Turn on Bluetooth and retry the connection" }
         val device = adapter.getRemoteDevice(remote)
         awaitBond(device, adapter)
         val name = device.name?.takeIf(String::isNotBlank) ?: "CarPlay"
@@ -144,7 +144,7 @@ internal class CarPlayBootstrap(
             if (cached != true) refreshAccessoryServices(device, resources, ::trace)
             dialCarPlayRfcomm(resources, open = {
                 check(adapter.isEnabled && device.bondState == BluetoothDevice.BOND_BONDED) {
-                    "Проверьте Bluetooth и сопряжение с магнитолой"
+                    "Check Bluetooth and pairing with the head unit"
                 }
                 IapCandidate(device.createRfcommSocketToServiceRecord(ACCESSORY_IAP2), ::trace)
             }, connect = { it.negotiate(true) }, log = ::trace)
@@ -181,13 +181,13 @@ internal class CarPlayBootstrap(
                     2,
                     3 -> WifiSecurity.WPA2_PERSONAL
                     4 -> WifiSecurity.WPA3_PERSONAL
-                    else -> error("Неподдерживаемая защита сети CarPlay ($sec)")
+                    else -> error("Unsupported CarPlay network security ($sec)")
                 }
             advance(R.string.carplay_stage_wifi)
             val result = wifi.join(WifiCredentials(ssid, password, null, security, sec, null))
             if (result is JoinResult.Failed) error(if (result.status == WppStatus.PHONE_WIFI_DISABLED) result.message
                 else context.getString(R.string.projection_wifi_join_failed, result.message))
-            val network = checkNotNull(wifi.network) { "Соединение с Wi-Fi магнитолы завершено" }
+            val network = checkNotNull(wifi.network) { "Head unit Wi-Fi connection ended" }
             bonjour = CarPlayDiscovery(context, network, local, life, ::trace).also { it.start() }
             advance(R.string.carplay_stage_discovery)
             trace("Wi-Fi joined · waiting for CarPlay endpoint")

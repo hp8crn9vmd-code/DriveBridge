@@ -256,7 +256,7 @@ class VideoChannel(
         val next = configs.getOrNull(index)
         if (next == null || (configIndices.isNotEmpty() && index !in configIndices)) {
             synchronized(lock) { chosen = null; stopStream(); clearPending() }
-            listener.onUnavailable("У телефона и магнитолы нет общего режима в VIDEO CONFIG (индексы ${configIndices.joinToString()})")
+            listener.onUnavailable("Phone and head unit share no VIDEO CONFIG mode (indices ${configIndices.joinToString()})")
             return
         }
         val type = if (next.hasVideoCodecType()) next.videoCodecType else service.mediaSinkService.let {
@@ -270,7 +270,7 @@ class VideoChannel(
                 if (attemptedCodecs.add(type)) {
                     codec = type
                     requestSetup(type, dataPriority)
-                } else listener.onUnavailable("Магнитола не согласовала кодек ${type.name} при повторном VIDEO SETUP")
+                } else listener.onUnavailable("Head unit did not accept codec ${type.name} on repeated VIDEO SETUP")
                 return
             }
             attemptedCodecs.clear()
