@@ -944,10 +944,10 @@ class AaBridgeAudioTest {
         core.phoneCallProvider = { call }
         core.onHuStatistic("20082114")
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         call = PhoneCall.RINGING
-        core.onMediaStatus(AaMediaStatus(3, "YandexMusic", 10, null, null, null))   // player paused for ringtone
+        core.onMediaStatus(AaMediaStatus(3, "ExampleMusic", 10, null, null, null))   // player paused for ringtone
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)                   // AA buffer tail
         core.onCarlifeHardKey(0x20)                                                 // HU switched to call: do not pause twice
         core.onAudioStop(AapMessages.CH_AUDIO_MEDIA)
@@ -964,7 +964,7 @@ class AaBridgeAudioTest {
         core.peer = FakePeer()
         core.onHuStatistic("20082114")
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         core.onPhoneCallState(1)                                                    // RINGING, player status unchanged, mode still NORMAL
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)                   // AA buffer tail
@@ -980,7 +980,7 @@ class AaBridgeAudioTest {
         core.peer = FakePeer()
         core.onHuStatistic("20082114")
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         core.onPhoneCallState(1)
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)
@@ -995,14 +995,14 @@ class AaBridgeAudioTest {
         core.peer = FakePeer()
         core.onHuStatistic("20082114")
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         core.onPhoneCallState(1)
-        core.onMediaStatus(AaMediaStatus(3, "YandexMusic", 10, null, null, null))   // player paused for ringtone
+        core.onMediaStatus(AaMediaStatus(3, "ExampleMusic", 10, null, null, null))   // player paused for ringtone
         core.onPhoneCallState(0)
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)                   // tail: player paused, pause remains
         assertEquals(listOf(0x30001, 0x30006, 0x30003), link.audio.map { it.type })
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))   // user resumed playback
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))   // user resumed playback
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 3)
         assertEquals(listOf(0x30001, 0x30006, 0x30003, 0x30001, 0x30006), link.audio.map { it.type })
     }
@@ -1011,7 +1011,7 @@ class AaBridgeAudioTest {
     fun telephonyRingingDoesNotTouchMediaOnOtherHu() {
         core.peer = FakePeer()
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
         core.onPhoneCallState(1)
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)
@@ -1025,9 +1025,9 @@ class AaBridgeAudioTest {
         core.peer = FakePeer()
         core.phoneCallProvider = { PhoneCall.RINGING }
         core.onCarlifeStart()
-        core.onMediaStatus(AaMediaStatus(2, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(2, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 1)
-        core.onMediaStatus(AaMediaStatus(3, "YandexMusic", 10, null, null, null))
+        core.onMediaStatus(AaMediaStatus(3, "ExampleMusic", 10, null, null, null))
         core.onAudioData(AapMessages.CH_AUDIO_MEDIA, pcm(100), 2)
         assertEquals(listOf(0x30001, 0x30006, 0x30006), link.audio.map { it.type })
     }

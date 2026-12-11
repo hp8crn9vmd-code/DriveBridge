@@ -35,8 +35,7 @@ interface IDexUserService {
     IBinder childProducerLifetime(IBinder childToken) = 18;
     /** Protocol 6: one internal fullscreen viewport, separate from DriveDeck's two companion tiles. */
     int createFullscreenChildDisplay(in Surface surface, IBinder childToken, int width, int height, int density) = 19;
-    /** Protocol 13: bounded foreground manoeuvre from a live owned Shizuku display. */
-    @nullable String[] readShizukuGuidance(int displayId) = 21;
+    // Transactions 21 and 26 (navigator screen reading) are retired; do not reuse them.
     /** Protocol 14: track the host Activity's own launch in an Android Desktop child, without granting shell launch privileges. */
     void trackDesktopChildLaunch(IBinder childToken, String packageName) = 22;
     /** Protocol 15: a locally handled hardware action interrupts a double-Back sequence. */
@@ -45,8 +44,6 @@ interface IDexUserService {
     void focusHardwareDisplay(int displayId) = 24;
     /** Protocol 17: completes shared Back/IME/Home decision. true requests only the captured own-host Back callback. */
     boolean routeHostBack(int parentDisplayId, boolean modal) = 25;
-    /** Protocol 19: opted-in next-street label from the same owned primary manoeuvre card. */
-    @nullable String[] readShizukuGuidanceWithRoad(int displayId) = 26;
     // Reserved destroy transaction from the official Shizuku UserService sample.
     void destroy() = 16777114;
 }

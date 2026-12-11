@@ -33,7 +33,6 @@ import com.headswap.desk.aa.VideoMode
 import com.headswap.desk.aa.DesktopVideoSelection
 import com.headswap.desk.aa.DesktopVideoGeometry
 import com.headswap.desk.cluster.ClusterMediaSource
-import com.headswap.desk.cluster.CarLifeForegroundGuidance
 import com.headswap.desk.cluster.ClusterNavigationSource
 import com.headswap.desk.dex.DexConnector
 import com.headswap.desk.dex.ShizukuDexConnector
@@ -94,7 +93,6 @@ class BridgeService : Service() {
     private var clusterMedia: ClusterMediaSource? = null
     private var notificationShade: com.headswap.desk.notify.HuNotificationShade? = null
     private var clusterNavigation: ClusterNavigationSource? = null
-    private var foregroundGuidance: CarLifeForegroundGuidance? = null
     private var unobserveNavigationHints: (() -> Unit)? = null
     private var unobserveNavigationStreetNames: (() -> Unit)? = null
     private var unobserveWirelessEnabled: (() -> Unit)? = null
@@ -1128,19 +1126,12 @@ class BridgeService : Service() {
         if (!enabled) {
             clusterNavigation?.close()
             clusterNavigation = null
-            foregroundGuidance?.close()
-            foregroundGuidance = null
         } else if (clusterNavigation == null) {
-            val foreground = if (android.os.Build.VERSION.SDK_INT >= 36)
-                CarLifeForegroundGuidance(applicationContext) { owner.guidanceInterest } else null
-            foregroundGuidance = foreground
-            val source = ClusterNavigationSource(applicationContext, { owner.guidanceInterest }, foreground?.let { it::request }) { hint ->
+            val source = ClusterNavigationSource(applicationContext, { owner.guidanceInterest }) { hint ->
                 if (!stopRequested && session === owner) owner.onClusterNavigation(hint)
             }
             runCatching { source.start(); clusterNavigation = source }.onFailure {
                 source.close()
-                foreground?.close()
-                foregroundGuidance = null
                 AppLog.e("CLUSTER: navigation source unavailable", it)
             }
         }
@@ -1153,8 +1144,6 @@ class BridgeService : Service() {
         unobserveNavigationStreetNames = null
         runCatching { clusterMedia?.close() }.onFailure { AppLog.e("CLUSTER: music source cleanup", it) }
         runCatching { clusterNavigation?.close() }.onFailure { AppLog.e("CLUSTER: navigation source cleanup", it) }
-        foregroundGuidance?.close()
-        foregroundGuidance = null
         clusterMedia = null
         clusterNavigation = null
     }

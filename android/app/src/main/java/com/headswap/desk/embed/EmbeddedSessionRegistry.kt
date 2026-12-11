@@ -17,8 +17,6 @@ import android.util.Log
 import android.view.Surface
 import com.headswap.desk.AppLog
 import com.headswap.desk.CarLifeState
-import com.headswap.desk.cluster.ShellManeuverSample
-import com.headswap.desk.cluster.YandexGuidanceCard
 import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.dex.DesktopModePolicy
 import com.headswap.desk.dex.EmbeddedDisplayPolicy
@@ -73,7 +71,7 @@ internal object EmbeddedSessionRegistry {
     }
 
     fun activate(owner: Any, remote: IDexUserService, displayId: Int, calls: ExecutorService, mode: Int,
-        density: Int, compactMapSymbols: Boolean, correctionPackages: Set<String> = DesktopRenderPolicy.DEFAULT_PACKAGES,
+        density: Int, compactMapSymbols: Boolean, correctionPackages: Set<String> = emptySet(),
         shizuku: Boolean = false, nativeLifetime: IBinder = remote.asBinder()) = synchronized(lock) {
         require(displayId > 0)
         DesktopGeometryPolicy.requireDensity(density)
@@ -129,7 +127,7 @@ internal object EmbeddedSessionRegistry {
         val visibleEpoch: Any? = null)
 
     /** Called with lock. Never query the phone display or tiles hidden behind a fullscreen app. */
-    private fun guidanceTargets(packages: Set<String> = YandexGuidanceCard.PACKAGES): List<GuidanceTarget> {
+    private fun guidanceTargets(packages: Set<String>): List<GuidanceTarget> {
         if (!CarLifeState.running) return emptyList()
         val active = parent?.takeIf { it.remote.asBinder().isBinderAlive && it.nativeLifetime.isBinderAlive } ?: return emptyList()
         val current = leases.values.filter { it.parent === active }
@@ -143,40 +141,9 @@ internal object EmbeddedSessionRegistry {
         }.sortedBy { it.child?.handle }
     }
 
-    fun guidanceDisplayIds(): List<Int> = synchronized(lock) { guidanceTargets().map { it.displayId } }
-
     /** A provider reads only its own visible Activity. Capture leases before IPC and validate them after. */
     fun adapterGuidanceScope(pkg: String): Map<Int, Any> = synchronized(lock) {
         guidanceTargets(setOf(pkg)).associate { it.displayId to it }
-    }
-
-    /** Capture the active lease around the bounded shell read. A replacement task, display or
-     * connection cannot supply a late result to a new session. The caller is a HUD worker. */
-    private fun readGuidance(displayId: Int, shizuku: Boolean,
-        read: (IDexUserService) -> ShellManeuverSample): ShellManeuverSample {
-        val target = synchronized(lock) { guidanceTargets().find { it.parent.shizuku == shizuku && it.displayId == displayId } }
-            ?: return ShellManeuverSample.Unavailable
-        val result = try { read(target.parent.remote) }
-        catch (_: android.os.RemoteException) { return ShellManeuverSample.Unavailable }
-        catch (_: RuntimeException) { return ShellManeuverSample.Unavailable }
-        if (result is ShellManeuverSample.Card && !YandexGuidanceScope.allows(target.pkg, result.packageName))
-            return ShellManeuverSample.Unavailable
-        return synchronized(lock) { if (target in guidanceTargets()) result else ShellManeuverSample.Unavailable }
-    }
-
-    fun readShizukuGuidance(displayId: Int, includeRoad: Boolean = false): ShellManeuverSample = readGuidance(displayId, true) {
-        ShellManeuverSample.decode(if (includeRoad) it.readShizukuGuidanceWithRoad(displayId) else it.readShizukuGuidance(displayId))
-    }
-
-    fun readDelegatedGuidance(displayId: Int, read: () -> ShellManeuverSample): ShellManeuverSample =
-        readGuidance(displayId, false) { read() }
-
-    /** Revalidate the captured pane before every asynchronous Assist callback, including hide/reveal. */
-    fun readDelegatedGuidanceScoped(displayId: Int, read: (() -> Unit) -> ShellManeuverSample): ShellManeuverSample {
-        val target = synchronized(lock) { guidanceTargets().find { !it.parent.shizuku && it.displayId == displayId } }
-            ?: return ShellManeuverSample.Unavailable
-        val requireCurrent = { check(synchronized(lock) { target in guidanceTargets() }) { "Guidance pane changed" } }
-        return readDelegatedGuidance(displayId) { read(requireCurrent) }
     }
 
     /** Reject new operations immediately; retained leases can still acknowledge producer release. */

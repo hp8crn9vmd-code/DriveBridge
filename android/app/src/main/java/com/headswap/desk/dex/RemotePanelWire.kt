@@ -15,10 +15,8 @@ internal object RemotePanelWire {
     const val RENEW = 4
     const val LOCAL_IME = 5
     const val IME_VISIBLE = 6
-    const val READ_GUIDANCE = 7
-    const val GUIDANCE_REPLY = 16 // Framed separately from synchronous panel/IME acknowledgements.
+    // 7, 9 and 16 carried navigator screen reading and are retired; do not reuse them.
     const val END_ACTIVATION = 8
-    const val READ_GUIDANCE_WITH_ROAD = 9 // Explicit opt-in; READ_GUIDANCE never extracts street text.
     const val VERIFY_DISPLAY_OWNER = 10 // Read-only; checks the authenticated app UID, not a caller-supplied UID.
     const val UNAVAILABLE = 2
     const val HIDDEN = 3

@@ -35,7 +35,8 @@ class DesktopRenderConfigTest {
             EmbeddedSessionRegistry.deactivate(owner)
             assertThrows(IllegalStateException::class.java) { EmbeddedSessionRegistry.renderConfig(4, false) }
 
-            EmbeddedSessionRegistry.activate(owner, remote, 7, worker, DesktopModePolicy.ANDROID_DESKTOP, 96, true)
+            EmbeddedSessionRegistry.activate(owner, remote, 7, worker, DesktopModePolicy.ANDROID_DESKTOP, 96, true,
+                DesktopRenderPolicy.DEFAULT_PACKAGES)
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(4, true) }
             assertThrows(IllegalArgumentException::class.java) { EmbeddedSessionRegistry.renderConfig(7, false) }
             assertArrayEquals(intArrayOf(96, 1), EmbeddedSessionRegistry.renderConfig(7, true))
@@ -45,13 +46,22 @@ class DesktopRenderConfigTest {
         }
     }
 
-    @Test fun bothEmbeddedDesktopsRenderYandexAtHigherResolutionOnlyWhenSelected() {
+    @Test fun noAppIsCorrectedByDefaultAndTheLegacyPairOnlyWhenTheUserSelectedIt() {
         val worker = Executors.newSingleThreadExecutor()
         try {
             for (mode in listOf(DesktopModePolicy.ANDROID_DESKTOP, DesktopModePolicy.DRIVEDECK)) {
+                // Default: no vendor app is preselected, so even the legacy one-flag request is off.
+                val plain = Any()
+                EmbeddedSessionRegistry.activate(plain, liveService(), 42, worker, mode, 160, true)
+                try {
+                    assertArrayEquals(intArrayOf(160, 0),
+                        EmbeddedSessionRegistry.renderConfig(42, ownDesktop = mode == DesktopModePolicy.ANDROID_DESKTOP))
+                } finally { EmbeddedSessionRegistry.deactivate(plain) }
                 for (compact in listOf(true, false)) {
                     val owner = Any()
-                    EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, compact)
+                    // An older companion asks once for its fixed pair; honour only an explicit user selection.
+                    EmbeddedSessionRegistry.activate(owner, liveService(), 42, worker, mode, 160, compact,
+                        DesktopRenderPolicy.DEFAULT_PACKAGES)
                     try {
                         val config = EmbeddedSessionRegistry.renderConfig(42, ownDesktop = mode == DesktopModePolicy.ANDROID_DESKTOP)
                         for (pkg in listOf("ru.yandex.yandexmaps", "ru.yandex.yandexnavi", "example.music")) {

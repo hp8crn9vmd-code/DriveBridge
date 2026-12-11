@@ -55,23 +55,15 @@ class DelegatedDesktopPolicyTest {
     private fun task(display: Int, user: Int = 0, base: String? = "com.example.map", top: String? = base) =
         DelegatedDesktopPolicy.Task(display, user, base, top)
 
-    @Test fun mapsPanePreservesAnOpenNavigatorWithoutCallingMapsForeground() {
-        val maps = "ru.yandex.yandexmaps"
-        val navigator = "ru.yandex.yandexnavi"
-        fun state(tasks: List<DelegatedDesktopPolicy.Task>, selected: String = maps) =
-            DelegatedDesktopPolicy.taskState(42, 0, selected, true, tasks)
-        // Navigator may occupy Maps' task, or may start a new task on this pane.
-        assertEquals(-1, state(listOf(task(42, base = maps, top = navigator))))
-        assertEquals(-1, state(listOf(task(42, base = navigator), task(42, base = maps))))
-        assertEquals(-1, state(listOf(task(42, base = navigator))))
-        assertEquals(2, state(listOf(task(42, base = navigator)), navigator))
-        assertEquals(2, state(listOf(task(42, base = maps), task(42, base = navigator))))
-        // Neither an unrelated foreground app nor Navigator on the phone/another tile/user owns this handoff.
-        assertEquals(DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP, state(listOf(task(42, base = maps, top = "another.app"))))
-        assertEquals(1, DelegatedDesktopPolicy.publicTaskState(state(listOf(task(42, base = maps, top = "another.app")))))
-        assertEquals(0, state(listOf(task(0, base = navigator), task(43, base = navigator),
-            task(42, user = 10, base = navigator))))
-        assertEquals(0, state(listOf(task(42, base = navigator)), "another.app"))
+    @Test fun anotherPackageOnTopOfTheAppsTaskIsNotTheAppInFront() {
+        val app = "com.example.map"
+        fun state(tasks: List<DelegatedDesktopPolicy.Task>) = DelegatedDesktopPolicy.taskState(42, 0, app, true, tasks)
+        assertEquals(DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP, state(listOf(task(42, base = app, top = "another.app"))))
+        assertEquals(1, DelegatedDesktopPolicy.publicTaskState(state(listOf(task(42, base = app, top = "another.app")))))
+        // Another app's task in front, the app's own task behind it.
+        assertEquals(1, state(listOf(task(42, base = "another.app"), task(42, base = app))))
+        // The same package on the phone, another tile or another user does not count.
+        assertEquals(0, state(listOf(task(0, base = app), task(43, base = app), task(42, user = 10, base = app))))
     }
 
     @Test fun taskObserverNeverTurnsMissingPermissionOrFailedQueryIntoAbsent() {

@@ -9,8 +9,6 @@ import android.util.Log
 import android.view.Display
 import android.view.SurfaceControl
 import androidx.annotation.Keep
-import com.headswap.desk.cluster.ShellManeuverSample
-import com.headswap.desk.cluster.ShellYandexGuidance
 import dalvik.system.InMemoryDexClassLoader
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -124,15 +122,7 @@ object ShellPanelHelper {
 
     private fun serve(socket: Socket, input: DataInputStream, output: DataOutputStream, ownerUid: Int, allowPanel: Boolean): Boolean {
         val panel by lazy { check(allowPanel); PhysicalPanel() }
-        val guidance = Executors.newSingleThreadExecutor { Thread(it, "headswap-hud-card").apply { isDaemon = true } }
-        val reading = AtomicBoolean()
         fun acknowledge(value: Int) = synchronized(output) { output.writeByte(value); output.flush() }
-        fun reply(id: Int, sample: ShellManeuverSample) = synchronized(output) {
-            output.writeByte(RemotePanelWire.GUIDANCE_REPLY)
-            output.writeInt(id)
-            ShellGuidanceWire.write(output, sample)
-            output.flush()
-        }
         socket.soTimeout = 350
         var deadline = 0L
         fun restore() {
@@ -147,23 +137,6 @@ object ShellPanelHelper {
                 if (op < 0) return false
                 if (op == RemotePanelWire.END_ACTIVATION) return true
                 try {
-                    if (op == RemotePanelWire.READ_GUIDANCE || op == RemotePanelWire.READ_GUIDANCE_WITH_ROAD) {
-                        val id = input.readInt()
-                        val displayId = input.readInt()
-                        if (displayId <= 0 || !reading.compareAndSet(false, true)) {
-                            reply(id, ShellManeuverSample.Unavailable)
-                        } else guidance.execute {
-                            try {
-                                val sample = try { ShellYandexGuidance.read(displayId, ownerUid, ownerUid / 100000,
-                                    includeRoad = op == RemotePanelWire.READ_GUIDANCE_WITH_ROAD) }
-                                catch (_: Exception) { ShellManeuverSample.Unavailable }
-                                catch (_: LinkageError) { ShellManeuverSample.Unavailable }
-                                reading.set(false)
-                                reply(id, sample)
-                            } catch (_: java.io.IOException) { /* activation ended */ }
-                        }
-                        continue
-                    }
                     if (op == RemotePanelWire.VERIFY_DISPLAY_OWNER) {
                         val target = input.readLong()
                         val verified = runCatching {
@@ -223,7 +196,6 @@ object ShellPanelHelper {
                 }
             }
         } finally {
-            guidance.shutdownNow()
             // Also reset on socket failure, app exit, or a hung app that stopped renewing.
             // Power follows the current logical display state, including OFF and DOZE.
             for (attempt in 0..2) {

@@ -51,8 +51,6 @@ class ShizukuConnectorInputTest {
                 contacts.put(Contacts(action, actionIndex, pointerIds.toList(), xs.toList(), ys.toList()))
             }
             override fun injectChildBack(childToken: IBinder?) = error("Unexpected child key")
-            override fun readShizukuGuidance(displayId: Int): Array<String>? = error("Unexpected navigation query")
-            override fun readShizukuGuidanceWithRoad(displayId: Int): Array<String>? = error("Unexpected navigation query")
             override fun trackDesktopChildLaunch(childToken: IBinder?, packageName: String?) = error("Unexpected component tracking")
             override fun closeChildDisplay(childToken: IBinder?) = error("Unexpected child close")
             override fun childTaskState(childToken: IBinder?, packageName: String?): Int = error("Unexpected child inspection")

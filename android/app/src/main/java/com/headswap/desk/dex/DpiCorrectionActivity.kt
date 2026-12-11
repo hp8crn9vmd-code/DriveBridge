@@ -72,11 +72,7 @@ class DpiCorrectionActivity : Activity() {
 
     override fun onDestroy() { loader.shutdownNow(); super.onDestroy() }
 
-    private fun label(pkg: String): String = installed[pkg] ?: when (pkg) {
-        "ru.yandex.yandexmaps" -> "Yandex Maps"
-        "ru.yandex.yandexnavi" -> "Yandex Navigator"
-        else -> pkg
-    }
+    private fun label(pkg: String): String = installed[pkg] ?: pkg
 
     private fun renderRows() {
         rows.removeAllViews()
