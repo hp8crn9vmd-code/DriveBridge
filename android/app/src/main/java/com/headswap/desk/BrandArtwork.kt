@@ -14,6 +14,10 @@ object BrandArtwork {
         cached ?: decode(resources).also { cached = it }
     }
 
+    /** Drops the shared copy under memory pressure; views that hold it keep theirs, and the next call decodes again. */
+    @JvmStatic
+    fun release() { cached = null }
+
     private fun decode(resources: Resources): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
         BitmapFactory.decodeResource(resources, R.drawable.headswap_brand, bounds)
