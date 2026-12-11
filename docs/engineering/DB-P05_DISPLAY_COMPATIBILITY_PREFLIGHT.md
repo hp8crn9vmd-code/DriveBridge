@@ -42,7 +42,7 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - The fit is shown to the user (EV-194): the home video stage names a fixed user size or a fallback size, and the shared log carries the fit line.
 2. **Portrait support.** The owner decided on 2026-12-11 that all orientations are supported.
    - Desktop path (EV-195): `DesktopGeometryPolicy` bounds the long and short side, so portrait and square requests are used natively. The automatic scale follows the short side. The `PORTRAIT` fit reason is removed. A 720 × 1280 portrait preset is added, and the custom size dialog accepts portrait.
-   - Android Auto path: still landscape only (`CustomVideoMode`, AA presets). It needs the AA portrait resolution codes and is the next step.
-   - Not verified on a device: portrait decoding and display on a head unit, and encoder support beyond `areSizeAndRateSupported`.
+   - Android Auto path (EV-196): portrait presets P720 and P1080 on AA portrait frames (protocol codes 6 and 7). Custom sizes in any orientation use portrait frames for portrait. The passthrough fallback keeps the orientation (P720).
+   - Not verified on a device: portrait decoding and display on a head unit, encoder support beyond `areSizeAndRateSupported`, and whether the phone's Android Auto honours a portrait frame request.
 3. **Receiver area evidence.** Compare the request with the head unit's actual visible area on real units. Needs a device.
 4. **Acceptance review** against issue #7.

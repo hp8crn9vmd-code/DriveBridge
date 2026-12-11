@@ -339,6 +339,9 @@ object AapMessages {
             "1280x720" -> 2
             "1920x1080" -> 3
             "2560x1440" -> 4
+            // DB-P05 portrait frames (VideoCodecResolutionType 6 and 7 in the public AA protocol definitions)
+            "720x1280" -> 6
+            "1080x1920" -> 7
             else -> throw IllegalArgumentException("unknown resolution ${o.resolution}")
         }
         val r = AapPb()

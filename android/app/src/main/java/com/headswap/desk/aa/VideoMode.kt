@@ -58,9 +58,12 @@ interface VideoGeometry {
     val spsCropable: Boolean
         get() = !crop.isNone && outW == aaW - marginW && outH == aaH - marginH && (marginW / 2) % 2 == 0 && (marginH / 2) % 2 == 0
 
-    /** Geometry actually applied for the transcoding setting: passthrough supports SPS cropping only (h529). */
+    /**
+     * Geometry actually applied for the transcoding setting: passthrough supports SPS cropping only (h529).
+     * The fallback keeps the orientation: R720 for landscape and square, P720 for portrait.
+     */
     fun effective(transcode: Boolean): VideoGeometry =
-        if (!transcode && needsTranscode && !spsCropable) VideoMode.R720 else this
+        if (!transcode && needsTranscode && !spsCropable) VideoMode.passthroughFallback(outW, outH) else this
 
     /** Output label for UI: 1280×720. */
     val outLabel: String get() = "${outW}×$outH"
@@ -126,7 +129,11 @@ enum class VideoMode(
      * 1920×836 region 1:1 from 1920×1080 AA frame, suitable for SPS cropping; the head unit scales it to 2240×976. Not shown as
      * a separate UI entry: this is WIDE_976 in passthrough ([effective]).
      */
-    WIDE_836(R.string.video_wide_836_title, R.string.video_wide_836_sub, "1920x1080", 0, 244, 160, 1920, 836, 6_000_000);
+    WIDE_836(R.string.video_wide_836_title, R.string.video_wide_836_sub, "1920x1080", 0, 244, 160, 1920, 836, 6_000_000),
+    /** DB-P05 portrait: AA 720×1280 frame (protocol code 6), 1:1 without margins; density of its landscape twin R720. */
+    P720(R.string.video_p720_title, R.string.video_p720_sub, "720x1280", 0, 0, 160, 720, 1280, 4_000_000),
+    /** DB-P05 portrait: AA 1080×1920 frame (protocol code 7), 1:1 without margins; density of its landscape twin R1080. */
+    P1080(R.string.video_p1080_title, R.string.video_p1080_sub, "1080x1920", 0, 0, 240, 1080, 1920, 8_000_000);
 
     override val aaW: Int = aaResolution.substringBefore('x').toInt()
     override val aaH: Int = aaResolution.substringAfter('x').toInt()
@@ -139,7 +146,7 @@ enum class VideoMode(
     override fun effective(transcode: Boolean): VideoMode = when {
         transcode -> this
         this == WIDE_976 -> WIDE_836
-        needsTranscode && !spsCropable -> R720
+        needsTranscode && !spsCropable -> passthroughFallback(outW, outH)
         else -> this
     }
 
@@ -161,20 +168,25 @@ enum class VideoMode(
     companion object {
         val DEFAULT = R720
 
+        /** Passthrough substitute for a geometry that needs the transcoder: same orientation, no margins. */
+        fun passthroughFallback(outW: Int, outH: Int): VideoMode = if (outW < outH) P720 else R720
+
         /** By name from preferences; unknown or empty uses default. */
         fun parse(key: String?): VideoMode = values().firstOrNull { it.name == key } ?: DEFAULT
     }
 }
 
 /** Reason why a size is rejected for [CustomVideoMode]. */
-enum class CustomResError { WIDTH_RANGE, HEIGHT_RANGE, ODD, PORTRAIT }
+/** DB-P05: sizes are bounded by their long and short side; any orientation is valid. */
+enum class CustomResError { LONG_RANGE, SHORT_RANGE, ODD }
 
 /**
  * Custom resolution (developer section): outW×outH head unit frame constructed like WIDE modes:
- * AA base frame (800x480, 1280x720 or 1920x1080) + margins + central crop and scaling in transcoder.
- * Use smallest base frame that contains entire output = margins, scale 1:1. For widths over 1920, fit aspect ratio into 1920x1080
- * and scale region to output frame (like WIDE_976). Without transcoding, a size is kept only when SPS cropping can carry it
- * (region 1:1 with cropable margins, as WIDE_HD); otherwise passthrough uses R720. All fields except outW/outH are derived,
+ * AA base frame (landscape and square: 800x480, 1280x720 or 1920x1080; portrait: 720x1280 or 1080x1920) + margins + central
+ * crop and scaling in transcoder. Use smallest base frame of the same orientation that contains entire output = margins, scale 1:1.
+ * For a long side over the largest frame, fit aspect ratio into that frame and scale region to output frame (like WIDE_976).
+ * Without transcoding, a size is kept only when SPS cropping can carry it (region 1:1 with cropable margins, as WIDE_HD);
+ * otherwise passthrough uses R720, or P720 for portrait. All fields except outW/outH are derived,
  * so value equality (data class) covers all geometry.
  * Constructor does not check range (allowing old presets like 1024x600); use [from] for user input.
  */
@@ -201,7 +213,7 @@ data class CustomVideoMode(override val outW: Int, override val outH: Int) : Vid
     /** Region-to-frame scale: 1.0 = 1:1. */
     val scale: Double get() = maxOf(outW.toDouble() / areaW, outH.toDouble() / areaH)
 
-    /** Always true for a custom size: [effective] keeps it in passthrough only through SPS cropping, otherwise R720. */
+    /** Always true for a custom size: [effective] keeps it in passthrough only through SPS cropping, otherwise R720 or P720. */
     override val needsTranscode: Boolean get() = true
 
     override fun describe(densityOverride: Int): String {
@@ -212,23 +224,23 @@ data class CustomVideoMode(override val outW: Int, override val outH: Int) : Vid
     }
 
     companion object {
-        const val MIN_W = 640
-        const val MAX_W = 2240
-        const val MIN_H = 640
-        const val MAX_H = 1080
+        /** Shortest allowed side, longest allowed side and largest allowed short side, in any orientation. */
+        const val MIN_SIDE = 640
+        const val MAX_LONG = 2240
+        const val MAX_SHORT = 1080
         const val DENSITY = 160
         const val BASE_BITRATE = 4_000_000
         const val MIN_BITRATE = 2_000_000
         const val MAX_BITRATE = 8_000_000
         private val PLATES = listOf(800 to 480, 1280 to 720, 1920 to 1080)
-        private val MAX_PLATE = PLATES.last()
+        /** AA portrait frames (protocol codes 6 and 7). */
+        private val PORTRAIT_PLATES = listOf(720 to 1280, 1080 to 1920)
 
-        /** Why size is invalid; null means valid. */
+        /** Why size is invalid; null means valid. Landscape limits are unchanged: width 640–2240, height 640–1080. */
         fun check(w: Int, h: Int): CustomResError? = when {
-            w !in MIN_W..MAX_W -> CustomResError.WIDTH_RANGE
-            h !in MIN_H..MAX_H -> CustomResError.HEIGHT_RANGE
+            maxOf(w, h) !in MIN_SIDE..MAX_LONG -> CustomResError.LONG_RANGE
+            minOf(w, h) !in MIN_SIDE..MAX_SHORT -> CustomResError.SHORT_RANGE
             w % 2 != 0 || h % 2 != 0 -> CustomResError.ODD
-            w < h -> CustomResError.PORTRAIT
             else -> null
         }
 
@@ -239,15 +251,18 @@ data class CustomVideoMode(override val outW: Int, override val outH: Int) : Vid
         fun resolve(enabled: Boolean, w: Int, h: Int, preset: VideoMode): VideoGeometry =
             (if (enabled) from(w, h) else null) ?: preset
 
-        private fun plateFor(w: Int, h: Int): Pair<Int, Int> =
-            PLATES.firstOrNull { w <= it.first && h <= it.second } ?: MAX_PLATE
+        private fun platesFor(w: Int, h: Int) = if (w < h) PORTRAIT_PLATES else PLATES
+
+        private fun plateFor(w: Int, h: Int): Pair<Int, Int> = platesFor(w, h).let { plates ->
+            plates.firstOrNull { w <= it.first && h <= it.second } ?: plates.last()
+        }
 
         private fun even(v: Double): Int = (Math.round(v / 2.0) * 2).toInt()
 
         private fun areaFor(w: Int, h: Int, plate: Pair<Int, Int>): Pair<Int, Int> {
             if (w <= plate.first && h <= plate.second) return w to h
-            // does not fit any base frame: fit aspect ratio into 1920x1080
-            val (pw, ph) = MAX_PLATE
+            // does not fit any base frame: fit aspect ratio into the largest frame of the same orientation
+            val (pw, ph) = platesFor(w, h).last()
             return if (w.toDouble() / h >= pw.toDouble() / ph) pw to even(pw.toDouble() * h / w)
             else even(ph.toDouble() * w / h) to ph
         }
