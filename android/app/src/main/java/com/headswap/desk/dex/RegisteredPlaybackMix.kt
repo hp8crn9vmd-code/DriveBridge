@@ -26,10 +26,11 @@ internal class RegisteredPlaybackMix private constructor(
     companion object {
         // These are system APIs. Only the temporary --audio instrumentation may use them.
         @SuppressLint("PrivateApi")
-        fun open(context: Context): RegisteredPlaybackMix {
+        @JvmOverloads fun open(context: Context, usages: IntArray = DesktopAudioPolicy.mediaUsages(false),
+            sampleRate: Int = DesktopAudioPolicy.SAMPLE_RATE, stereo: Boolean = true): RegisteredPlaybackMix {
             val manager = checkNotNull(context.getSystemService(AudioManager::class.java))
             val mixClass = Class.forName("android.media.audiopolicy.AudioMix")
-            val mix = buildMix(mixClass)
+            val mix = buildMix(mixClass, usages, sampleRate, stereo)
             val policyClass = Class.forName("android.media.audiopolicy.AudioPolicy")
             val policyBuilder = Class.forName(policyClass.name + "\$Builder")
                 .getConstructor(Context::class.java).newInstance(context)
@@ -56,13 +57,12 @@ internal class RegisteredPlaybackMix private constructor(
         }
 
         @SuppressLint("PrivateApi")
-        private fun buildMix(mixClass: Class<*>): Any {
+        private fun buildMix(mixClass: Class<*>, usages: IntArray, sampleRate: Int, stereo: Boolean): Any {
             val ruleClass = Class.forName("android.media.audiopolicy.AudioMixingRule")
             val ruleBuilder = Class.forName(ruleClass.name + "\$Builder").getConstructor().newInstance()
             val addRule = ruleBuilder.javaClass.getMethod("addRule", AudioAttributes::class.java, Int::class.java)
             val usageRule = ruleClass.getField("RULE_MATCH_ATTRIBUTE_USAGE").getInt(null)
-            for (usage in intArrayOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE,
-                AudioAttributes.USAGE_ASSISTANT)) {
+            for (usage in usages) {
                 addRule.invoke(ruleBuilder, AudioAttributes.Builder().setUsage(usage).build(), usageRule)
             }
             val userId = UserHandle::class.java.getMethod("getIdentifier").invoke(Process.myUserHandle())
@@ -71,7 +71,8 @@ internal class RegisteredPlaybackMix private constructor(
             val rule = ruleBuilder.javaClass.getMethod("build").invoke(ruleBuilder)
 
             val format = AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                .setSampleRate(DesktopAudioPolicy.SAMPLE_RATE).setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build()
+                .setSampleRate(sampleRate)
+                .setChannelMask(if (stereo) AudioFormat.CHANNEL_OUT_STEREO else AudioFormat.CHANNEL_OUT_MONO).build()
             val mixBuilder = Class.forName(mixClass.name + "\$Builder").getConstructor(ruleClass).newInstance(rule)
             mixBuilder.javaClass.getMethod("setFormat", AudioFormat::class.java).invoke(mixBuilder, format)
             mixBuilder.javaClass.getMethod("setRouteFlags", Int::class.java)

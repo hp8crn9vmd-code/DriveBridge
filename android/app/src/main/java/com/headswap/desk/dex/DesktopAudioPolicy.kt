@@ -10,6 +10,20 @@ object DesktopAudioPolicy {
     const val BYTES_PER_FRAME = 4 // stereo PCM16 LE
     const val READ_BYTES = 3840 // 20 ms; no unbounded PCM queue in the app
     const val MEDIA_CHANNEL = 6 // existing AA sink -> CarLife MEDIA channel 3
+    const val SPEECH_CHANNEL = 4 // existing AA speech sink -> CarLife TTS channel
+    /** The receiver's TTS stream format (AA speech: 16 kHz mono PCM16). */
+    const val SPEECH_SAMPLE_RATE = 16000
+    const val SPEECH_READ_BYTES = 640 // 20 ms
+
+    /** Usages captured into music; navigation guidance leaves this mix when it is separated. */
+    fun mediaUsages(separateNavigation: Boolean): IntArray =
+        if (separateNavigation) intArrayOf(USAGE_MEDIA, USAGE_ASSISTANT)
+        else intArrayOf(USAGE_MEDIA, USAGE_NAVIGATION, USAGE_ASSISTANT)
+
+    // android.media.AudioAttributes values, kept here so the policy stays a plain JVM unit.
+    const val USAGE_MEDIA = 1
+    const val USAGE_NAVIGATION = 12
+    const val USAGE_ASSISTANT = 16
 
     fun requestFromArgument(value: String?): Boolean = value == "true"
 

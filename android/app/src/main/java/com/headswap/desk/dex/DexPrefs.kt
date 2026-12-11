@@ -51,6 +51,13 @@ class DexPrefs(context: Context) {
     var usbPlaybackAudio: Boolean
         get() = prefs.getBoolean("desktop_usb_playback_audio", true)
         set(value) { prefs.edit().putBoolean("desktop_usb_playback_audio", value).apply() }
+    /**
+     * DB-P08: send desktop navigation guidance on the receiver's TTS channel instead of mixing it
+     * into music. Off by default until receiver behaviour is validated; applies from the next capture.
+     */
+    var separateNavigationVoice: Boolean
+        get() = prefs.getBoolean("desktop_separate_navigation_voice", false)
+        set(value) { prefs.edit().putBoolean("desktop_separate_navigation_voice", value).apply() }
     /** Explicit consent selection only. The next activation applies the network debugging mode. */
     var independentRecoveryWithoutWifi: Boolean
         get() = prefs.getBoolean("independent_recovery_without_wifi", false)
