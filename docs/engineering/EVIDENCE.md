@@ -984,3 +984,14 @@ The tests cover the seven required cases: missing vs zero, session replacement, 
 Local container build with the CI task list and `--dependency-verification strict`: SUCCESS. App unit tests 1457, 0 failures, 28 skipped (1441 before plus 16 new); SDK 18/18. Same environment as EV-166. No CI run, emulator, device or measurement. No metric value is reported by this entry.
 
 Next DB-P02 step: opt-in local export fixture, then integration at observed event boundaries with overhead measured against the unchanged baseline.
+
+
+## EV-171 — DB-P02 opt-in local telemetry export (pure code) (2026-12-11)
+
+Branch `feat/db-p02-telemetry-export` from main 1a343da (PR 29 merged, EV-170). Adds `diag/telemetry/TelemetryFileSink.kt` and `TelemetryFileSinkTest` (7 tests), contract step 2 in [DB-P02_DIAGNOSTICS_PREFLIGHT.md](DB-P02_DIAGNOSTICS_PREFLIGHT.md). Nothing calls it at runtime; no setting or UI is added, and app behaviour is unchanged.
+
+Behaviour under test: nothing is created or written unless the caller enables it; one validated JSON line per summary, identical to the codec output; appends across batches; rotation keeps every file at or under the limit and at most the configured number of files, discarding the oldest data; `clear()` removes all files; the line format rejects package-like text, free-form fields, nested objects, decimals and malformed lines. Storage location: `noBackupFilesDir/telemetry` (the app already sets `allowBackup="false"`; this directory is also excluded from device transfer). A local mutation check confirmed that removing rotation and ignoring the opt-in flag each make a test fail; the source was restored byte-identical.
+
+Local container strict build with the CI task list: SUCCESS. App unit tests 1464, 0 failures, 28 skipped (1457 + 7); SDK 18/18. No CI run, emulator, device or measurement.
+
+Next DB-P02 step: integration at observed event boundaries behind a user-controlled switch, with overhead measured against the unchanged baseline.
