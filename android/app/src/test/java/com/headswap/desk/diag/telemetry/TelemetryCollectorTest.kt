@@ -332,6 +332,25 @@ class TelemetryCollectorTest {
         assertThrows(IllegalArgumentException::class.java) { c.audioSent(owner, 90, -1) }
     }
 
+    @Test fun audioRecordsOutagesAndRecoveryTimes() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        c.audioInterrupted(5)                // No session: ignored.
+        c.audioRecovered(6, 1)
+        val owner = Any()
+        c.sessionStarted(owner, 10)
+        c.audioInterrupted(20)
+        c.audioRecovered(30, 250_000_000)
+        c.audioInterrupted(40)               // Not recovered in this session.
+        c.sessionEnded(owner, 50)
+        val outages = of(Metric.AUDIO_INTERRUPTIONS).single()
+        assertEquals(2L, outages.count); assertEquals(2L, outages.sum)
+        val recovery = of(Metric.AUDIO_RECOVERY).single()
+        assertEquals(1L, recovery.count); assertEquals(250_000_000L, recovery.max)
+        assertEquals(Stage.AUDIO, Metric.AUDIO_RECOVERY.stage)
+        assertThrows(IllegalArgumentException::class.java) { c.audioRecovered(60, -1) }
+    }
+
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)

@@ -1980,3 +1980,41 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1512, 0 failu
 - Hand-off is not receiver playback; the transport may still expire a timed packet, which is counted in its own log.
 - Non-silent means non-zero samples, not audible or correct content.
 - No measured values yet.
+
+## EV-206 — DB-P08: desktop audio outages and recovery time (2026-12-11)
+
+Branch `feat/db-p08-audio-interruptions` from main ee1c9e9 (PR 65 merged, EV-205).
+
+**Gap found.** Issue 10 requires measured interruptions and recovery. When the receiver stopped taking writes, desktop capture was released after the 3 s output lease, and it restarted once any transport write completed again. This was visible only as a log line, and there was no recovery time.
+
+**Changes**
+- New `dex/DesktopAudioInterruptions` tracks one outage at a time on the capture owner's thread.
+  - It opens an outage when a running capture is released for a receiver-side reason (no completed write within the output lease, or the receiver asking for Bluetooth audio) while every user and access opt-in still holds. A capture error also opens one.
+  - The next capture that starts recording closes the outage with its recovery time.
+  - Detach, reattach, a setting or an access change ends the outage without a recovery, so no time spans a reconnection.
+- New metrics, additive at schema version 1:
+  - `AUDIO_INTERRUPTIONS`: value 1 per outage;
+  - `AUDIO_RECOVERY`: in nanoseconds.
+  - Outages minus recoveries is the number that did not recover in the session.
+- Calls, inventoried without a change:
+  - Call audio is never captured.
+  - On a VW CNS2 Delphi receiver, a telephony call pauses media and resumes it when the call ends (existing `AaBridgeTest` cases).
+  - Other receivers are left unchanged.
+
+**Tests**
+- `DesktopAudioInterruptionsTest` (4) covers:
+  - one count per outage;
+  - recovery on the next running capture;
+  - abandonment;
+  - a clock step back;
+  - receiver-side classification, which needs every opt-in.
+- `TelemetryCollectorTest.audioRecordsOutagesAndRecoveryTimes`.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1517, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- Desktop path only.
+- Recovery is capture recording again, not receiver playback.
+- No measured values.
+- Call controls and overlays are not implemented here.

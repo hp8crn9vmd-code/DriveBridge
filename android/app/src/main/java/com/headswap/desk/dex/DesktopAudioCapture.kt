@@ -37,6 +37,8 @@ class DesktopAudioCapture(context: Context) {
     private var worker: Capture? = null
     private val sessions = DesktopAudioSessionGate()
     private var generation = 0L
+    private val interruptions = DesktopAudioInterruptions()
+    private val telemetry get() = com.headswap.desk.diag.telemetry.TelemetryRuntime.collector
     private class Capture(val core: AaBridgeCore, val generation: Long) {
         val cancelled = AtomicBoolean()
     }
@@ -54,6 +56,7 @@ class DesktopAudioCapture(context: Context) {
         check(Looper.myLooper() == Looper.getMainLooper())
         detach()
         generation = sessions.next()
+        interruptions.abandon()
         core = value
         usb = isUsb
         canCaptureOutput = canCapture
@@ -67,6 +70,7 @@ class DesktopAudioCapture(context: Context) {
         main.removeCallbacks(tick)
         worker?.cancelled?.set(true)
         sessions.next() // old callbacks must not PAUSE/STOP a newly attached CarLife link
+        interruptions.abandon()
         core?.usbAudioEnabled = false
         core = null
         canCaptureOutput = null
@@ -90,9 +94,16 @@ class DesktopAudioCapture(context: Context) {
         val permitted = outputFresh && DesktopAudioPolicy.mayCapture(enabled, delegated, ready, permission,
             usb, current.isCarlifeStarted && current.hasCarlifeLink, current.audioViaUsb)
         if (!permitted) {
-            if (!outputFresh && worker?.cancelled?.compareAndSet(false, true) == true)
+            val stopping = worker?.cancelled?.compareAndSet(false, true) == true
+            if (stopping && !outputFresh)
                 AppLog.i("DESKTOP AUDIO: USB write lease expired; releasing playback capture", false)
-            worker?.cancelled?.set(true)
+            if (DesktopAudioInterruptions.receiverSide(enabled, delegated, ready, permission, usb,
+                    current.isCarlifeStarted && current.hasCarlifeLink, outputFresh, current.audioViaUsb)) {
+                val now = SystemClock.elapsedRealtimeNanos()
+                if (stopping && interruptions.interrupted(now)) telemetry.audioInterrupted(now)
+            } else {
+                interruptions.abandon()
+            }
             failed = false // a user setting/access/session transition allows a fresh attempt
             DesktopAudioState.running = false
             DesktopAudioState.status = when {
@@ -146,6 +157,8 @@ class DesktopAudioCapture(context: Context) {
                 if (!capture.cancelled.get()) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
             }
             main.post { if (worker === capture && !capture.cancelled.get()) {
+                val now = SystemClock.elapsedRealtimeNanos()
+                interruptions.running(now)?.let { telemetry.audioRecovered(now, it) }
                 DesktopAudioState.running = true
                 DesktopAudioState.status = "CarLife audio connected. Waiting for music or guidance"
             } }
@@ -215,6 +228,8 @@ class DesktopAudioCapture(context: Context) {
                     worker = null
                     DesktopAudioState.running = false
                     if (error != null && core === capture.core && !capture.cancelled.get()) {
+                        val now = SystemClock.elapsedRealtimeNanos()
+                        if (interruptions.interrupted(now)) telemetry.audioInterrupted(now)
                         failed = true
                         DesktopAudioState.error = "${error.javaClass.simpleName}: ${error.message}"
                         DesktopAudioState.status = "Android did not open CarLife audio. Reactivate with audio enabled and reconnect."

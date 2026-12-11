@@ -216,6 +216,29 @@ class TelemetryCollector(
         }
     }
 
+    /** DB-P08: one desktop audio outage opened ([Metric.AUDIO_INTERRUPTIONS]). */
+    fun audioInterrupted(nowNs: Long) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            session.record(Metric.AUDIO_INTERRUPTIONS, null, nowNs, 1L)
+            publish(session.drain())
+        }
+    }
+
+    /** DB-P08: an outage closed by capture recording again ([Metric.AUDIO_RECOVERY]). */
+    fun audioRecovered(nowNs: Long, recoveryNs: Long) {
+        require(recoveryNs >= 0) { "recovery" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            session.record(Metric.AUDIO_RECOVERY, null, nowNs, recoveryNs)
+            publish(session.drain())
+        }
+    }
+
     /** One process memory sample in KiB; a null value is not available on this device. */
     fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
         if (!enabled) return
