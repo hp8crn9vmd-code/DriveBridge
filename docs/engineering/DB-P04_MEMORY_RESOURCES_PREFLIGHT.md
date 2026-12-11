@@ -45,7 +45,7 @@ Runtime acceptance runs (resize, switching, reconnect and the 2 h soak) are defe
    - On LOW, owned caches are released; on CRITICAL, caches and then idle owned holders. Holders serving calls, navigation or media are never released, and no process of another app is stopped.
    - Registered now: the shared brand bitmap.
    - Idle child displays are not registered: releasing one would move the app's task, which needs runtime evidence first.
-   - Reducing nonessential work, such as encoder load, is still open.
+   - Encoder load (EV-190): a held CRITICAL memory signal caps the encoder like a warm phone (20 fps, 75 % bitrate ceiling), with the existing 60 s hysteresis. Heat alone selects the hot level.
 3. **Leak detection and teardown checks (EV-189).**
    - Owned leases return to zero after a confirmed stop (unit test).
    - Leases of an ended producer that nobody confirmed are counted stale and reclaimed when the next session starts.

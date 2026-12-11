@@ -1578,3 +1578,25 @@ Tests:
 Not covered:
 - Encoder and buffer teardown, which belong to the producer process.
 - The 2 h soak, which is deferred to the release-candidate batch.
+
+## EV-190 — DB-P04 step 2: encoder load reduced under critical memory pressure (2026-12-11)
+
+Branch `feat/db-p04-encoder-pressure` from main 077aa6f (PR 49 merged, EV-189). This step reduces nonessential work under pressure (master plan section 06).
+
+Changes:
+- `ThermalThrottle.levelFor` and `update` take the held memory pressure signal (EV-187). CRITICAL selects WARM (20 fps cap, 75 % bitrate ceiling), never HOT; only heat selects HOT.
+- The existing hysteresis applies unchanged: load is reduced at once and restored one level at a time after 60 s at the lower state.
+- `CarLifeSession.checkThermal`, which runs every second, reads the held trim signal from `MemoryPressure.tracker`. The system reading is not polled here.
+- Each memory level change is logged, and the memory level is added to the existing throttle log line.
+- Passthrough video stays unthrottled, as before.
+
+Tests:
+- `ThermalThrottleTest`, 1 new test:
+  - memory levels below CRITICAL change nothing;
+  - CRITICAL gives WARM with its fps and bitrate caps;
+  - heat still selects HOT;
+  - the cap stays for the 60 s relax period after the signal expires.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1488, 0 failures, 28 skipped.
+- No emulator run, per the owner decision.
+
+Not measured: memory saved by the lower frame rate and bitrate on a device. Under pressure, the encoder ceilings now drop, which lowers picture smoothness. This is the intended trade-off, and it needs owner review on a device.
