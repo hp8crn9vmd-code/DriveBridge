@@ -74,19 +74,26 @@ internal object SwitchingContinuityProbe {
 
             val candidates = launcherApps(context, setOf(context.packageName, fixture))
             result.putInt("candidateApps", candidates.size)
-            fun place(token: android.os.IBinder, app: App): Long? {
+            var foreignTop = 0
+            fun place(token: android.os.IBinder, display: Int, app: App): Long? {
                 val start = SystemClock.elapsedRealtime()
                 runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { return null }
                 val until = start + PLACE_TIMEOUT_MS
                 while (SystemClock.elapsedRealtime() < until) {
                     if (active.remote.childTaskState(token, app.packageName) == 2) return SystemClock.elapsedRealtime() - start
+                    // An app may show another package's activity inside its own task (for example a
+                    // settings page served by a system service). Its task in front still counts.
+                    if (frontBase(context, display) == app.packageName) {
+                        foreignTop++
+                        return SystemClock.elapsedRealtime() - start
+                    }
                     SystemClock.sleep(100)
                 }
                 return null
             }
             val pool = ArrayDeque(candidates)
             var steady: App? = null
-            while (steady == null && pool.isNotEmpty()) pool.removeFirst().let { if (place(steadyToken, it) != null) steady = it }
+            while (steady == null && pool.isNotEmpty()) pool.removeFirst().let { if (place(steadyToken, steadyDisplay, it) != null) steady = it }
             val steadyApp = checkNotNull(steady) { "No installed app could be placed on the steady display" }
             val steadyTask = checkNotNull(taskOn(context, steadyApp.packageName, steadyDisplay)) { "Steady task not found" }
             check(mediaContinues()) { "Media stopped before switching" }
@@ -96,7 +103,7 @@ internal object SwitchingContinuityProbe {
             var skipped = 0
             while (switching.size < SWITCH_APPS && pool.isNotEmpty()) {
                 val app = pool.removeFirst()
-                val ms = place(switchToken, app)
+                val ms = place(switchToken, switchDisplay, app)
                 if (ms == null) { skipped++; continue }
                 switching += app; cold += ms
                 check(mediaContinues()) { "Media did not continue after a switch" }
@@ -108,7 +115,7 @@ internal object SwitchingContinuityProbe {
             val warm = ArrayList<Long>()
             repeat(CYCLES - 1) {
                 for (app in switching) {
-                    warm += place(switchToken, app) ?: run {
+                    warm += place(switchToken, switchDisplay, app) ?: run {
                         result.putString("returnFailure", diagnose(context, app.packageName, switchDisplay, steadyDisplay))
                         error("Return to an already opened app failed")
                     }
@@ -117,6 +124,7 @@ internal object SwitchingContinuityProbe {
                 }
             }
             result.putInt("switches", cold.size + warm.size)
+            result.putInt("placementsWithForeignTopActivity", foreignTop)
             result.putBoolean("mediaContinuedEverySwitch", true)
             result.putBoolean("steadyTaskKeptEverySwitch", true)
             result.putString("firstOpenPlacementMs", stats(cold))
@@ -152,6 +160,11 @@ internal object SwitchingContinuityProbe {
             it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg
         }.firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == display }?.taskId
 
+    @Suppress("DEPRECATION")
+    private fun frontBase(context: android.content.Context, display: Int): String? =
+        context.getSystemService(ActivityManager::class.java).getRunningTasks(100)
+            .firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == display }?.baseActivity?.packageName
+
     /** Emulator-only diagnostic: where the app's tasks are and what is in front of the switch display. */
     @Suppress("DEPRECATION")
     private fun diagnose(context: android.content.Context, pkg: String, switchDisplay: Int, steadyDisplay: Int): String {
@@ -159,8 +172,8 @@ internal object SwitchingContinuityProbe {
         fun where(display: Int) = when (display) { switchDisplay -> "switch"; steadyDisplay -> "steady"; 0 -> "phone"; else -> "other" }
         val own = tasks.filter { it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg }
             .map { where(FrameworkTaskIdentityReader.read(it)?.displayId ?: -1) }
-        val front = tasks.firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == switchDisplay }?.topActivity?.packageName
-        return "app=$pkg tasks=$own switchFront=$front"
+        val front = tasks.firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == switchDisplay }
+        return "app=$pkg tasks=$own switchFrontBase=${front?.baseActivity?.packageName} switchFrontTop=${front?.topActivity?.packageName}"
     }
 
     /** Nearest-rank p50 and max, as in the telemetry schema; "n=0" when nothing was observed. */
