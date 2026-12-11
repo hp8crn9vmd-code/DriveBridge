@@ -254,12 +254,9 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         val width = core.videoMode.outW
         val height = core.videoMode.outH
         if (desktopMode != DesktopModePolicy.SAMSUNG_DEX) {
-            val ids = points.map { it.id }.toIntArray()
-            val xs = points.map { it.x.coerceIn(0, width - 1).toFloat() }.toFloatArray()
-            val ys = points.map { it.y.coerceIn(0, height - 1).toFloat() }.toFloatArray()
-            if (runCatching { DesktopTouchState.validate(action, actionIndex, ids, xs, ys) }.isFailure) return
-            enqueue(if (action == MotionEvent.ACTION_MOVE) listOf(generation, desktopMode, width, height, ids.toList()) else null) {
-                it.injectTouchPoints(action, actionIndex, ids, xs, ys)
+            val c = DesktopTouchState.contacts(action, actionIndex, points, width, height) ?: return
+            enqueue(if (action == MotionEvent.ACTION_MOVE) listOf(generation, desktopMode, width, height, c.ids.toList()) else null) {
+                it.injectTouchPoints(action, actionIndex, c.ids, c.xs, c.ys)
             }
         } else {
             // Samsung window captions and resize edges require mouse input.

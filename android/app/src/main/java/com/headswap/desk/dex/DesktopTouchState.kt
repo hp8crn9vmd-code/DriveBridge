@@ -42,7 +42,24 @@ internal class DesktopTouchState {
         Event(3, 0, it)
     }
 
+    /** Contacts as the injection worker takes them: ids and coordinates clamped into the display. */
+    class Contacts(val ids: IntArray, val xs: FloatArray, val ys: FloatArray)
+
     companion object {
+        /**
+         * Bridge touch points -> contacts for [events], clamped into a [width] × [height] display;
+         * null when the gesture packet is invalid (it is dropped, never injected). Shared by the
+         * desktop connectors so the conversion has one implementation.
+         */
+        fun contacts(action: Int, index: Int, points: List<com.headswap.desk.aa.TouchPoint>, width: Int, height: Int): Contacts? {
+            if (points.isEmpty() || points.size > 2 || width <= 0 || height <= 0) return null
+            val ids = points.map { it.id }.toIntArray()
+            val xs = points.map { it.x.coerceIn(0, width - 1).toFloat() }.toFloatArray()
+            val ys = points.map { it.y.coerceIn(0, height - 1).toFloat() }.toFloatArray()
+            if (runCatching { validate(action, index, ids, xs, ys) }.isFailure) return null
+            return Contacts(ids, xs, ys)
+        }
+
         fun validate(action: Int, index: Int, ids: IntArray, xs: FloatArray, ys: FloatArray) {
             require(action in setOf(0, 1, 2, 3, 5, 6)) { "Unsupported touch action" }
             require(ids.size in 1..2 && xs.size == ids.size && ys.size == ids.size &&
