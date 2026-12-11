@@ -46,4 +46,31 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
      - No contact is left down.
    - **Pane identity inside Android:** needs the emulator batch.
 3. **Receiver display latency.** Needs a real head unit.
-4. **Acceptance review** against issue #9.
+4. **Acceptance review** against issue #9: interim review below (EV-204).
+
+## Interim acceptance review (2026-12-11, EV-204)
+
+This is not a completion claim. The phase stays IN_PROGRESS, and no latency value has been measured in this phase.
+
+| Issue #9 criterion | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Reviewed against the canonical plan | Partial | Scope section above; plan items mapped below | Owner review |
+| 1,000-event regression: correct coordinates | Met in unit tests | 1,000 receiver messages through the app's own input path in four orientations, with and without decimation (EV-203) | Runtime confirmation in the release-candidate batch |
+| 1,000-event regression: correct target pane | Partial | 1,000 verified local events on an API37 emulator for signed 0.6.22 (EV-091). Not repeated for this build | Pane identity through CarLife touch handling, in the emulator batch |
+| Touch-to-wire measured | Instrumented, not measured | Touch to next video write (DB-P02); ingress, queue wait and injection as separate stages (EV-202) | Values from runs |
+| Receiver display latency measured separately | Not run | Telemetry never pools write and display (schema rule) | Needs a real head unit |
+| Commits, runs, results and limitations recorded | Met so far | EV-202 to EV-204 | Launcher tracker at the next sync |
+
+Plan items for the input engine (section 07):
+
+| Plan item | State |
+| --- | --- |
+| Multi-touch, gestures, drag | Two contacts with pointer down and up; the contact state rejects invented contacts. Covered by EV-203 and `DesktopTouchStateTest` |
+| Accurate coordinate transforms across viewports | Matrix tests on both paths in every orientation (DB-P05) and through the input path (EV-203) |
+| Wheel and hard keys | Steering-wheel keys and rotary are mapped. The ingress stage covers hard keys (EV-202) |
+| Explicit IME ownership, accessible keyboard, safe focus routing | Existing IME routes and policy with unit tests; IME on API33–37 emulators (EV-098 to EV-108). No new work in this phase |
+| Drag and drop between panes | Not covered |
+| Measure ingress, queue, injection, app rendering and video egress independently | Ingress, queue and injection are separate (EV-202). Egress is the video write (DB-P06 stages). App rendering is not measured |
+| Touch-to-wire distinguished from touch-to-photon | Yes by definition. Touch-to-photon needs the receiver |
+
+Not measured anywhere yet: any input latency value for this build, app rendering time, and receiver display time.
