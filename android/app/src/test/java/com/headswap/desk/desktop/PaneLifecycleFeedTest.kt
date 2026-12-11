@@ -8,7 +8,8 @@ class PaneLifecycleFeedTest {
     private data class Report(val warm: Boolean, val placement: Long?, val firstFrame: Long?, val failed: Boolean)
     private var clock = 0L
     private val reports = ArrayList<Report>()
-    private val feed = PaneLifecycleFeed(now = { clock }) { _, warm, placement, frame, failed ->
+    private val profiles = AppProfiles.Registry()
+    private val feed = PaneLifecycleFeed(now = { clock }, profiles = profiles) { _, warm, placement, frame, failed ->
         reports += Report(warm, placement, frame, failed)
     }
 
@@ -54,5 +55,24 @@ class PaneLifecycleFeedTest {
         repeat(5) { clock += 16; feed.frame() }
         assertTrue(reports.isEmpty())
         assertEquals(AppLifecycle.State.LAUNCHING, feed.state)
+    }
+
+    @Test fun outcomesBuildThePerAppProfile() {
+        feed.requested("a.app", AppProfiles.Role.NAVIGATION)
+        feed.repeated()
+        feed.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
+        feed.failed(AppLifecycle.Failure.START_REJECTED) // Already failed: not counted again.
+        feed.requested("a.app"); feed.placed(); feed.frame()
+        feed.failed(AppLifecycle.Failure.LEFT_OWNED_DISPLAY) // A shown app that was lost.
+        val a = checkNotNull(profiles.snapshot("a.app"))
+        assertEquals(AppProfiles.Role.NAVIGATION, a.role)
+        assertEquals(listOf(1, 1, 0, 1, 1, 1, 1), listOf(a.shown, a.repeats, a.startRejected, a.placementTimeouts,
+            a.leftOwnedDisplay, a.recovered, a.consecutiveFailures))
+        assertEquals(AppProfiles.Compatibility.UNSTABLE, a.compatibility)
+        feed.requested("b.app"); feed.placed(); feed.frame()
+        assertEquals(AppProfiles.Compatibility.PLACES, feed.profile()?.compatibility)
+        feed.closed()
+        assertEquals(null, feed.profile())
+        assertEquals(1, checkNotNull(profiles.snapshot("b.app")).shown) // Closing keeps what was observed.
     }
 }
