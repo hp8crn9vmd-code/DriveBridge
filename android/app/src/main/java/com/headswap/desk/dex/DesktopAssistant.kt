@@ -9,10 +9,13 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import com.headswap.desk.AppLog
 
-/** Uses only voice-entry Activities actually exported by the installed application. */
+/**
+ * Starts the phone's own default voice entry (DB-P03): the Activity Android resolves by default
+ * for ACTION_VOICE_COMMAND or ACTION_ASSIST, whichever app the user chose (for example Gemini).
+ * No assistant package is named or preferred here; without a system default nothing is guessed.
+ */
 internal object DesktopAssistant {
-    private val packages = listOf("ru.yandex.yandexnavi", "ru.yandex.yandexmaps", "com.yandex.searchapp", "ru.yandex.searchplugin")
-    private val actions = listOf(Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND)
+    private val actions = listOf(Intent.ACTION_VOICE_COMMAND, Intent.ACTION_ASSIST)
 
     /** Called on the phone UI thread, but starts the assistant only on the owned HU display. */
     fun launch(context: Context, parentId: Int, ownedDisplays: Set<Int>, isCurrent: () -> Boolean): Int? {
@@ -26,14 +29,19 @@ internal object DesktopAssistant {
         val fullTaskVisibility = observation.isSuccess && existing.size < 100 &&
             context.checkSelfPermission(DelegatedDesktopAccess.REAL_GET_TASKS) == PackageManager.PERMISSION_GRANTED
         val pm = context.packageManager
-        for (pkg in packages) for (action in actions) {
+        val resolved = actions.mapNotNull { action ->
+            pm.resolveActivity(Intent(action), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.let { action to it }
+        }
+        val candidates = DesktopAssistantChoice.select(resolved.map { (action, info) ->
+            DesktopAssistantChoice.Candidate(action, info.packageName, info.name,
+                usable = info.exported && info.enabled && info.applicationInfo.enabled &&
+                    (info.permission == null || context.checkSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED))
+        }, context.packageName)
+        for (candidate in candidates) {
+            val pkg = candidate.packageName
+            val action = candidate.action
+            val info = resolved.first { it.first == action }.second
             val request = Intent(action).setPackage(pkg)
-            val match = pm.queryIntentActivities(request, PackageManager.MATCH_DEFAULT_ONLY).firstOrNull { result ->
-                val info = result.activityInfo
-                info != null && info.exported && info.enabled && info.applicationInfo.enabled &&
-                    (info.permission == null || context.checkSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED)
-            } ?: continue
-            val info = match.activityInfo
             // Do not steal an existing assistant task from the phone. A singleton entry cannot
             // guarantee setLaunchDisplayId when the application already owns another task.
             val packageTasks = existing.filter { it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg }
@@ -55,9 +63,9 @@ internal object DesktopAssistant {
                 AppLog.i("DESKTOP VOICE: activity unavailable (${error.javaClass.simpleName})", false)
             }
         }
-        AppLog.i("DESKTOP VOICE: no exported assistant entry available on the owned display", false)
+        AppLog.i("DESKTOP VOICE: no default assistant entry available on the owned display", false)
         Toast.makeText(context.createDisplayContext(display),
-            "Voice input is unavailable. Launch Alice in Navigator or install Yandex with Alice.", Toast.LENGTH_LONG).show()
+            "Voice input is unavailable. Choose a default assistant app on the phone.", Toast.LENGTH_LONG).show()
         return null
     }
 }
