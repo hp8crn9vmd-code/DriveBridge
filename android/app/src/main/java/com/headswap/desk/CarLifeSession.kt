@@ -234,6 +234,7 @@ class CarLifeSession(
         AppLog.i("session: start")
         CarLifeState.resetSession()
         CarLifeState.videoMode = mode
+        CarLifeState.displayFit = null // Set when a desktop session locks its geometry.
         CarLifeState.densityOverride = bridge.densityOverride
         AppLog.i(mode.describe(bridge.densityOverride))
         AppLog.i("session: transport=${transport.caps.kind} (${transport.label})")
@@ -705,6 +706,10 @@ class CarLifeSession(
     private fun resolveDesktopGeometry(width: Int = 0, height: Int = 0) {
         val selection = cfg.desktopVideo ?: return
         mode = selection.resolve(width, height)
+        selection.fit?.let { fit ->
+            CarLifeState.displayFit = fit
+            if (!fit.matchesRequest) AppLog.i("display: ${fit.describe()}")
+        }
         bridge.configureDesktopVideo(this, mode, selection.densityFor(mode))
         CarLifeState.videoMode = mode
         CarLifeState.densityOverride = selection.densityFor(mode)

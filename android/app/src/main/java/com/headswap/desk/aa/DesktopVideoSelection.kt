@@ -60,12 +60,16 @@ class DesktopVideoSelection(val resolution: DesktopResolution, val densityOverri
         if (resolution == DesktopResolution.CUSTOM) DesktopGeometryPolicy.requireDimensions(customWidth, customHeight)
     }
     private var selected: NativeDesktopGeometry? = null
+    /** DB-P05: fit of the locked geometry against the receiver's first request; null before [resolve]. */
+    @get:Synchronized var fit: DisplayFit? = null
+        private set
     fun initialGeometry() = if (resolution == DesktopResolution.CUSTOM) NativeDesktopGeometry(customWidth, customHeight)
         else NativeDesktopGeometry(resolution.width, resolution.height)
     @Synchronized fun resolve(width: Int = 0, height: Int = 0): NativeDesktopGeometry = selected ?: run {
         val result = if (resolution == DesktopResolution.AUTO && DesktopGeometryPolicy.accepts(width, height))
             NativeDesktopGeometry(width, height) else initialGeometry()
         selected = result
+        fit = DisplayFit.of(resolution, width, height, result)
         result
     }
     // The legacy ADB path uses the AA R720 geometry, whose AA preset density is not our desktop AUTO scale.

@@ -1622,3 +1622,41 @@ Status: DB-P04 stays IN_PROGRESS.
   - CPU or GPU load reading;
   - a memory-based budget.
 - Not measured on a device: memory saved by releases or the encoder cap.
+
+## EV-192 — DB-P05 step 1: explicit display fit and geometry matrix (2026-12-11)
+
+Branch `feat/db-p05-display-fit` from main 8f9a325 (PR 51 merged, EV-191). Preflight: `docs/engineering/DB-P05_DISPLAY_COMPATIBILITY_PREFLIGHT.md`.
+
+Gap found by review: with the Auto desktop resolution, `DesktopVideoSelection.resolve` used the default 1280 × 720 whenever the receiver's request was outside the supported range. This covered portrait requests, requests over 1920 × 1080, requests below 640 × 480 and odd sizes. Nothing recorded that the picture no longer matched the receiver's request.
+
+Changes:
+- `aa/DisplayFit` states the fit of the locked desktop geometry against the receiver's first request:
+  - `NATIVE`: exactly the requested size;
+  - `USER_SIZE`: a fixed or custom size chosen by the user that differs from the request;
+  - `FALLBACK`: Auto could not use the request.
+- Any size that was not used gets a reason: `NOT_REPORTED`, `PORTRAIT`, `TOO_SMALL`, `TOO_LARGE` or `ODD_DIMENSION`.
+- `DesktopVideoSelection.fit` is set when the geometry locks.
+- `CarLifeSession` logs every fit that does not match the request and keeps it in `CarLifeState.displayFit`, which is reset at session start.
+- No geometry decision changes.
+
+Tests:
+- `DisplayFitMatrixTest`, 5 tests over 17 receiver requests:
+  - landscape 5:3, 16:9, full HD and 4:3;
+  - ultrawide 8:3 and 4:1;
+  - square and square maximum;
+  - three portrait shapes;
+  - beyond the width or height limit, below the minimum, odd width, odd height, and not reported.
+- What the tests check:
+  - every accepted request is applied natively;
+  - every other request falls back with its reason and is never reported as matching;
+  - touch maps 1:1 at the corners and centre of every native shape, with no crop;
+  - density stays within 120–640;
+  - a user size is never reported as matching a different request;
+  - the first request locks the fit.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1493, 0 failures, 28 skipped.
+- No emulator run, per the owner decision.
+
+Not covered:
+- Receiver evidence for the actual visible area, and the Honda allocation; both need a real head unit.
+- Portrait support, which is unsupported and now reported as such.
+- The fit is not yet shown in the UI.
