@@ -72,9 +72,17 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     APP_TASK_PLACEMENT(MetricUnit.NANOSECONDS, Stage.APP),
     /** One observation per ended launch attempt: 0 completed, 1 failed (rejected, timed out or lost). */
     APP_LAUNCH_FAILED(MetricUnit.COUNT, Stage.APP),
+    /** DB-P04: the system's available memory (ActivityManager.MemoryInfo.availMem), sampled with PSS. */
+    SYSTEM_AVAILABLE_MEMORY(MetricUnit.KIBIBYTES, Stage.RESOURCE),
+    /** DB-P04: observed memory pressure, 0 normal, 1 moderate, 2 low, 3 critical; unreadable is unavailable. */
+    MEMORY_PRESSURE(MetricUnit.COUNT, Stage.RESOURCE),
+    /** DB-P04: child displays this process holds. */
+    OWNED_CHILD_DISPLAYS(MetricUnit.COUNT, Stage.RESOURCE),
+    /** DB-P04: sum of the requested child display sizes in pixels; not the producers' buffer sizes. */
+    OWNED_DISPLAY_PIXELS(MetricUnit.COUNT, Stage.RESOURCE),
 }
 
-enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP }
+enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }
 
 enum class SummaryStatus { MEASURED, UNAVAILABLE }
 

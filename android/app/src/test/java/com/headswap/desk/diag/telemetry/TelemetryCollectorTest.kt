@@ -3,6 +3,7 @@ package com.headswap.desk.diag.telemetry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
@@ -228,5 +229,26 @@ class TelemetryCollectorTest {
         assertEquals(1L, of(Metric.APP_TASK_PLACEMENT).single().count)
         val failed = of(Metric.APP_LAUNCH_FAILED).single()
         assertEquals(3L, failed.count); assertEquals(1L, failed.sum)
+    }
+
+    @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        c.resources(5, 1000, 0, 1, 100) // No session: ignored.
+        val owner = Any()
+        c.sessionStarted(owner, 10)
+        c.resources(20, 900_000, 1, 2, 640L * 480)
+        c.resources(30, null, null, 0, 0)
+        c.sessionEnded(owner, 40)
+        val avail = of(Metric.SYSTEM_AVAILABLE_MEMORY).single()
+        assertEquals(1L, avail.count); assertEquals(900_000L, avail.max)
+        val pressure = of(Metric.MEMORY_PRESSURE).single()
+        assertEquals(1L, pressure.count); assertEquals(1L, pressure.max)
+        assertEquals(2L, of(Metric.OWNED_CHILD_DISPLAYS).single().count)
+        assertEquals(640L * 480, of(Metric.OWNED_DISPLAY_PIXELS).single().max)
+        assertThrows(IllegalArgumentException::class.java) { c.resources(50, 1, 4, 0, 0) }
+        assertThrows(IllegalArgumentException::class.java) { c.resources(50, 1, 0, -1, 0) }
+        for (m in listOf(Metric.SYSTEM_AVAILABLE_MEMORY, Metric.MEMORY_PRESSURE, Metric.OWNED_CHILD_DISPLAYS, Metric.OWNED_DISPLAY_PIXELS))
+            assertEquals(Stage.RESOURCE, m.stage)
     }
 }

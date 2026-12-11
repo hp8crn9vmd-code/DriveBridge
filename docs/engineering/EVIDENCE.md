@@ -1501,3 +1501,31 @@ Scope and limits:
   - two apps that both produce output (B04);
   - device runs;
   - usable interaction.
+
+## EV-187 — DB-P04 step 1: memory pressure monitor and owned-resource snapshot (2026-12-11)
+
+Branch `feat/db-p04-memory-monitor` from main 4530909. Preflight: `docs/engineering/DB-P04_MEMORY_RESOURCES_PREFLIGHT.md`.
+
+Added:
+- `resource/MemoryPressure`:
+  - pressure from the system's available memory against its own low-memory threshold: up to 1× is CRITICAL, up to 2× LOW, up to 4× MODERATE;
+  - pressure from trim callbacks: RUNNING_* levels, BACKGROUND and above; UI_HIDDEN is not pressure. Each signal is held for 30 s, and a stronger one replaces a weaker one at once;
+  - the more severe of the two sources is reported. UNKNOWN when neither source is readable.
+  - It is registered once from `BridgeService`.
+- `EmbeddedSessionRegistry.ownedResources()`:
+  - counts created, not-closing child displays, the full-screen ones, and the requested pixels;
+  - follows create, resize and release.
+  - Producer buffer sizes and the embedded apps' own memory are not counted.
+- Telemetry, additive and still off by default:
+  - new metrics `SYSTEM_AVAILABLE_MEMORY` (KiB), `MEMORY_PRESSURE` (0 to 3), `OWNED_CHILD_DISPLAYS` and `OWNED_DISPLAY_PIXELS`;
+  - all in a new `RESOURCE` stage and sampled with PSS and RSS;
+  - unreadable values are marked unavailable.
+- Nothing acts on the pressure level yet. No process is stopped.
+
+Tests:
+- `MemoryPressureTest`, 5 tests: trim mapping, the system threshold multiples and UNKNOWN, severity order, hold and expiry, and the owned-resource snapshot.
+- `EmbeddedNativeLifetimeTest`, 1 new test: create, full-screen, resize and release.
+- `TelemetryCollectorTest`, 1 new test: resource samples, unavailable values and argument checks.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1479, 0 failures, 28 skipped. The DB-P02 summary tool self-check passes with the new metrics. No emulator run, per the owner decision.
+
+Not measured: no real device or emulator values. The runtime acceptance runs are deferred to the release-candidate batch.
