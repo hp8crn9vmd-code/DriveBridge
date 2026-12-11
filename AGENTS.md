@@ -16,3 +16,7 @@ Read [GOVERNANCE.md](docs/engineering/GOVERNANCE.md) for mandatory details.
 ## Owner-approved scope
 
 Master Engineering Plan revision 1.0 (2026-12-07), DB-P01–DB-P14, is the sole active development plan. Independent Android guest/VM/ROM and PX parity expansion plans are withdrawn. Historical research, evidence, code and branches are retained but do not authorize further work outside the original plan.
+
+## English-only repository policy
+
+All project-authored UI strings, settings labels, documentation, source comments, test descriptions, diagnostics, issue and pull request text, commit messages, and release notes must be in English only. Audit existing non-English content and translate it without changing behavior. Preserve protocol literals, stable identifiers, external app names, user-provided data, and legally required notices. Do not modify historical Git objects. Verify builds and tests after translation.
