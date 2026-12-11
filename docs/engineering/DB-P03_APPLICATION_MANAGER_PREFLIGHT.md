@@ -34,7 +34,7 @@ Acceptance (issue #5):
    - The platform chooser, this app, and disabled or permission-protected entries are never started. With no default, the user is told to choose one, and nothing is guessed.
    - The existing task-reuse and display-ownership rules are unchanged.
    - The four hardcoded Yandex packages and the Alice message are removed (AGENTS.md owner scope).
-2. **App state model.** A pure lifecycle state machine per app on an owned display, fed only by observable events (launch request, task placement on the owned display, first frame, task removed or moved to a foreign display, failure). It has unit tests for every transition and for an unknown identity.
+2. **App state model (EV-177, `desktop/AppLifecycle.kt`).** A pure lifecycle state machine per app on an owned display, fed only by observable events (launch request, task placement on the owned display, first frame, task removed or moved to a foreign display, failure). It has unit tests for every transition and for an unknown identity.
 3. **Stage timing.** Wire `APP_FIRST_FRAME` and the request → placement → first-frame stages into the DB-P02 telemetry, behind the same off-by-default switch.
 4. **Switching continuity.** Show that navigation, media and calls continue when switching between five apps (B03) and with two live apps (B04), on the emulator and then on a device.
 5. **Acceptance review** against issue #5.

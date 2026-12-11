@@ -1149,3 +1149,34 @@ Tests: `DesktopAssistantChoiceTest` (3), and the existing `DesktopHardwareInputT
 
 Not verified: which installed assistants (Gemini, Google) register as the default handler for these actions on a real phone, and launching them on the owned display. That is part of the owner's device test.
 
+## EV-177 — DB-P03 app lifecycle state model (pure code) (2026-12-11)
+
+Branch `feat/db-p03-app-state`, stacked on PR 35 (EV-176). Step 2 of [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md). It is not called from any runtime path yet.
+
+`desktop/AppLifecycle.kt` models one app in one owned surface.
+- States: NOT_RUNNING, LAUNCHING, VISIBLE, BACKGROUND, FAILED. SUSPENDED is listed but never entered: process suspension is not observable with the APIs used, so it is reported as unsupported.
+- Each completed launch reports:
+  - warm or cold (warm = the task was already present at the request);
+  - whether it followed a failure ("recovered");
+  - request→placement, left unmeasured when placement was not observed or the launch was warm;
+  - request→first frame.
+- Failure reasons are typed: START_REJECTED, PLACEMENT_TIMEOUT, LEFT_OWNED_DISPLAY. Leaving the owned display forgets the task id.
+- The model holds no package name or other text.
+
+`AppLifecycleTest` (9) covers:
+- a cold launch with its stages;
+- a launch with no observed placement;
+- a warm relaunch;
+- a duplicate request while launching;
+- a recovered launch after a failure;
+- leaving the owned display;
+- removal from every state;
+- events outside a launch, which create no state;
+- suspension reported as unsupported.
+
+A local mutation check (recovery flag never set) made a test fail; the source was restored byte-identical.
+
+Local strict build with the CI task list: SUCCESS. App unit tests: 1492, 0 failures, 28 skipped.
+
+Next, step 3: feed the model from the existing pane and child-display launch and placement paths, and wire `APP_FIRST_FRAME` and the stage timings into the DB-P02 telemetry behind the off-by-default switch.
+
