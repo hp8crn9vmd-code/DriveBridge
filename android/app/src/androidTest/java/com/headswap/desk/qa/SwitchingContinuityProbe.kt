@@ -28,7 +28,8 @@ import com.headswap.desk.desktop.DashboardPlacement
  * playing with no pause delivered, and the steady app must keep the same task on its display.
  *
  * Calls cannot be placed on the emulator; call continuity is reported as unavailable.
- * Placement times are emulator observations (task on the owned display), not first frames.
+ * Placement times are emulator observations (task on the owned display). First-frame times count
+ * the first frame on the switch display after placement was observed, as the pane does.
  *
  * Two start paths:
  * - shell: the service's explicit child launch; a return may repeat once, counted.
@@ -246,7 +247,7 @@ internal object SwitchingContinuityProbe {
             result.putString("callContinuity", "UNAVAILABLE_ON_EMULATOR")
             result.putString("groupIsolationScope", "Not certified by this local switching probe; dedicated isolation test unchanged")
             result.putString("scope", "API ${Build.VERSION.SDK_INT} emulator; installed system apps; task placement on owned " +
-                "display, not first frame or CarLife projection; media is a silent local session on the phone display")
+                "display and the first frame after it, not CarLife projection; media is a silent local session on the phone display")
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
         } finally {
