@@ -39,9 +39,12 @@ internal object TelemetryOverheadProbe {
     @JvmStatic fun run(test: Instrumentation) {
         val result = Bundle()
         var code = Activity.RESULT_CANCELED
-        val dir = File(test.context.cacheDir, "telemetry-overhead")
+        // The probe runs in the target process, so only the target package's storage is writable.
+        val dir = File(test.targetContext.cacheDir, "telemetry-overhead")
         val writer = Executors.newSingleThreadExecutor { r -> Thread(r, "overhead-writer").apply { isDaemon = true } }
         var linesWritten = 0
+        var writeFailure: String? = null
+        var stage = "setup"
         try {
             dir.deleteRecursively()
             val sink = TelemetryFileSink(dir, enabled = true)
@@ -49,11 +52,14 @@ internal object TelemetryOverheadProbe {
                 Variant.OFF to TelemetryCollector(emit = {}),
                 Variant.ON_MEMORY to TelemetryCollector(emit = {}).also { it.setEnabled(true, now()) },
                 Variant.ON_FILE to TelemetryCollector(emit = { batch: List<MetricSummary> ->
-                    writer.execute { linesWritten += sink.append(batch) }
+                    writer.execute {
+                        try { linesWritten += sink.append(batch) } catch (e: Exception) { writeFailure = e.javaClass.simpleName }
+                    }
                 }).also { it.setEnabled(true, now()) },
             )
             val owner = Any()
             for (c in collectors.values) c.sessionStarted(owner, now())
+            stage = "measure"
             val perEvent = Variant.entries.associateWith { ArrayList<Double>(ROUNDS) }
             repeat(WARMUP_ROUNDS + ROUNDS) { round ->
                 for (variant in Variant.entries) {
@@ -61,10 +67,13 @@ internal object TelemetryOverheadProbe {
                     if (round >= WARMUP_ROUNDS) perEvent.getValue(variant) += ns.toDouble() / ITERATIONS
                 }
             }
+            stage = "flush"
             for (c in collectors.values) c.sessionEnded(owner, now())
             writer.shutdown()
             check(writer.awaitTermination(30, TimeUnit.SECONDS)) { "writer did not finish" }
-            check(linesWritten > 0) { "ON_FILE wrote no lines" }
+            check(writeFailure == null) { "write" }
+            check(linesWritten > 0) { "lines" }
+            stage = "report"
 
             val base = median(perEvent.getValue(Variant.BASELINE))
             result.putString("device", "${Build.MANUFACTURER} ${Build.MODEL} API ${Build.VERSION.SDK_INT} ${Build.HARDWARE}")
@@ -78,7 +87,8 @@ internal object TelemetryOverheadProbe {
             result.putString("onFileLines", linesWritten.toString())
             code = Activity.RESULT_OK
         } catch (e: Exception) {
-            result.putString("error", e.javaClass.simpleName) // No free-form message in evidence.
+            // Fixed codes only; no free-form message in evidence.
+            result.putString("error", "${e.javaClass.simpleName} stage=$stage write=${writeFailure ?: "none"} lines=$linesWritten")
         } finally {
             writer.shutdownNow()
             dir.deleteRecursively()
