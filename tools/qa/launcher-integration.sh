@@ -115,9 +115,14 @@ case "$settings" in
   *) echo "Unexpected Settings component: $settings"; exit 1 ;;
 esac
 seed_time=$(( $(adb shell date +%s | tr -d '\r') * 1000 ))
+workspace_seed=''
+if [ "${WORKSPACE_QA_EDGE:-}" = 2 ]; then
+  workspace_seed='<int name="dock_edge" value="2" />'
+fi
 cat > runtime-evidence/initial-seed.xml <<XML
 <?xml version="1.0" encoding="utf-8" standalone="yes"?>
 <map>
+    ${workspace_seed}
     <boolean name="auto_map" value="false" />
     <string name="resume_first">$settings</string>
     <string name="resume_second">com.drivebridge.qa.fixture/com.drivebridge.qa.fixture.LauncherSplitFixture</string>
@@ -156,3 +161,13 @@ for scene in initial reconnect; do
   grep -q "${scene}_continuousSplitVerified=true" runtime-evidence/instrumentation.txt
 done
 ! grep -Eq '^INSTRUMENTATION_(RESULT: (error|shortMsg)=|FAILED|ABORTED)' runtime-evidence/instrumentation.txt
+
+# The previous assertions establish task placement, touch and reconnect.
+# Require additional positive evidence of the new confirmed edge mode.
+if [ "${WORKSPACE_QA_EDGE:-}" = 2 ]; then
+  adb logcat -d -s DriveBridgeWorkspace:I > runtime-evidence/workspace-confirmations.txt
+  cat runtime-evidence/workspace-confirmations.txt
+  test "$(grep -c 'confirmed; edge=2; split=true; visible=true;' runtime-evidence/workspace-confirmations.txt)" -ge 2
+  ! grep -q 'fallback;' runtime-evidence/workspace-confirmations.txt
+  echo "Left edge confirmations observed; no fallback in captured workspace log."
+fi

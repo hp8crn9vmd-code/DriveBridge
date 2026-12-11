@@ -43,6 +43,8 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BridgeService
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.api.ProfileContract
+import com.headswap.desk.component.api.WorkspaceBounds
+import com.headswap.desk.component.api.CatalogWorkspace
 import com.headswap.desk.dex.DexPrefs
 import com.headswap.desk.dex.DelegatedPanelAccess
 import com.headswap.desk.dex.DesktopConnectionState
@@ -80,6 +82,13 @@ class AndroidDesktopActivity : Activity() {
     @Volatile private var targetVisible = false
     private val targetGuidance = GuidancePaneVisibility()
     private var dockHeightPx: Int? = null
+    private var edgeWorkspace: EdgeWorkspaceRequest? = null
+    private var catalogFirst: Boolean? = null
+    private var lastWorkspaceRevision = 0L
+    @Volatile private var workspaceObservation: Bundle? = null
+    private val workspaceLayoutObserver = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        observeWorkspaceBounds()
+    }
     private var phoneConfirmation: AlertDialog? = null
     private var confirmMove: AlertDialog? = null
     private lateinit var pane: DesktopAppPane
@@ -284,6 +293,8 @@ class AndroidDesktopActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::workspace.isInitialized && workspace.viewTreeObserver.isAlive)
+            workspace.viewTreeObserver.removeOnGlobalLayoutListener(workspaceLayoutObserver)
         targetGuidance.close()
         secondGuidance.close()
         if (stopObserving != null) {
@@ -376,6 +387,7 @@ class AndroidDesktopActivity : Activity() {
         workspace.addView(musicPane.view, FrameLayout.LayoutParams(-1, -1))
         appsWindow = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
         workspace.addView(appsWindow, FrameLayout.LayoutParams(-1, -1))
+        workspace.viewTreeObserver.addOnGlobalLayoutListener(workspaceLayoutObserver)
         workspace.addOnLayoutChangeListener { _, l, t, r, b, oldL, oldT, oldR, oldB ->
             if (dashboard && (r - l != oldR - oldL || b - t != oldB - oldT)) layoutDashboard()
         }
@@ -656,6 +668,7 @@ class AndroidDesktopActivity : Activity() {
             }, onDashboardLayout = { showMusic, right, showTarget, dockPx ->
                 providerPane.ifComponentForeground(entry) {
                     if (dashboard && current()) {
+                        resetEdgeWorkspace()
                         musicVisible = showMusic
                         musicOnRight = right
                         targetVisible = showTarget
@@ -665,7 +678,10 @@ class AndroidDesktopActivity : Activity() {
                 }
             }, onSplitLayout = { enabled, ratio, dockPx ->
                 providerPane.ifComponentForeground(entry) {
-                    if (current() && dashboard) applySplitLayout(enabled, ratio, providerPane.viewportPixels(dockPx))
+                    if (current() && dashboard) {
+                        resetEdgeWorkspace()
+                        applySplitLayout(enabled, ratio, providerPane.viewportPixels(dockPx))
+                    }
                 }
             }, onPaneLaunch = { index, target ->
                 android.util.Log.i("DriveBridgeSplit", "host-pane-dispatched=$index")
@@ -677,7 +693,22 @@ class AndroidDesktopActivity : Activity() {
                         launchApp(app, requestedByPanel = true, paneIndex = index)
                     } else android.util.Log.i("DriveBridgeSplit", "host-pane-scope-ended=$index")
                 }
-            }, onSplitStatus = { observedSplitStatus() }, onCatalog = {
+            }, onSplitStatus = { observedSplitStatus() },
+            onWorkspace = { edge, thickness, showTarget, split, ratio, revision ->
+                providerPane.ifComponentForeground(entry) {
+                    if (current() && dashboard) applyEdgeWorkspace(edge, providerPane.viewportPixels(thickness,
+                        edge == ProfileContract.EDGE_LEFT || edge == ProfileContract.EDGE_RIGHT),
+                        showTarget, split, ratio, revision)
+                }
+            }, onWorkspaceStatus = { workspaceObservation?.let { Bundle(it) } },
+            onCatalogWorkspace = { edge, thickness, ratio, leading, revision ->
+                providerPane.ifComponentForeground(entry) {
+                    if (current() && dashboard && !splitEnabled && pane.requestedPackage() != null)
+                        applyEdgeWorkspace(edge, providerPane.viewportPixels(thickness,
+                            edge == ProfileContract.EDGE_LEFT || edge == ProfileContract.EDGE_RIGHT),
+                            true, false, ratio, revision, leading)
+                }
+            }, onCatalog = {
                 providerPane.ifComponentForeground(entry) {
                     if (current() && (!dashboard || profileExposed)) { if (dashboard) showTarget(); pane.home() }
                 }
@@ -701,6 +732,8 @@ class AndroidDesktopActivity : Activity() {
 
     private fun revokePanel() {
         panelSession?.revoke()
+        resetEdgeWorkspace()
+        lastWorkspaceRevision = 0L
         clearSplit()
         panelSession = null
         panelPlaced = false
@@ -787,6 +820,7 @@ class AndroidDesktopActivity : Activity() {
         if (splitEnabled && focusedPane == ProfileContract.PANE_SECOND) secondPane else pane
 
     private fun clearSplit() {
+        workspaceObservation = null
         splitObservationRevision.incrementAndGet()
         splitEnabled = false
         focusedPane = ProfileContract.PANE_FIRST
@@ -831,6 +865,7 @@ class AndroidDesktopActivity : Activity() {
         targetVisible = false
         profileExposed = false
         dockHeightPx = null
+        resetEdgeWorkspace()
         musicPane.view.visibility = View.VISIBLE
         panelButton.visibility = View.GONE
         layoutDashboard()
@@ -854,11 +889,28 @@ class AndroidDesktopActivity : Activity() {
     // The author owns its entire screen, including the bottom bar. Android draws the
     // second real task over just the map rectangle. Changing Z order keeps both leases alive.
     private fun layoutDashboard() {
+        workspaceObservation = null
         if (!dashboard) return
         if (!targetVisible) targetGuidance.show(false)
         val width = workspace.width
         val height = workspace.height
         if (width <= 0 || height <= 0) return
+        val request = edgeWorkspace
+        if (request != null) {
+            val geometry = request.measure(width, height, dp(96))
+            if (geometry != null && (catalogFirst == null ||
+                    catalogPlan(geometry, request.ratio, requireNotNull(catalogFirst)) != null)) {
+                layoutEdgeWorkspace(geometry)
+                workspace.post { observeWorkspaceBounds() }
+                return
+            }
+            // Keep the owned control surface visible. Never silently claim the request applied.
+            resetEdgeWorkspace()
+            clearSplit()
+            targetVisible = false
+            musicVisible = false
+            dockHeightPx = dp(48)
+        }
         val split = if (splitEnabled) SplitViewport.measure(width, height, dockHeightPx ?: dp(39), dp(96), splitRatio) else null
         if (splitEnabled && (split == null || split.dock.height == 0)) clearSplit()
         if (splitEnabled && split != null) {
@@ -895,6 +947,119 @@ class AndroidDesktopActivity : Activity() {
         appsWindow.importantForAccessibility = if (targetVisible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
             else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         updateTargetGuidance()
+    }
+
+    private fun resetEdgeWorkspace() {
+        val wasEdge = edgeWorkspace != null
+        edgeWorkspace = null
+        catalogFirst = null
+        workspaceObservation = null
+        if (wasEdge) {
+            if (::appsWindow.isInitialized) appsWindow.layoutParams = FrameLayout.LayoutParams(-1, -1)
+            if (::pane.isInitialized) pane.view.layoutParams = FrameLayout.LayoutParams(-1, -1)
+        }
+    }
+
+    private fun applyEdgeWorkspace(edge: Int, thickness: Int, showTarget: Boolean,
+        split: Boolean, ratio: Int, revision: Long, catalog: Boolean? = null) {
+        if (revision <= lastWorkspaceRevision) return
+        lastWorkspaceRevision = revision
+        workspaceObservation = null
+        val request = EdgeWorkspaceRequest.fromWire(edge, thickness, ratio, revision) ?: return
+        val geometry = request.measure(workspace.width, workspace.height, dp(96)) ?: return
+        if (catalog != null && (split || !showTarget || pane.requestedPackage() == null ||
+                catalogPlan(geometry, ratio, catalog) == null)) return
+        if (splitEnabled && !split) clearSplit()
+        splitObservationRevision.incrementAndGet()
+        splitEnabled = split
+        splitRatio = ratio
+        musicVisible = false
+        musicOnRight = false
+        targetVisible = showTarget
+        dockHeightPx = thickness
+        edgeWorkspace = request
+        catalogFirst = catalog
+        menu.visibility = View.GONE
+        layoutDashboard()
+    }
+
+    private fun placeWorkspaceView(view: View, rect: WorkspaceBounds.Rect) {
+        val old = view.layoutParams as FrameLayout.LayoutParams
+        val gravity = Gravity.TOP or Gravity.LEFT
+        if (old.width != rect.width() || old.height != rect.height() || old.gravity != gravity ||
+            old.leftMargin != rect.left() || old.topMargin != rect.top()) {
+            view.layoutParams = FrameLayout.LayoutParams(rect.width(), rect.height(), gravity).apply {
+                leftMargin = rect.left(); topMargin = rect.top()
+            }
+        }
+    }
+
+    private fun relativeToContent(rect: WorkspaceBounds.Rect, content: WorkspaceBounds.Rect) =
+        WorkspaceBounds.Rect(rect.left() - content.left(), rect.top() - content.top(), rect.width(), rect.height())
+
+    private fun catalogPlan(geometry: WorkspaceBounds.Layout, ratio: Int, leading: Boolean): CatalogWorkspace.Plan? =
+        CatalogWorkspace.measure(geometry.content(), ratio, leading,
+            ProfileContract.CATALOG_MIN_PANE_PX, ProfileContract.CATALOG_MIN_PANE_PX)
+
+    private fun activeCatalogPlan(geometry: WorkspaceBounds.Layout): CatalogWorkspace.Plan? =
+        catalogFirst?.let { catalogPlan(geometry, requireNotNull(edgeWorkspace).ratio, it) }
+
+    private fun layoutEdgeWorkspace(geometry: WorkspaceBounds.Layout) {
+        profileExposed = true
+        val content = activeCatalogPlan(geometry)?.app() ?: geometry.content()
+        placeWorkspaceView(appsWindow, content)
+        if (splitEnabled) {
+            placeWorkspaceView(pane.view, relativeToContent(geometry.first(), content))
+            placeWorkspaceView(secondPane.view, relativeToContent(geometry.second(), content))
+            secondPane.view.visibility = View.VISIBLE
+        } else {
+            placeWorkspaceView(pane.view, WorkspaceBounds.Rect(0, 0, content.width(), content.height()))
+            secondPane.view.visibility = View.GONE
+        }
+        val front = if (targetVisible) appsWindow else musicPane.view
+        if (workspace.getChildAt(workspace.childCount - 1) !== front) front.bringToFront()
+        appsWindow.importantForAccessibility = if (targetVisible) View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            else View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        updateTargetGuidance()
+    }
+
+    /** Runs on the UI thread after layout. Never read View fields from a Binder thread. */
+    private fun observeWorkspaceBounds() {
+        val request = edgeWorkspace ?: return
+        workspaceObservation = null
+        if (!dashboard || !visible || !panelPlaced || isDestroyed || !ownsDisplay() ||
+            !workspace.isShown || menu.isShown || workspace.isLayoutRequested ||
+            appsWindow.isLayoutRequested || pane.view.isLayoutRequested ||
+            (splitEnabled && secondPane.view.isLayoutRequested)) return
+        val geometry = request.measure(workspace.width, workspace.height, dp(96)) ?: return
+        val catalog = activeCatalogPlan(geometry)
+        if (catalogFirst != null && catalog == null) return
+        val content = catalog?.app() ?: geometry.content()
+        fun actual(view: View) = WorkspaceBounds.Rect(view.left, view.top, view.width, view.height)
+        val first = if (splitEnabled) geometry.first() else content
+        if (actual(appsWindow) != content || actual(pane.view) != relativeToContent(first, content)) return
+        val second = if (splitEnabled) geometry.second() else null
+        if (second != null && (secondPane.view.visibility != View.VISIBLE ||
+                actual(secondPane.view) != relativeToContent(second, content))) return
+        if (second == null && secondPane.view.visibility != View.GONE) return
+        val front = if (targetVisible) appsWindow else musicPane.view
+        if (workspace.getChildAt(workspace.childCount - 1) !== front) return
+        fun wire(rect: WorkspaceBounds.Rect) = intArrayOf(rect.left(), rect.top(), rect.width(), rect.height())
+        workspaceObservation = Bundle().apply {
+            putLong(ProfileContract.WORKSPACE_REVISION, request.revision)
+            putInt(ProfileContract.WORKSPACE_EDGE, request.edge)
+            putIntArray(ProfileContract.WORKSPACE_DOCK, wire(geometry.dock()))
+            putIntArray(ProfileContract.WORKSPACE_CONTENT, wire(geometry.content()))
+            putBoolean(ProfileContract.WORKSPACE_CATALOG, catalog != null)
+            if (catalog != null) {
+                putIntArray(ProfileContract.WORKSPACE_CATALOG_BOUNDS, wire(catalog.catalog()))
+                putBoolean(ProfileContract.WORKSPACE_CATALOG_FIRST, requireNotNull(catalogFirst))
+            }
+            putIntArray(ProfileContract.WORKSPACE_FIRST, wire(first))
+            if (second != null) putIntArray(ProfileContract.WORKSPACE_SECOND, wire(second))
+            putBoolean(ProfileContract.WORKSPACE_VISIBLE, targetVisible)
+            putBoolean(ProfileContract.WORKSPACE_SPLIT, splitEnabled)
+        }
     }
 
     private fun updateTargetGuidance() {

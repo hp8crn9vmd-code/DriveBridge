@@ -20,3 +20,73 @@ The HeadSwap DeX protocol client is a new implementation against the scrcpy 4.1
 protocol. No LocalDex application code was copied. Its public technical report
 informed the per-display freeform workaround for One UI 8.5/9:
 https://github.com/sam1am/localdex/blob/main/docs/TECHNICAL.md
+
+Resolved third-party runtime dependencies (DB-P01):
+
+SPAKE2-Java 1.1.1 (com.github.Flyfish233:spake2-java).
+Copyright 2021 Muntashir Al-Islam; modified by Flyfish233.
+Upstream: https://github.com/Flyfish233/spake2-java
+Version source tag: https://github.com/Flyfish233/spake2-java/tree/1.1.1
+Tag commit: 809ad7aa731f475c07763b1ad2c165ae192dfb5f
+License: GNU GPL version 3; see SPAKE2-JAVA-LICENSE.txt.
+Upstream credits: EdDSA-Java (CC0), BoringSSL SPAKE25519 (MIT),
+and portions of Curve25519-java (GPL-3.0); see the upstream README.
+
+Bouncy Castle Java 1.86 (bcpkix-jdk18on, bcprov-jdk18on, bcutil-jdk18on).
+Copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc.
+Upstream: https://github.com/bcgit/bc-java/tree/r1rv86
+Tag commit: eacda831fbe15b272933e40841d8b0827b556fae
+License: MIT; see BOUNCY-CASTLE-LICENSE.txt and module-specific notices.
+
+Kadb 2.1.5 source tag commit: 3d1c13e8df261cc4a2bb57b03aa8c392cb8386c3.
+
+Additional resolved runtime projects (pinned upstream license evidence):
+
+kotlinx.coroutines 1.11.0 — Apache-2.0 (upstream project license; Android, core, core-jvm and BOM coordinates).
+Source revision: https://github.com/Kotlin/kotlinx.coroutines/tree/8564f65764d3d05893cec026c6e94250e2b23874
+License: COROUTINES-LICENSE.txt.
+
+JSpecify 1.0.0 — Apache-2.0.
+Source revision: https://github.com/jspecify/jspecify/tree/b2a10e14bb81c1b7cb6e488c112fe55cb2218d7d
+License: JSPECIFY-LICENSE.txt.
+
+AndroidHiddenApiBypass 6.1 — Apache-2.0.
+Source revision: https://github.com/LSPosed/AndroidHiddenApiBypass/tree/71aaad4ce558530b4788da67d0e3d9bb3596e9d3
+License: HIDDENAPIBYPASS-LICENSE.txt.
+
+Curve25519-Elisabeth 0.1.0 — MIT, copyright (c) 2019 Jack Grigg.
+Source revision: https://github.com/cryptography-cafe/curve25519-elisabeth/tree/ae5e4b34d9ce3828a45ab0f7c2fbd3fad95405fa
+License: CURVE25519-ELISABETH-LICENSE.txt.
+
+Ed25519-Elisabeth 0.1.0 — MIT, copyright (c) 2019 Jack Grigg.
+Source revision: https://github.com/cryptography-cafe/ed25519-elisabeth/tree/88726844298cb42c6a37ed537bb3c387b15f246c
+License: ED25519-ELISABETH-LICENSE.txt.
+
+Okio 3.18.2 (okio and okio-jvm).
+Publication POM source: https://github.com/lysine-dev/okio/
+Release tag: parent-3.18.2; source revision: 9403a094ac98d5a6ba8bad4ec3301399796fad67.
+Copyright attribution: Square, Inc. and contributors; Apache-2.0, see OKIO-LICENSE.txt.
+
+Shizuku API 13.1.5 (aidl, api, provider, shared):
+All four archived publication POMs declare MIT and link RikkaApps/Shizuku-API.
+Version-5 server patch source reference: https://github.com/RikkaApps/Shizuku-API/commit/fc653fa67b73388be5643763d30a5b11fec2c7cb.
+Its LICENSE is identical to the bundled SHIZUKU-API-LICENSE.txt. Exact Maven binary-to-source revision remains unproven.
+
+Additional runtime licensing:
+
+Kotlin standard library 2.4.20 — JetBrains and contributors, Apache-2.0.
+Source: https://github.com/JetBrains/kotlin/tree/890ac1d94fdb80eb85f0eeb5be5e4352df987b2f
+Primary license: KOTLIN-LICENSE.txt. Upstream third-party license exceptions apply where relevant.
+
+JetBrains Annotations 23.0.0 — Apache-2.0; source release 5d06c0c48e0a4fe44b2bc0d5d3e8b113c7a57de2.
+See JETBRAINS-ANNOTATIONS-LICENSE.txt.
+
+Guava listenablefuture 1.0 — Apache-2.0 inherited from parent 26.0-android (confirmed in earlier CI).
+Parent source reference: https://github.com/google/guava/tree/bbf9295088d668c06e573cea03f01375985c1814
+See GUAVA-LICENSE.txt. Exact child binary/source linkage remains unproven.
+
+AndroidX — Android Open Source Project and contributors; twelve resolved coordinates declare Apache-2.0.
+Project license reference: https://github.com/androidx/androidx/blob/21b5cef228daeaf5bed72ac8fbe18e870f59be59/LICENSE.txt
+See ANDROIDX-LICENSE.txt. This reference is a project-level license, not the twelve exact historical release revisions.
+
+DriveBridge project GPLv3: ../licenses/DRIVEBRIDGE-LICENSE.txt.

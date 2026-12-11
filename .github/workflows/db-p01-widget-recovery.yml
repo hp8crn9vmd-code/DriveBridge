@@ -1,0 +1,115 @@
+name: DB-P01 isolated widget recovery
+on:
+  push:
+    branches: [audit/db-p01-widget-recovery]
+    paths:
+      - '.github/workflows/db-p01-widget-recovery.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: db-p01-widget-recovery
+  cancel-in-progress: false
+jobs:
+  widgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: '10'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 3cda859d65038176aad6747e3aa6dd3013bd307d
+          path: independent-launcher
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: db-p01-strict-paired-evidence
+          run-id: 47905255680
+          github-token: ${{ github.token }}
+          path: previous-evidence
+      - name: Verify prior candidate inputs and SDK parity
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-evidence
+          grep -Fx '85691bd2561162abb8bb7123cadcb982f8e5fce9' previous-evidence/host-sha.txt
+          grep -Fx '3cda859d65038176aad6747e3aa6dd3013bd307d' previous-evidence/launcher-sha.txt
+          test "$(git -C independent-launcher rev-parse HEAD)" = '3cda859d65038176aad6747e3aa6dd3013bd307d'
+          printf '%s\n' '848ee813ec501143597fd27928a1de2f88369d3fb317d79308a8393821d76663  previous-evidence/host-verification-metadata.xml' '9c292754deab5aeaa09af2f48b9a46533b385274b7c3e3b83c703b2dfbdcc97c  previous-evidence/launcher-verification-metadata.xml' '16855bfec22a083b7c213d1e0ae9cd9a6b0fa931fe462349d1d6e0fdcbc412e8  previous-evidence/published-consistency-report.json' | sha256sum -c -
+          python3 tools/qa/check-reviewed-dependency-metadata.py previous-evidence/host-verification-metadata.xml previous-evidence/launcher-verification-metadata.xml previous-evidence/published-consistency-report.json | tee recovery-evidence/checksum-consistency.txt
+          test ! -e independent-launcher/gradle/verification-metadata.xml
+          python3 tools/qa/extend-reviewed-launcher-metadata.py previous-evidence/host-verification-metadata.xml previous-evidence/launcher-verification-metadata.xml previous-evidence/published-consistency-report.json recovery-evidence/launcher-verification-metadata.xml recovery-evidence/extended-consistency-report.json | tee recovery-evidence/metadata-extension.txt
+          install -m 644 recovery-evidence/launcher-verification-metadata.xml independent-launcher/gradle/verification-metadata.xml
+          sha256sum recovery-evidence/launcher-verification-metadata.xml recovery-evidence/extended-consistency-report.json > recovery-evidence/extended-inputs-sha256.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  independent-launcher/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' independent-launcher/gradle/wrapper/gradle-wrapper.properties
+          diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
+          git -C independent-launcher rev-parse HEAD > recovery-evidence/launcher-sha.txt
+          git rev-parse HEAD > recovery-evidence/harness-sha.txt
+          cp previous-evidence/test-apk-sha256.txt recovery-evidence/prior-apk-sha256.txt
+      - name: Validate exact SystemUI selector against prior failure
+        run: |
+          python3 -m py_compile tools/qa/db-p01-widget-recovery.py
+          python3 - <<'PY'
+          import ast, re, xml.etree.ElementTree as ET
+          from pathlib import Path
+          src = ast.parse(Path('tools/qa/db-p01-widget-recovery.py').read_text())
+          node = next(x for x in src.body if isinstance(x, ast.FunctionDef) and x.name == 'immersive_button')
+          ns = {'re': re}
+          exec(compile(ast.Module(body=[node], type_ignores=[]), '<selector>', 'exec'), ns)
+          select = ns['immersive_button']
+          nodes = list(ET.parse('previous-evidence/widgets/failure-ui.xml').getroot().iter('node'))
+          assert select(nodes) == [845, 166, 916, 214]
+          assert select([]) is None
+          assert select([ET.Element('node', {'package':'unrelated','resource-id':'com.android.systemui:id/ok'})]) is None
+          print('PASS: exact archived overlay and negative controls')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install exact previously used SDK platform
+        run: |
+          set -euo pipefail
+          PLAT=$(cat previous-evidence/split/compile-platform.txt)
+          case "$PLAT" in platforms\;android-37*) ;; *) exit 1;; esac
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          "$SDKM" --install "$PLAT"
+      - name: Strict rebuild of unchanged Launcher source only
+        working-directory: independent-launcher
+        run: ./gradlew --no-daemon --dependency-verification strict :app:assembleDebug
+      - name: Record rebuilt APK and install recovery harness
+        run: |
+          sha256sum independent-launcher/app/build/outputs/apk/debug/app-debug.apk | tee recovery-evidence/rebuilt-apk-sha256.txt
+          cp tools/qa/db-p01-widget-recovery.py independent-launcher/tools/qa/widget-runtime-recovery.py
+          sha256sum tools/qa/db-p01-widget-recovery.py > recovery-evidence/harness-file-sha256.txt
+      - name: Run standalone widget regression
+        timeout-minutes: 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          emulator-boot-timeout: 300
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: cd independent-launcher && timeout --kill-after=10s 180s python3 -u tools/qa/widget-runtime-recovery.py
+      - name: Preserve evidence
+        if: always()
+        run: |
+          mkdir -p recovery-evidence
+          if [ -d independent-launcher/build/reports/dependency-verification ]; then cp -a independent-launcher/build/reports/dependency-verification recovery-evidence/; fi
+          if [ -d independent-launcher/widget-runtime-evidence ]; then cp -a independent-launcher/widget-runtime-evidence/. recovery-evidence/; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p01-widget-recovery-evidence
+          path: recovery-evidence/

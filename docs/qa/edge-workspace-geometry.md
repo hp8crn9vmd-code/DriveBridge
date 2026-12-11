@@ -1,0 +1,3 @@
+# Edge-aware workspace geometry
+
+The exact same pure Java WorkspaceBounds implementation is vendored in the host and Launcher SDK. Geometry uses owned projection coordinates, supports all four dock edges and constrains dock thickness and minimum pane size. The 700-case property matrix checks partition area, overlap and bounds. The existing runtime still negotiates only the legacy bottom dock; this change does not expose unsupported edge settings. The host legacy split calculation delegates to the new shared implementation with BOTTOM, preserving the previous ABI, placement, ownership checks and input routing. Next stage: additive capability negotiation, applied bounds, and runtime evidence before enabling alternate edges.

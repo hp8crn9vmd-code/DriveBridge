@@ -13,19 +13,11 @@ internal object SplitViewport {
      * The divider is a fraction of the available axis, not a fraction of the whole display. */
     fun measure(width: Int, height: Int, dockHeight: Int, maximumDockHeight: Int,
         dividerPermille: Int): Layout? {
-        if (width !in MIN_PANE..3840 || height !in MIN_PANE..2160 ||
-            maximumDockHeight < 0 || dockHeight < 0 || dividerPermille !in MIN_RATIO..MAX_RATIO) return null
-        val dock = dockHeight.coerceAtMost(minOf(maximumDockHeight, height / 5))
-        val contentHeight = height - dock
-        val horizontal = width >= contentHeight
-        val axis = if (horizontal) width else contentHeight
-        val cross = if (horizontal) contentHeight else width
-        if (axis < MIN_PANE * 2 || cross < MIN_PANE) return null
-        val firstSize = (axis.toLong() * dividerPermille / 1000).toInt().coerceIn(MIN_PANE, axis - MIN_PANE)
-        val secondSize = axis - firstSize
-        val first = if (horizontal) Bounds(0, 0, firstSize, contentHeight) else Bounds(0, 0, width, firstSize)
-        val second = if (horizontal) Bounds(firstSize, 0, secondSize, contentHeight)
-            else Bounds(0, firstSize, width, secondSize)
-        return Layout(first, second, Bounds(0, contentHeight, width, dock), horizontal)
+        val layout = com.headswap.desk.component.api.WorkspaceBounds.measure(width, height,
+            com.headswap.desk.component.api.WorkspaceBounds.Edge.BOTTOM, dockHeight, maximumDockHeight, dividerPermille)
+            ?: return null
+        fun bounds(rect: com.headswap.desk.component.api.WorkspaceBounds.Rect) =
+            Bounds(rect.left(), rect.top(), rect.width(), rect.height())
+        return Layout(bounds(layout.first()), bounds(layout.second()), bounds(layout.dock()), layout.horizontal())
     }
 }
