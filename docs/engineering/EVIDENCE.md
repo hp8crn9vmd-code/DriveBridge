@@ -2054,3 +2054,17 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1520, 0 failu
 **Limitations**
 - No receiver that advertises `VOICE_MIC=2` has been observed in this repository's evidence.
 - `VOICE_MIC=1` (phone microphone in Baidu) still lets car mode ask the head unit.
+
+## EV-208 — DB-P08: interim acceptance review (2026-12-11)
+
+Branch `docs/db-p08-interim-review` from main 45ae498 (PR 67 merged, EV-207). Documentation only.
+
+**What was added.** An interim acceptance review in `DB-P08_AUDIO_CALLS_PREFLIGHT.md`. It checks the issue 10 criteria and the plan items in section 07 against EV-205 to EV-207 and the earlier audio evidence.
+
+**Findings recorded**
+- On the desktop path, media, navigation and assistant are captured into one MEDIA channel. Separation exists only on the Android Auto path.
+- There is no desktop focus or ducking logic.
+- There are no on-screen call accept/reject controls and no call overlay.
+- The `VOICE_MIC=0` semantics are an open owner question.
+
+**Status.** No audio value has been measured for this build. DB-P08 stays IN_PROGRESS.

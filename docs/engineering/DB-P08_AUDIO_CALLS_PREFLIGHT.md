@@ -58,3 +58,39 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    So `0` is not treated as "no microphone" without the owner's decision and receiver evidence.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.
+
+## Interim acceptance review (2026-12-11, EV-208)
+
+This is not a completion claim. The phase stays IN_PROGRESS. No audio value has been measured in this phase, and no emulator or receiver run was made, per the owner decision.
+
+| Issue #10 criterion | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Reviewed against the canonical plan | Partial | Scope section above; plan items are mapped below | Owner review |
+| Non-silent audio | Instrumented, not measured | Non-silent share per captured buffer (EV-205). Isolated route playback on API34, 20/20 (EV-112), was an earlier build | B08/B09 non-silent scenarios in the release-candidate batch; receiver playback needs a head unit |
+| A/V sync | Instrumented, not measured | PCM held to the video timeline: age at hand-off and stale share (EV-205); receiver trim (`ReceiverAudioCalibration`) | Values from runs; lip sync at the receiver needs a head unit |
+| Interruptions and recovery | Instrumented, not measured | Outage count and recovery time (EV-206). Delphi call pause and resume are unit-tested (`AaBridgeTest`) | Values from runs; call interruption on other receivers |
+| Permissions and unsupported paths | Partial | Capture needs every opt-in and the delegated permissions (`DesktopAudioPolicyTest`). A Bluetooth audio request stops USB audio. A receiver with `VOICE_MIC=2` is not asked to record (EV-207). Call state needs READ_PHONE_STATE | `VOICE_MIC=0` semantics (owner question, step 3) |
+| OEM audio and safety priority | Partial | Delphi call handling; the Bluetooth route request is honoured | No other receiver's call or priority behaviour is verified |
+| Commits, runs, results and limitations recorded | Met so far | EV-205 to EV-208 | Launcher tracker at the next sync |
+
+Plan items for the audio and call engines (section 07):
+
+| Plan item | State |
+| --- | --- |
+| Measured routing | Route isolation on an emulator (EV-112, earlier build). Routing is not measured on this build |
+| Media and navigation separation where supported | Android Auto path: separate MEDIA and TTS channels. **Desktop path: media, navigation and assistant are captured into one MEDIA channel**, so they are not separated there |
+| Audio focus and ducking | No desktop-path focus or ducking logic. Android's own focus applies between phone apps. Not covered |
+| A/V sync, interruptions, recovery | Instrumented (EV-205, EV-206); no values |
+| Microphone capability | Gated on `VOICE_MIC=2` (EV-207); the desktop path has no microphone |
+| Authorized call state and supported accept/reject controls | Telephony call state with permission. On Delphi, steering-wheel seek during a call answers or hangs up (`AaBridgeTest.seekKeysAnswerCall`). There are no on-screen accept/reject controls |
+| Minimal call overlay without loss of workspace | Not implemented |
+| Respect dialer, telecom and notification roles | The app takes no dialer or telecom role and reads no phone numbers |
+
+Not measured anywhere yet: audio age, stale share, non-silent share, outage recovery time and receiver playback for this build.
+
+Open items, in order:
+1. Owner decision on `VOICE_MIC=0`.
+2. Desktop media and navigation separation, if the receiver's TTS channel is to be used.
+3. Call overlay and controls.
+4. Focus and ducking.
+5. B08 and B09 runs in the release-candidate batch.
