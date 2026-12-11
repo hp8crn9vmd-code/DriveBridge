@@ -1,25 +1,8 @@
 package com.headswap.desk.shared;
 
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashSet;
-import java.util.Set;
-
 /** Geometry of a child display rendered into a HeadSwap window on the head unit. */
 public final class DesktopRenderPolicy {
     private DesktopRenderPolicy() {}
-
-    public static final Set<String> DEFAULT_PACKAGES = Collections.unmodifiableSet(new LinkedHashSet<>(
-            Arrays.asList("ru.yandex.yandexmaps", "ru.yandex.yandexnavi")));
-
-    public static boolean isMap(String pkg) {
-        return DEFAULT_PACKAGES.contains(pkg);
-    }
-
-    /** Legacy two-map switch on hosts without a package-specific configuration endpoint. */
-    public static int[] geometry(String pkg, int width, int height, int parentDpi, boolean compactMapSymbols) {
-        return geometry(width, height, parentDpi, compactMapSymbols && isMap(pkg));
-    }
 
     /** Buffer width, buffer height and Android logical density for an already resolved selection. */
     public static int[] geometry(int width, int height, int parentDpi, boolean correctThisPackage) {

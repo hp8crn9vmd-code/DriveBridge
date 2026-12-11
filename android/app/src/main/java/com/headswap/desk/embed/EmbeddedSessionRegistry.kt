@@ -105,8 +105,8 @@ internal object EmbeddedSessionRegistry {
     fun renderConfig(parentId: Int, ownDesktop: Boolean, packageName: String? = null): IntArray = synchronized(lock) {
         val active = checkNotNull(parent) { "Desktop is not ready yet" }
         EmbeddedGatewayPolicy.requireParent(active.mode, parentId, active.displayId, ownDesktop)
-        // Older companions have one flag for both maps. Never turn on a package the user removed.
-        val corrected = if (packageName == null) active.correctedPackages.containsAll(DesktopRenderPolicy.DEFAULT_PACKAGES)
+        // Older companions ask once without a package; no application is corrected by name.
+        val corrected = if (packageName == null) false
             else {
                 EmbeddedDisplayPolicy.requirePackage(packageName)
                 packageName in active.correctedPackages

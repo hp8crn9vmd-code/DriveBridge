@@ -194,7 +194,7 @@ internal object DesktopSettingsProbe {
             AaPrefs(context).metaNavi = true
             AaPrefs(context).metaNaviStreetNames = false
             prefs.compactMapSymbols = true
-            prefs.dpiCorrectionPackages = com.headswap.desk.shared.DesktopRenderPolicy.DEFAULT_PACKAGES
+            prefs.dpiCorrectionPackages = setOf("example.maps", "example.navigation")
             activity = test.startActivitySync(Intent(Intent.ACTION_MAIN).setClass(context, DexSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             var root = activity.window.decorView
             onUi(test) { root.button("Settings").performClick() }
@@ -273,7 +273,7 @@ internal object DesktopSettingsProbe {
                 check(!AaPrefs(context).metaNavi && prefs.phoneScreenMode == PhoneIdleMode.CURTAIN && prefs.phoneTimerEnabled)
                 check(AaPrefs(context).metaNaviStreetNames)
                 check(prefs.phoneIdleTimeout == PhoneIdleTimeout.SYSTEM && prefs.desktopPanelControl)
-                check(prefs.dpiCorrectionPackages == setOf("ru.yandex.yandexmaps", "com.android.settings"))
+                check(prefs.dpiCorrectionPackages == setOf("example.maps", "com.android.settings"))
                 val listenerAccess = test.addMonitor(IntentFilter(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS), null, true)
                 try {
                     root.navigation("HeadSwap notification access").performClick()
@@ -591,9 +591,9 @@ internal object DesktopSettingsProbe {
                 check(!prefs.compactMapSymbols)
                 toggle.performClick()
                 check(prefs.compactMapSymbols)
-                val nav = view.nodes().filterIsInstance<TextView>().first { it.text == "ru.yandex.yandexnavi" }
+                val nav = view.nodes().filterIsInstance<TextView>().first { it.text == "example.navigation" }
                 ((nav.parent.parent as View).nodes().filterIsInstance<android.widget.ImageButton>().first()).performClick()
-                check(prefs.dpiCorrectionPackages == setOf("ru.yandex.yandexmaps"))
+                check(prefs.dpiCorrectionPackages == setOf("example.maps"))
                 view.button("Add application").performClick()
                 val dialog = android.view.inspector.WindowInspector.getGlobalWindowViews().last {
                     it.nodes().any { node -> node is android.widget.EditText && node.hint == "Search by name or package" }
@@ -602,7 +602,7 @@ internal object DesktopSettingsProbe {
                 val list = dialog.nodes().filterIsInstance<android.widget.ListView>().first()
                 val index = (0 until list.count).first { list.getItemAtPosition(it).toString().endsWith("\ncom.android.settings") }
                 list.performItemClick(null, index, list.getItemIdAtPosition(index))
-                check(DexPrefs(page).dpiCorrectionPackages == setOf("ru.yandex.yandexmaps", "com.android.settings"))
+                check(DexPrefs(page).dpiCorrectionPackages == setOf("example.maps", "com.android.settings"))
             }
         } finally { onUi(test) { page.finish() }; test.waitForIdleSync() }
     }
