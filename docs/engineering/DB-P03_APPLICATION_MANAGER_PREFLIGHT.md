@@ -25,7 +25,7 @@ Acceptance (issue #5):
 | Launch into a pane or child display | `desktop/DesktopAppPane.kt`, `embed/EmbeddedSessionRegistry.kt`, `dex/DexUserService.launchChildApp` | Explicit-component launch on an owned display; placement watched until a deadline |
 | Task identity | `dex/FrameworkTaskIdentityPolicy.kt`, `FrameworkTaskIdentityReader.kt` | Display, user and task id from the framework prefix only; anything else is unknown |
 | Voice entry | `dex/DesktopAssistant.kt` | Step 1 below |
-| Timing | DB-P02 telemetry schema has `APP_FIRST_FRAME` | Not wired |
+| Timing | DB-P02 telemetry `APP_*` metrics | Wired for panes (EV-178) |
 
 ## Steps
 
@@ -35,6 +35,18 @@ Acceptance (issue #5):
    - The existing task-reuse and display-ownership rules are unchanged.
    - The four hardcoded Yandex packages and the Alice message are removed (AGENTS.md owner scope).
 2. **App state model (EV-177, `desktop/AppLifecycle.kt`).** A pure lifecycle state machine per app on an owned display, fed only by observable events (launch request, task placement on the owned display, first frame, task removed or moved to a foreign display, failure). It has unit tests for every transition and for an unknown identity.
-3. **Stage timing.** Wire `APP_FIRST_FRAME` and the request → placement → first-frame stages into the DB-P02 telemetry, behind the same off-by-default switch.
+3. **Stage timing (EV-178).** `desktop/PaneLifecycleFeed.kt` feeds each desktop pane's lifecycle from the existing paths.
+   - Request: the start of a pane launch. A retry of the same launch is ignored.
+   - Placement: the app's task is observed on the pane's owned display. This is watched only by the dashboard, notification and component paths.
+   - First frame: the first frame on the pane's surface after placement. Earlier frames (previous content or an empty surface) never count.
+   - Failures: start rejected, placement timeout, or placement lost.
+   - Close: home, close, or the child display released.
+
+   Ended launches are recorded behind the off-by-default switch as `APP_FIRST_FRAME` (cold), `APP_FIRST_FRAME_WARM`, `APP_TASK_PLACEMENT` and `APP_LAUNCH_FAILED` (0/1 per ended launch). Unmeasured by design:
+   - the panel and plain launch paths, which have no placement watch;
+   - launches abandoned by the user;
+   - child displays outside panes.
+
+   A warm relaunch of an app that is still drawing reports its next frame.
 4. **Switching continuity.** Show that navigation, media and calls continue when switching between five apps (B03) and with two live apps (B04), on the emulator and then on a device.
 5. **Acceptance review** against issue #5.

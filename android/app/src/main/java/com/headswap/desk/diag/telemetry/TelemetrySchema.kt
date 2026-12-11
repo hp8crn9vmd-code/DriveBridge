@@ -61,7 +61,17 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     PROCESS_PSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
     PROCESS_RSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
     PROCESS_CPU_TIME(MetricUnit.NANOSECONDS, Stage.PROCESS),
+    /**
+     * Cold launch in a desktop pane: launch request to the first frame drawn on the pane after the
+     * app's task was observed on the owned display (DB-P03). Not touch-to-photon.
+     */
     APP_FIRST_FRAME(MetricUnit.NANOSECONDS, Stage.APP),
+    /** As [APP_FIRST_FRAME] for a warm launch: the app's task was already in the pane at request. */
+    APP_FIRST_FRAME_WARM(MetricUnit.NANOSECONDS, Stage.APP),
+    /** Cold launch request to the app's task observed on the owned display. */
+    APP_TASK_PLACEMENT(MetricUnit.NANOSECONDS, Stage.APP),
+    /** One observation per ended launch attempt: 0 completed, 1 failed (rejected, timed out or lost). */
+    APP_LAUNCH_FAILED(MetricUnit.COUNT, Stage.APP),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP }

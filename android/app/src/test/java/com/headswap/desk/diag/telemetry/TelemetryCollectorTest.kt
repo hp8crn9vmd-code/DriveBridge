@@ -212,4 +212,21 @@ class TelemetryCollectorTest {
         assertEquals(SummaryStatus.UNAVAILABLE, rss.status)
         assertEquals(UnavailableReason.NOT_SUPPORTED, rss.unavailable)
     }
+
+    @Test fun appLaunchSeparatesColdWarmAndFailures() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        c.appLaunch(1, warm = false, placementNs = 5, firstFrameNs = 9, failed = false) // No session: ignored.
+        val owner = Any()
+        c.sessionStarted(owner, 10)
+        c.appLaunch(20, warm = false, placementNs = 300, firstFrameNs = 600, failed = false)
+        c.appLaunch(30, warm = true, placementNs = null, firstFrameNs = 20, failed = false)
+        c.appLaunch(40, warm = false, placementNs = null, firstFrameNs = null, failed = true)
+        c.sessionEnded(owner, 50)
+        assertEquals(600L, of(Metric.APP_FIRST_FRAME).single().max)
+        assertEquals(20L, of(Metric.APP_FIRST_FRAME_WARM).single().max)
+        assertEquals(1L, of(Metric.APP_TASK_PLACEMENT).single().count)
+        val failed = of(Metric.APP_LAUNCH_FAILED).single()
+        assertEquals(3L, failed.count); assertEquals(1L, failed.sum)
+    }
 }

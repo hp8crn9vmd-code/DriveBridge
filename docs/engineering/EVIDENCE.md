@@ -1180,3 +1180,32 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1492, 0 failu
 
 Next, step 3: feed the model from the existing pane and child-display launch and placement paths, and wire `APP_FIRST_FRAME` and the stage timings into the DB-P02 telemetry behind the off-by-default switch.
 
+## EV-178 — DB-P03 pane launch stages wired to lifecycle and telemetry (2026-12-11)
+
+Branch `feat/db-p03-lifecycle-runtime` from main 0256136 (PRs 35 and 36 merged, EV-176, EV-177), code commit 9e96974. Step 3 of [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md), which lists the exact definitions and what is unmeasured by design.
+
+Code:
+- `desktop/PaneLifecycleFeed.kt` (thread-safe) feeds an `AppLifecycle` per `DesktopAppPane`:
+  - request: launch start;
+  - placement: observed on the owned display by the dashboard, notification or component watch;
+  - first frame: the first `onSurfaceTextureUpdated` after placement;
+  - typed failures, guarded against stale launch serials;
+  - close: home, close, or child release.
+- The package name is held in memory only, to tell a relaunch from a different app, and is never recorded.
+- New metrics behind the off-by-default switch: `APP_FIRST_FRAME` (cold), `APP_FIRST_FRAME_WARM`, `APP_TASK_PLACEMENT` (cold), `APP_LAUNCH_FAILED` (0/1 per ended launch).
+- `AppLifecycle.placed` accepts an unknown task id.
+
+Tests:
+- `PaneLifecycleFeedTest` (5): frames before placement are not counted; warm relaunch of the same app and cold launch of another; one failure per launch, none after the app was shown; closing mid-launch reports nothing; a launch without a placement watch stays unmeasured.
+- `TelemetryCollectorTest` +1: cold, warm and failure separation.
+- A local mutation check (counting frames before placement) made 2 tests fail; the source was restored. A first restore attempt used the wrong backup path, which was caught by inspection and corrected before the build.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1498, 0 failures, 28 skipped.
+
+Regression on an emulator:
+- The DB-P01 paired workflow was triggered on this branch only by a temporary trigger edit, reverted before review.
+- [Run 48789732246](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48789732246): SUCCESS, 28/28 steps, all four instrumentation runs RESULT_OK.
+- Split and reconnect, catalog resize on a clean API 36 emulator, and the standalone widget regression (6 VERIFIED) passed. The 14 metadata negative controls and the 481-entry metadata gate also passed.
+- The display-owner diagnostic reports `ownershipVerdict=UNAVAILABLE`, which is diagnostic only and matches the DB-P01 baseline.
+
+Not measured: no recorded launch timing values yet, because the probes do not turn on the switch; device timings are part of the owner's test.
+

@@ -146,6 +146,25 @@ class TelemetryCollector(
         }
     }
 
+    /**
+     * One pane launch ended (DB-P03). [placementNs] and [firstFrameNs] are stage durations from
+     * the launch request; null when not observed. A failed launch records only the failure.
+     */
+    fun appLaunch(nowNs: Long, warm: Boolean, placementNs: Long?, firstFrameNs: Long?, failed: Boolean) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            session.record(Metric.APP_LAUNCH_FAILED, null, nowNs, if (failed) 1L else 0L)
+            if (!failed) {
+                if (placementNs != null && !warm) session.record(Metric.APP_TASK_PLACEMENT, null, nowNs, placementNs)
+                if (firstFrameNs != null) session.record(
+                    if (warm) Metric.APP_FIRST_FRAME_WARM else Metric.APP_FIRST_FRAME, null, nowNs, firstFrameNs)
+            }
+            publish(session.drain())
+        }
+    }
+
     /** Called with [lock] held, so batches reach [emit] in recording order. */
     private fun publish(out: List<MetricSummary>) {
         if (out.isNotEmpty()) emit(out)
