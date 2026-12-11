@@ -973,3 +973,14 @@ Post-merge check: host main `android/`, `sdk/`, `.github/` and `tools/` trees ar
 DB-P01 acceptance criteria (issue 3): reviewed against master plan revision 1.0 and approved by the owner; pinned commits with unit and paired emulator regression (EV-168); commits, runs, results and limitations recorded (EV-166 to EV-169); trackers updated. Items still recorded as open in the DB-P01 audit (EV line "Remaining" of the source publication review): applicable distribution/notice and installation-information review, and association of corresponding source with final signed binaries. These concern distribution of signed releases.
 
 Owner decision (2026-12-11): both items move explicitly to the DB-P14 release gate ([issue 13](https://github.com/hp8crn9vmd-code/DriveBridge/issues/13)); they must be completed before any signed stable release. With all four DB-P01 acceptance criteria met, DB-P01 is DONE for its stated scope: emulator-verified joint baseline on main. It is not physical vehicle, Android 12 or release approval. No release or signing performed.
+
+
+## EV-170 — DB-P02 version-1 telemetry schema and aggregation (pure code) (2026-12-11)
+
+Branch `feat/db-p02-telemetry-v1` from main 48bf705. Adds `diag/telemetry` (schema, session aggregation, codec) and `TelemetrySessionTest` (16 tests), implementing step 1 of the contract in [DB-P02_DIAGNOSTICS_PREFLIGHT.md](DB-P02_DIAGNOSTICS_PREFLIGHT.md). The code is not called from any runtime path yet, so app behaviour is unchanged.
+
+The tests cover the seven required cases: missing vs zero, session replacement, bounded memory, percentile definition, partial-window flush, invalid time order and privacy rejection (reflection check that the summary type has no text or collection field, and a format and key check of the encoded output). They also cover negative values, slot bounds and sum overflow. A local mutation check confirmed the tests detect a floor-rank percentile and a removed time-order check; the source was restored byte-identical.
+
+Local container build with the CI task list and `--dependency-verification strict`: SUCCESS. App unit tests 1457, 0 failures, 28 skipped (1441 before plus 16 new); SDK 18/18. Same environment as EV-166. No CI run, emulator, device or measurement. No metric value is reported by this entry.
+
+Next DB-P02 step: opt-in local export fixture, then integration at observed event boundaries with overhead measured against the unchanged baseline.
