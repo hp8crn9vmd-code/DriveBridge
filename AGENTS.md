@@ -12,3 +12,7 @@ Before any implementation, review the canonical [Master Engineering Plan](https:
 - Do not substitute a different plan, weaken acceptance gates or claim competitive superiority without owner approval and comparable evidence.
 
 Read [GOVERNANCE.md](docs/engineering/GOVERNANCE.md) for mandatory details.
+
+## Owner-approved scope
+
+Master Engineering Plan revision 1.0 (2026-12-07), DB-P01–DB-P14, is the sole active development plan. Independent Android guest/VM/ROM and PX parity expansion plans are withdrawn. Historical research, evidence, code and branches are retained but do not authorize further work outside the original plan.
