@@ -984,7 +984,8 @@ class AaBridgeCore(
     /** Decimator output: through the batch pacer on Delphi, directly to AA on other HUs. */
     private fun routeTouch(action: Int, x: Int, y: Int, px: Int, py: Int) {
         if (huVwCns2Delphi) {
-            touchPacer.onTouch(action, x, y, px, py)
+            // DB-P07: paced events may leave later or from another thread; their ingress is not measured.
+            com.headswap.desk.dex.InputIngress.receivedAt(null) { touchPacer.onTouch(action, x, y, px, py) }
             if (touchPacer.bursts == 1 && !touchPacerLogged) {
                 touchPacerLogged = true
                 log("BRIDGE touch: HU sends MOVE in batches, pacing evenly between batches (h425)", true)

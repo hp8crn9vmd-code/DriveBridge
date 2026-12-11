@@ -406,6 +406,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
         val token = generation
         if (stopping.get() || token == 0L || retiringGeneration == token || !firstFrame) return
         val arrivedNs = android.os.SystemClock.elapsedRealtimeNanos()
+        val receivedNs = InputIngress.current()
         val observedDepth = input.queue.size + 1
         try { inputMoves.submit(moveKey) {
             if (!stopping.get() && generation == token && retiringGeneration != token && firstFrame) {
@@ -417,7 +418,7 @@ class ShizukuDexConnector(context: Context, private val core: AaBridgeCore,
                     } finally {
                         // Record the remote call before any failure-triggered teardown work.
                         inputDiagnostics.completed(token, arrivedNs, startedNs,
-                            android.os.SystemClock.elapsedRealtimeNanos(), observedDepth, succeeded)
+                            android.os.SystemClock.elapsedRealtimeNanos(), observedDepth, succeeded, receivedNs)
                             ?.let { AppLog.i(it + " coalescedMoves=${inputMoves.coalescedCount()}", false) }
                     }
                 } catch (e: Exception) {

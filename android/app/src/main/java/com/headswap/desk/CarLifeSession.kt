@@ -1400,14 +1400,20 @@ class CarLifeSession(
 
     // ---------------- TOUCH ----------------
 
+    /** DB-P07: the receipt time travels with the synchronous handling to the input worker (ingress). */
     private fun onTouch(m: CmdMsg) {
+        val received = SystemClock.elapsedRealtimeNanos()
+        com.headswap.desk.dex.InputIngress.receivedAt(received) { handleTouch(m, received) }
+    }
+
+    private fun handleTouch(m: CmdMsg, received: Long) {
         if (m.type == Msg.TOUCH_CAR_HARD_KEY_CODE) {
             val code = PbReader.parse(m.body)?.let { PbReader.int(it, 1) }
             AppLog.i("== HARD KEY keycode=$code")
             if (code != null) bridge.onCarlifeHardKey(code)
             return
         }
-        TelemetryRuntime.collector.touch(this, SystemClock.elapsedRealtimeNanos())
+        TelemetryRuntime.collector.touch(this, received)
         val t = CarlifeTouch.parse(m.type, m.body) ?: return
         setTouchMode(
             if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (transparent, TRANSPARENT_SEND_TOUCH_EVENT=true)"

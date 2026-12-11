@@ -95,12 +95,16 @@ class TelemetryCollector(
         }
     }
 
-    /** One input event finished on an input worker; the same timestamps the input log uses. */
-    fun input(arrivedNs: Long, startedNs: Long, finishedNs: Long, succeeded: Boolean) {
+    /**
+     * One input event finished on an input worker; the same timestamps the input log uses.
+     * [receivedNs], when known, is the receiver message receipt ([Metric.INPUT_INGRESS]).
+     */
+    fun input(arrivedNs: Long, startedNs: Long, finishedNs: Long, succeeded: Boolean, receivedNs: Long? = null) {
         if (!enabled) return
         synchronized(lock) {
             if (!enabled || owner == null) return
             val session = recorder.current ?: return
+            if (receivedNs != null) session.record(Metric.INPUT_INGRESS, null, finishedNs, arrivedNs - receivedNs)
             session.record(Metric.INPUT_QUEUE_WAIT, null, finishedNs, startedNs - arrivedNs)
             session.record(Metric.INPUT_INJECTION, null, finishedNs, finishedNs - startedNs)
             session.record(Metric.INPUT_ERRORS, null, finishedNs, if (succeeded) 0L else 1L)

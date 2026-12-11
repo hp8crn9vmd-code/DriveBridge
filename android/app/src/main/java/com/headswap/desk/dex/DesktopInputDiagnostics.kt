@@ -17,8 +17,9 @@ internal class DesktopInputDiagnostics(private val backend: String) {
 
     /** The existing task already captures these primitive timestamps; no per-event sample object. */
     fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
-        observedDepth: Int, succeeded: Boolean): String? {
-        TelemetryRuntime.collector.input(arrivedNs, startedNs, finishedNs, succeeded) // One volatile read when off.
+        observedDepth: Int, succeeded: Boolean, receivedNs: Long? = null): String? {
+        // One volatile read when off. [receivedNs]: receiver message receipt, when known (InputIngress).
+        TelemetryRuntime.collector.input(arrivedNs, startedNs, finishedNs, succeeded, receivedNs)
         if (generation != token) {
             reset()
             generation = token
