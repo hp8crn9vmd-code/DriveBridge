@@ -1133,4 +1133,19 @@ Reading:
 - Switched on, they cost +1.2 to +7.3 µs per event.
 - Run 1 shows high p90 values in every variant (BASELINE p90 1022.7 ns), which points to emulator scheduling noise.
 - No budget is defined, so no pass or fail is claimed. Emulator only; not a device.
+## EV-176 — DB-P03 started: generic default voice entry (2026-12-11)
+
+Branch `feat/db-p03-default-assistant` from main 190dda0 (PR 34 merged, EV-175). Phase DB-P03 ([#5](https://github.com/hp8crn9vmd-code/DriveBridge/issues/5)) moves to IN_PROGRESS under master plan revision 1.0, section 05. Scope and steps are in [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md). DB-P02 stays open; its remaining items need the owner's devices and definitions (EV-174).
+
+Change:
+- `DesktopAssistant` no longer contains four hardcoded Yandex packages or an Alice message, as AGENTS.md owner scope requires.
+- It tries the Activity that Android resolves by default for `ACTION_VOICE_COMMAND`, then `ACTION_ASSIST`.
+- `DesktopAssistantChoice` (pure) never starts the platform chooser shown when no default is set, this app, or unusable entries, and tries the same Activity only once.
+- Task reuse, display ownership and `isActivityStartAllowedOnDisplay` checks are unchanged.
+- With no default assistant, the message reads "Voice input is unavailable. Choose a default assistant app on the phone."
+- Behaviour change: a phone with a Yandex app installed but not set as the default assistant no longer starts it from the voice button. A phone whose default is any assistant app, Yandex included, starts that app.
+
+Tests: `DesktopAssistantChoiceTest` (3), and the existing `DesktopHardwareInputTest` (7) passes. Local strict build with the CI task list: SUCCESS. App unit tests: 1481, 0 failures, 28 skipped.
+
+Not verified: which installed assistants (Gemini, Google) register as the default handler for these actions on a real phone, and launching them on the owned display. That is part of the owner's device test.
 
