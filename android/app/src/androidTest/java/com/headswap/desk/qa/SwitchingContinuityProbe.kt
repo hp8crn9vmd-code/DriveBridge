@@ -108,7 +108,10 @@ internal object SwitchingContinuityProbe {
             val warm = ArrayList<Long>()
             repeat(CYCLES - 1) {
                 for (app in switching) {
-                    warm += checkNotNull(place(switchToken, app)) { "Return to an already opened app failed" }
+                    warm += place(switchToken, app) ?: run {
+                        result.putString("returnFailure", diagnose(context, app.packageName, switchDisplay, steadyDisplay))
+                        error("Return to an already opened app failed")
+                    }
                     check(mediaContinues()) { "Media did not continue after a return switch" }
                     check(taskOn(context, steadyApp.packageName, steadyDisplay) == steadyTask) { "Steady app lost its task" }
                 }
@@ -148,6 +151,17 @@ internal object SwitchingContinuityProbe {
         context.getSystemService(ActivityManager::class.java).getRunningTasks(100).filter {
             it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg
         }.firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == display }?.taskId
+
+    /** Emulator-only diagnostic: where the app's tasks are and what is in front of the switch display. */
+    @Suppress("DEPRECATION")
+    private fun diagnose(context: android.content.Context, pkg: String, switchDisplay: Int, steadyDisplay: Int): String {
+        val tasks = context.getSystemService(ActivityManager::class.java).getRunningTasks(100)
+        fun where(display: Int) = when (display) { switchDisplay -> "switch"; steadyDisplay -> "steady"; 0 -> "phone"; else -> "other" }
+        val own = tasks.filter { it.baseActivity?.packageName == pkg || it.topActivity?.packageName == pkg }
+            .map { where(FrameworkTaskIdentityReader.read(it)?.displayId ?: -1) }
+        val front = tasks.firstOrNull { FrameworkTaskIdentityReader.read(it)?.displayId == switchDisplay }?.topActivity?.packageName
+        return "app=$pkg tasks=$own switchFront=$front"
+    }
 
     /** Nearest-rank p50 and max, as in the telemetry schema; "n=0" when nothing was observed. */
     private fun stats(values: List<Long>): String {
