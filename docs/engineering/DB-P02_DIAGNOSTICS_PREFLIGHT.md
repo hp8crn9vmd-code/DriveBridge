@@ -30,4 +30,6 @@ Step 1 is implemented as pure code in `android/app/src/main/java/com/headswap/de
 - `TelemetrySession.kt`: per-session windows keyed by metric and session-local slot (0–7); monotonic nanosecond time; out-of-order and negative samples rejected and counted; partial windows reported on close and on session replacement (`TelemetryRecorder`), never inherited; at most 1,024 retained samples per window, with exact count/sum/min/max beyond that and percentiles reported as `OVER_CAPACITY`; nearest-rank percentiles (rank = ceil(q·n/100)); p95 only with at least 20 samples.
 - `TelemetryCodec.kt`: one JSON object per summary with fixed keys, enum names and numbers only. No file, network or upload path.
 
-Remaining steps, unchanged: opt-in local export fixture; integration at observed event boundaries; overhead measurement against the unchanged baseline; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
+Step 2 (EV-171): `TelemetryFileSink.kt` writes codec lines as JSON lines only when the caller enables it, re-checks every line against a fixed format, rotates at 256 KiB with at most two files by default, offers `clear()`, and stores files under `noBackupFilesDir/telemetry`, excluded from cloud backup and device transfer. It has no network, upload or automatic share path and no caller yet; a user-facing switch belongs to the integration step.
+
+Remaining steps, unchanged: integration at observed event boundaries; overhead measurement against the unchanged baseline; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
