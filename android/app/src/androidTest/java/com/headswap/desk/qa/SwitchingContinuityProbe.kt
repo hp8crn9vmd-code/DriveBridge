@@ -45,6 +45,7 @@ internal object SwitchingContinuityProbe {
     private data class App(val packageName: String, val className: String)
 
     private const val DASHBOARD_DEADLINE_MS = 12_000L
+    private const val FRAME_WAIT_MS = 3_000L
 
     @JvmStatic @JvmOverloads fun run(test: Instrumentation, panelToken: String?, dashboard: Boolean = false) {
         val result = Bundle()
@@ -84,6 +85,11 @@ internal object SwitchingContinuityProbe {
             val (steadyToken, steadyDisplay) = active.child(640, 720)
             val (switchToken, switchDisplay) = active.child(640, 720)
             check(steadyDisplay != switchDisplay)
+            val switchFrames = active.frames.last()
+            val coldFrames = ArrayList<Long>()
+            val warmFrames = ArrayList<Long>()
+            var noFrameAfterPlacement = 0
+            var frameTarget: ArrayList<Long>? = null
 
             val candidates = launcherApps(context, setOf(context.packageName, fixture))
             result.putInt("candidateApps", candidates.size)
@@ -154,7 +160,20 @@ internal object SwitchingContinuityProbe {
                 profiled += app.packageName
                 profiles.requested(app.packageName, roleOf(app.packageName))
                 startRejected = false
+                val requestedAt = SystemClock.elapsedRealtime()
                 val ms = placeOnce(token, display, app)
+                // Production pane semantics: the first frame after placement is observed, never an earlier one.
+                val target = frameTarget
+                if (ms != null && token === switchToken && target != null) {
+                    val placedAt = SystemClock.elapsedRealtime()
+                    var frameAt = 0L
+                    while (SystemClock.elapsedRealtime() < placedAt + FRAME_WAIT_MS) {
+                        frameAt = switchFrames.lastFrameAt
+                        if (frameAt > placedAt) break
+                        SystemClock.sleep(10)
+                    }
+                    if (frameAt > placedAt) target += frameAt - requestedAt else noFrameAfterPlacement++
+                }
                 profiles.record(app.packageName, when {
                     ms != null -> AppProfiles.Outcome.SHOWN
                     startRejected -> AppProfiles.Outcome.START_REJECTED
@@ -169,6 +188,7 @@ internal object SwitchingContinuityProbe {
             val steadyTask = checkNotNull(taskOn(context, steadyApp.packageName, steadyDisplay)) { "Steady task not found" }
             check(mediaContinues()) { "Media stopped before switching" }
 
+            frameTarget = coldFrames
             val switching = ArrayList<App>()
             val cold = ArrayList<Long>()
             var skipped = 0
@@ -184,6 +204,7 @@ internal object SwitchingContinuityProbe {
             result.putString("switchOrder", "steady=${steadyApp.packageName} switch=" + switching.joinToString(",") { it.packageName })
             result.putInt("candidatesNotPlaced", skipped)
             check(switching.size == SWITCH_APPS) { "Only ${switching.size} apps could be placed" }
+            frameTarget = warmFrames
             val warm = ArrayList<Long>()
             repeat(CYCLES - 1) {
                 for (app in switching) {
@@ -212,6 +233,11 @@ internal object SwitchingContinuityProbe {
                 "$pkg role=${p.role} compatibility=${p.compatibility} placed=${p.shown} timeouts=${p.placementTimeouts} " +
                     "rejected=${p.startRejected} recovered=${p.recovered}"
             })
+            result.putString("firstOpenFirstFrameMs", stats(coldFrames))
+            result.putString("returnFirstFrameMs", stats(warmFrames))
+            result.putInt("noFrameWithin${FRAME_WAIT_MS}msAfterPlacement", noFrameAfterPlacement)
+            result.putString("firstFrameScope", "request to the first frame on the switch display after placement was " +
+                "observed; placement polling adds up to 250 ms; emulator swiftshader")
             result.putString("appProfileScope", "placement on the owned display counts as shown; no frames observed")
             result.putBoolean("mediaContinuedEverySwitch", true)
             result.putBoolean("steadyTaskKeptEverySwitch", true)
