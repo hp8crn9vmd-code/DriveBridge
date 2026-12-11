@@ -132,6 +132,23 @@ class TelemetryCollector(
         }
     }
 
+    /**
+     * DB-P06: one desktop frame judged by the A/V timeline. A frame written within budget records
+     * its capture-to-write age ([Metric.FRAME_AGE_AT_WRITE]); every judged frame records whether
+     * it was stale ([Metric.VIDEO_FRAMES_STALE]).
+     */
+    fun desktopFrame(sessionOwner: Any, nowNs: Long, ageNs: Long?, stale: Boolean) {
+        require(stale || ageNs != null) { "age" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner) return
+            val session = recorder.current ?: return
+            session.record(Metric.VIDEO_FRAMES_STALE, null, nowNs, if (stale) 1L else 0L)
+            if (!stale && ageNs != null) session.record(Metric.FRAME_AGE_AT_WRITE, null, nowNs, ageNs)
+            publish(session.drain())
+        }
+    }
+
     /** One process memory sample in KiB; a null value is not available on this device. */
     fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
         if (!enabled) return

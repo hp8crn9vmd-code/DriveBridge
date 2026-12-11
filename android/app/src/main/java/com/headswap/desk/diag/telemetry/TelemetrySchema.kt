@@ -45,7 +45,10 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     FIRST_VIDEO_WRITE_FROM_SESSION_START(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /** Interval between consecutive completed video writes. */
     VIDEO_WRITE_INTERVAL(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
-    /** Capture timestamp to completed video write. */
+    /**
+     * Capture timestamp to the completed write of a frame's last fragment, for a frame written
+     * within the age budget. Desktop path only (DB-P06): the Android Auto path has no capture time.
+     */
     FRAME_AGE_AT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /**
      * Receiver touch message received (hard keys excluded) to the next completed non-empty video
@@ -82,6 +85,12 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     OWNED_DISPLAY_PIXELS(MetricUnit.COUNT, Stage.RESOURCE),
     /** DB-P04: held leases whose native producer has ended; expected 0, anything else is a teardown leak. */
     OWNED_STALE_LEASES(MetricUnit.COUNT, Stage.RESOURCE),
+    /**
+     * DB-P06: one observation per desktop frame the A/V timeline judged: 0 written within the age
+     * budget, 1 retired as stale (too old at admission, write start or write end, or behind a
+     * broken reference chain). Not counted in [VIDEO_FRAMES_DROPPED], which ends at the transport.
+     */
+    VIDEO_FRAMES_STALE(MetricUnit.COUNT, Stage.TRANSPORT),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }

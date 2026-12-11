@@ -1751,3 +1751,31 @@ The review is in `DB-P05_DISPLAY_COMPATIBILITY_PREFLIGHT.md`. It maps each issue
 - Not run: receiver area evidence, the Honda allocation, and any on-device check of portrait or the fit labels.
 
 The preflight inventory is corrected: desktop density now follows the short side, and the PORTRAIT reason was removed. No code change and no build. The phase stays IN_PROGRESS.
+
+## EV-198 — DB-P06: frame age and stale frames in telemetry (2026-12-11)
+
+Branch `feat/db-p06-frame-age` from main 822e615 (PR 57 merged, EV-197). DB-P06 preflight added.
+
+**Gap found.** `Metric.FRAME_AGE_AT_WRITE` (capture to completed write) was defined in the telemetry schema but no code recorded it. The plan's frame-age target therefore had no in-app source. Separately, `DesktopAvTimeline` retired stale desktop frames that appeared only in a diagnostics log line. `VIDEO_FRAMES_DROPPED` ends at the transport and does not include them.
+
+**Changes**
+- `DesktopAvTimeline` takes an `observe(ageUs, stale)` callback, called outside its lock.
+  - A frame written within its age budget reports its capture-to-write age. This is measured when the last fragment's write completes; a fragmented access unit is judged once.
+  - A frame retired as stale reports stale with no age. Stale means too old at admission, at write start or at write end, or behind a broken reference chain.
+  - Frames discarded by a reset are not judged.
+- `TelemetryCollector.desktopFrame` records `FRAME_AGE_AT_WRITE` for fresh frames and a new `VIDEO_FRAMES_STALE` (count, transport stage; 0 fresh, 1 stale) for every judged frame. The metric is additive; schema version 1 is unchanged, as with the DB-P04 metrics.
+- `CarLifeSession` wires the timeline to the collector. As with every hook, nothing is recorded unless telemetry is on.
+
+**Tests**
+- `DesktopAvTimelineTest.everyJudgedFrameIsObservedWithItsCaptureToWireAgeOrAsStale` covers: a fresh age, a fragment judged once, stale at admission, stale behind a broken chain, stale by the end of a blocked write, stale at write start, and no judgement after a reset.
+- `TelemetryCollectorTest.desktopFramesRecordAgeForFreshFramesAndAStaleShareForAll`.
+- `AvPlayoutProbe` (instrumentation) is updated for the named `emit` argument.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1503, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- Desktop path only: Android Auto frames carry no capture time.
+- An idle redraw is stamped at redraw time (`SurfaceFrameClock`), so its age covers encode and transport, not the age of the picture content.
+- Write completion is not receiver decode or display.
+- No measured values yet.

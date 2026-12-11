@@ -13,6 +13,13 @@ interface VideoWrite {
  */
 internal class DesktopAvTimeline(private val nowUs: () -> Long,
                                  private val adjustmentMs: () -> Int = { 0 },
+                                 /**
+                                  * DB-P06: the judgement of each video frame, called outside this lock. ageUs is
+                                  * capture to completed write of the frame's last fragment, for a frame written
+                                  * within budget; stale is true, with a null age, for a frame retired as too old
+                                  * or behind a broken reference chain. Frames discarded by a reset are not judged.
+                                  */
+                                 private val observe: (ageUs: Long?, stale: Boolean) -> Unit = { _, _ -> },
                                  private val emit: (Int, ByteArray, Long) -> Unit) {
     private data class Pcm(val pts: Long, val chan: Int, val bytes: ByteArray)
     private val audio = ArrayDeque<Pcm>()
@@ -44,39 +51,57 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     @Synchronized fun close() { closed = true; reset(false) }
     @Synchronized fun clearAudio() { audio.clear(); audioBytes = 0 }
 
-    @Synchronized fun frame(pts: Long, key: Boolean, fps: Int): VideoWrite? {
+    fun frame(pts: Long, key: Boolean, fps: Int): VideoWrite? {
+        var stale = false
+        val write = synchronized(this) { admit(pts, key, fps) { stale = true } }
+        if (stale) observe(null, true)
+        return write
+    }
+
+    private fun admit(pts: Long, key: Boolean, fps: Int, rejected: () -> Unit): VideoWrite? {
         if (closed || !projecting) return null
         period = 1_000_000L / fps.coerceIn(1, 60)
         val age = nowUs() - pts
-        if (age > admissionBudget(key) || (needKey && !key)) { needKey = true; expiredVideo++; return null }
+        if (age > admissionBudget(key) || (needKey && !key)) { needKey = true; expiredVideo++; rejected(); return null }
         val generation = epoch
         val number = ++seq
         if (key) needKey = false
         return object : VideoWrite {
             private var accepted: Boolean? = null
-            override fun begin(): Boolean = synchronized(this@DesktopAvTimeline) {
-                accepted?.let { return@synchronized it }
-                if (generation != epoch || closed) false else {
-                    val valid = nowUs() - pts <= admissionBudget(key) && (key || decoding)
-                    if (!valid) { decoding = false; needKey = true; retired = number; expiredVideo++ }
-                    else if (key) { decoding = true; needKey = false }
-                    valid
-                }.also { accepted = it }
-            }
-            override fun written() = synchronized(this@DesktopAvTimeline) {
-                if (generation == epoch && !closed && accepted == true) {
-                    retired = number
-                    val now = nowUs()
-                    // A blocked, already-started write cannot be cancelled. Do not use a multi-
-                    // second outlier as a new playback delay; recover at a fresh reference frame.
-                    if (now - pts > admissionBudget(key)) { decoding = false; needKey = true; expiredVideo++ }
-                    else {
-                        val sample = (now - pts).coerceAtLeast(0)
-                        lag = if (lastPicture == null || sample > lag) sample else (7 * lag + sample) / 8
-                        lastPicture = pts
-                    }
-                    flush(now)
+            override fun begin(): Boolean {
+                var stale = false
+                val ok = synchronized(this@DesktopAvTimeline) {
+                    accepted?.let { return@synchronized it }
+                    if (generation != epoch || closed) false else {
+                        val valid = nowUs() - pts <= admissionBudget(key) && (key || decoding)
+                        if (!valid) { decoding = false; needKey = true; retired = number; expiredVideo++; stale = true }
+                        else if (key) { decoding = true; needKey = false }
+                        valid
+                    }.also { accepted = it }
                 }
+                if (stale) observe(null, true)
+                return ok
+            }
+            override fun written() {
+                var judged: Pair<Long?, Boolean>? = null
+                synchronized(this@DesktopAvTimeline) {
+                    if (generation == epoch && !closed && accepted == true) {
+                        retired = number
+                        val now = nowUs()
+                        // A blocked, already-started write cannot be cancelled. Do not use a multi-
+                        // second outlier as a new playback delay; recover at a fresh reference frame.
+                        if (now - pts > admissionBudget(key)) {
+                            decoding = false; needKey = true; expiredVideo++; judged = null to true
+                        } else {
+                            val sample = (now - pts).coerceAtLeast(0)
+                            lag = if (lastPicture == null || sample > lag) sample else (7 * lag + sample) / 8
+                            lastPicture = pts
+                            judged = sample to false
+                        }
+                        flush(now)
+                    }
+                }
+                judged?.let { (age, stale) -> observe(age, stale) }
             }
         }
     }
