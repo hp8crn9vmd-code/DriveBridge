@@ -2018,3 +2018,39 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1517, 0 failu
 - Recovery is capture recording again, not receiver playback.
 - No measured values.
 - Call controls and overlays are not implemented here.
+
+## EV-207 — DB-P08: head unit microphone gated on advertised voice support (2026-12-11)
+
+Branch `feat/db-p08-mic-capability` from main b13dfdd (PR 66 merged, EV-206).
+
+**Gap found.** The head unit's VOICE_MIC value was used only to echo it in a MODULE_STATUS message (Mobis CCNC). The Android Auto microphone router ignored it.
+- In car mode, a receiver that advertises no voice support was still asked to record, and the router waited indefinitely. This implied microphone transport the receiver had declined.
+- Auto mode lost 2 s before falling back to the phone microphone.
+
+**Changes**
+- `AaBridgeCore.onHuFeatureConfig` now takes VOICE_MIC from FEATURE_CONFIG and keeps it for the current CarLife session. `attach` clears it.
+- `AaMicRouter` takes a `huVoiceUnsupported` input, which is true only for `VOICE_MIC=2`:
+  - car mode rejects the open and never sends MIC_RECORD_RECOG_START;
+  - auto mode opens the phone microphone at once, with no head unit request and no 2 s wait.
+- An absent key and the values 0, 1 and other values keep the previous behaviour.
+- The desktop path carries no microphone and is unchanged.
+
+**Semantics source.** The repository's Baidu 8.6.7 reference (`Handshake.baiduMicStart`, FeatureConfigManager micStatus) reads the values as:
+- `0`: head unit microphone, the default;
+- `1`: phone microphone;
+- `2`: no voice support, which Baidu answers with MIC_RECORD_END.
+
+The master plan's sentence names `VOICE_MIC=0`, which conflicts with this reference. It is recorded as an open owner question and not acted on.
+
+**Tests**
+- `AaMicTest`:
+  - `headUnitWithoutVoiceSupportIsNeverAskedToRecord`;
+  - `onlyTheExplicitNoVoiceValueDeclines` (null, 0, 1 and 3 keep car-mode recording).
+- `AaBridgeTest.noVoiceFeatureConfigDeclinesHeadUnitMicrophoneUntilTheNextSession`.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1520, 0 failures, 28 skipped. No emulator or receiver run.
+
+**Limitations**
+- No receiver that advertises `VOICE_MIC=2` has been observed in this repository's evidence.
+- `VOICE_MIC=1` (phone microphone in Baidu) still lets car mode ask the head unit.

@@ -832,7 +832,7 @@ class CarLifeSession(
         }
         huFeature = fc.items.joinToString(" ") { "${it.first}=${it.second}" }
         huFeatureItems = fc.items
-        bridge.onHuFeatureConfig(fc.value("AUDIO_TRANSMISSION_MODE"))
+        bridge.onHuFeatureConfig(fc.value("AUDIO_TRANSMISSION_MODE"), fc.value("VOICE_MIC"))
         // Baidu FeatureConfigManager.excute :241-243: VOICE_MIC -> MODULE_STATUS{moduleID=6, statusID=value} immediately.
         val voiceMic = fc.value("VOICE_MIC")
         if (bridge.huMobisNx4c && voiceMic != null) {
