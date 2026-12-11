@@ -60,6 +60,9 @@ internal object EmbeddedSessionRegistry {
         @Volatile var displayId = -1
         @Volatile var linked = false
         @Volatile var packageName: String? = null
+        /** Requested child display size, for the owned resource snapshot (DB-P04). */
+        @Volatile var width = 0
+        @Volatile var height = 0
         var closing: CompletableFuture<Unit>? = null // Guarded by lock.
     }
     private val lock = Any()
@@ -187,6 +190,8 @@ internal object EmbeddedSessionRegistry {
                 val id = if (fullscreen) it.createFullscreenChildDisplay(surface, token, width, height, bufferDpi)
                 else it.createChildDisplay(surface, token, width, height, bufferDpi)
                 check(id > 0 && id != requestedParent) { "Application did not receive a separate display" }
+                lease.width = width
+                lease.height = height
                 lease.displayId = id
             }
             synchronized(lock) {
@@ -221,6 +226,15 @@ internal object EmbeddedSessionRegistry {
         EmbeddedGatewayPolicy.requireGeometry(width, height, density)
         val lease = active(uid, handle)
         activeCall(lease) { it.resizeChildDisplay(lease.token, width, height, lease.parent.bufferDensity(density)) }
+        lease.width = width
+        lease.height = height
+    }
+
+    /** Child displays this process holds now; leases still being created or closed are not counted. */
+    fun ownedResources(): com.headswap.desk.resource.OwnedResources = synchronized(lock) {
+        com.headswap.desk.resource.OwnedResources.of(leases.values
+            .filter { it.displayId > 0 && it.closing == null && it.width > 0 && it.height > 0 }
+            .map { Triple(it.width, it.height, it.fullscreen) })
     }
     fun launch(uid: Int, handle: Int, packageName: String, className: String) {
         EmbeddedGatewayPolicy.requireComponent(packageName, className)

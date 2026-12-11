@@ -1,6 +1,8 @@
 package com.headswap.desk.diag.telemetry
 
 import android.content.Context
+import com.headswap.desk.embed.EmbeddedSessionRegistry
+import com.headswap.desk.resource.MemoryPressure
 import android.os.SystemClock
 import android.os.Debug
 import android.system.Os
@@ -18,7 +20,8 @@ import java.util.concurrent.TimeUnit
  * single background thread to [TelemetryFileSink] files under noBackupFilesDir. Nothing is sent
  * anywhere. Turning it off discards the open session and deletes the files.
  *
- * While on and a session is open, the same thread samples process PSS and RSS every
+ * While on and a session is open, the same thread samples process PSS and RSS, the system's
+ * available memory, the memory pressure level and the owned child displays every
  * [TelemetrySchema.DEFAULT_WINDOW_NS]; while off, no sampling task is scheduled.
  */
 object TelemetryRuntime {
@@ -26,6 +29,7 @@ object TelemetryRuntime {
     private const val KEY_ENABLED = "local_export"
 
     @Volatile private var dir: java.io.File? = null
+    @Volatile private var app: Context? = null
     private val writer: ScheduledExecutorService by lazy {
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "telemetry-writer").apply { isDaemon = true } }
     }
@@ -40,6 +44,7 @@ object TelemetryRuntime {
         synchronized(this) {
             if (dir != null) return
             dir = TelemetryFileSink.directory(app)
+            this.app = app
             val on = prefs(app).getBoolean(KEY_ENABLED, false)
             collector.setEnabled(on, SystemClock.elapsedRealtimeNanos())
             updateSampling(on)
@@ -82,7 +87,19 @@ object TelemetryRuntime {
     private fun sampleMemory() {
         if (!collector.active) return
         val pss = try { Debug.getPss().takeIf { it > 0 } } catch (_: RuntimeException) { null }
-        collector.processMemory(SystemClock.elapsedRealtimeNanos(), pss, rssKiB())
+        val now = SystemClock.elapsedRealtimeNanos()
+        collector.processMemory(now, pss, rssKiB())
+        val ctx = app ?: return
+        val info = try {
+            ctx.getSystemService(android.app.ActivityManager::class.java)
+                ?.let { am -> android.app.ActivityManager.MemoryInfo().also(am::getMemoryInfo) }
+        } catch (_: RuntimeException) { null }
+        val system = if (info == null) MemoryPressure.Level.UNKNOWN
+            else MemoryPressure.fromSystem(info.availMem, info.threshold, info.lowMemory)
+        val level = MemoryPressure.tracker.current(SystemClock.elapsedRealtime(), system)
+        val owned = EmbeddedSessionRegistry.ownedResources()
+        collector.resources(now, info?.availMem?.takeIf { it > 0 }?.div(1024),
+            if (level == MemoryPressure.Level.UNKNOWN) null else level.ordinal - 1, owned.childDisplays, owned.requestedPixels)
     }
 
     /** Resident set from the second field of /proc/self/statm, in KiB. */

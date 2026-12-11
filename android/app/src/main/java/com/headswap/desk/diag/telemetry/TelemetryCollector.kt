@@ -147,6 +147,27 @@ class TelemetryCollector(
     }
 
     /**
+     * One resource sample (DB-P04), taken with the process memory sample. A null available memory
+     * or pressure level was not readable on this device.
+     */
+    fun resources(nowNs: Long, availableKiB: Long?, pressure: Int?, childDisplays: Int, displayPixels: Long) {
+        require(pressure == null || pressure in 0..3) { "pressure" }
+        require(childDisplays >= 0 && displayPixels >= 0) { "resources" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            if (availableKiB != null) session.record(Metric.SYSTEM_AVAILABLE_MEMORY, null, nowNs, availableKiB)
+            else session.markUnavailable(Metric.SYSTEM_AVAILABLE_MEMORY, null, UnavailableReason.NOT_SUPPORTED)
+            if (pressure != null) session.record(Metric.MEMORY_PRESSURE, null, nowNs, pressure.toLong())
+            else session.markUnavailable(Metric.MEMORY_PRESSURE, null, UnavailableReason.NOT_SUPPORTED)
+            session.record(Metric.OWNED_CHILD_DISPLAYS, null, nowNs, childDisplays.toLong())
+            session.record(Metric.OWNED_DISPLAY_PIXELS, null, nowNs, displayPixels)
+            publish(session.drain())
+        }
+    }
+
+    /**
      * One pane launch ended (DB-P03). [placementNs] and [firstFrameNs] are stage durations from
      * the launch request; null when not observed. A failed launch records only the failure.
      */

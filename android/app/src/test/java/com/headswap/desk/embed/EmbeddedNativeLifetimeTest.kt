@@ -80,4 +80,38 @@ class EmbeddedNativeLifetimeTest {
             calls.shutdownNow()
         }
     }
+
+    @Test fun ownedResourcesFollowCreateResizeAndRelease() {
+        val producer = Life()
+        val native = Life()
+        val owner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        var next = 41
+        val remote = object : IDexUserService.Default() {
+            override fun asBinder() = producer.binder
+            override fun createChildDisplay(surface: Surface, token: IBinder, width: Int, height: Int, density: Int) = ++next
+            override fun createFullscreenChildDisplay(surface: Surface, token: IBinder, width: Int, height: Int, density: Int) = ++next
+        }
+        val surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
+        try {
+            EmbeddedSessionRegistry.activate(owner, remote, 9, calls, DesktopModePolicy.DRIVEDECK,
+                128, false, nativeLifetime = native.binder)
+            assertEquals(com.headswap.desk.resource.OwnedResources.NONE, EmbeddedSessionRegistry.ownedResources())
+            val a = EmbeddedSessionRegistry.create(111, surface, Life().binder, 9, 640, 480, 128)
+            // Full-screen windows belong to the host's own uid (android.os.Process.myUid() is 0 in JVM tests).
+            val host = android.os.Process.myUid()
+            val b = EmbeddedSessionRegistry.create(host, surface, Life().binder, 9, 800, 600, 128, fullscreen = true)
+            assertEquals(com.headswap.desk.resource.OwnedResources(2, 1, 640L * 480 + 800L * 600),
+                EmbeddedSessionRegistry.ownedResources())
+            EmbeddedSessionRegistry.resize(111, a, 320, 240, 128)
+            assertEquals(320L * 240 + 800L * 600, EmbeddedSessionRegistry.ownedResources().requestedPixels)
+            EmbeddedSessionRegistry.release(host, b)
+            assertEquals(com.headswap.desk.resource.OwnedResources(1, 0, 320L * 240), EmbeddedSessionRegistry.ownedResources())
+            EmbeddedSessionRegistry.release(111, a)
+            assertEquals(com.headswap.desk.resource.OwnedResources.NONE, EmbeddedSessionRegistry.ownedResources())
+        } finally {
+            EmbeddedSessionRegistry.producerStopped(owner)
+            calls.shutdownNow()
+        }
+    }
 }
