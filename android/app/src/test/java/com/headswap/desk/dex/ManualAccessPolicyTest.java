@@ -38,18 +38,10 @@ public final class ManualAccessPolicyTest {
     @Test public void baseActivationDoesNotRequestPlaybackApisOrPanel() {
         List<String> args = ManualAccessPolicy.arguments(TOKEN, options());
         assertTrue(args.contains("--no-hidden-api-checks")); // WindowManager IME policy is a framework API.
-        assertEquals("false", args.get(args.indexOf(ManualAccessPolicy.HUD_ARGUMENT) + 1));
+        assertFalse(args.contains("headswap_hud_api")); // Navigator screen reading was removed.
         assertFalse(args.contains("headswap_audio"));
         assertFalse(args.contains("headswap_screen"));
         assertEquals(ManualAccessPolicy.COMPONENT, args.get(args.size() - 1));
-    }
-
-    @Test public void approvedHudAloneEnablesFrameworkApiDuringThisActivation() {
-        List<String> args = ManualAccessPolicy.arguments(TOKEN, options().withHudApi());
-        assertTrue(args.contains("--no-hidden-api-checks"));
-        assertEquals("true", args.get(args.indexOf(ManualAccessPolicy.HUD_ARGUMENT) + 1));
-        assertFalse(args.contains("headswap_audio"));
-        assertFalse(args.contains("headswap_screen"));
     }
 
     @Test public void audioOnlyCanRegisterSystemMixWithoutRequestingPanel() {

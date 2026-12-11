@@ -95,7 +95,7 @@ internal class NavigationAdapterClient(context: Context) : AutoCloseable {
     }
     override fun close() { closed = true; main.post { unbind() } }
     companion object {
-        private val PACKAGES = listOf("ru.yandex.yandexnavi", "com.headswap.navigator.experimental")
+        private val PACKAGES = listOf("com.headswap.navigator.experimental")
         private const val SERVICE = "com.headswap.navbridge.GuidanceService"
         private const val DESCRIPTOR = "com.headswap.navigation.Source.v1"
         private val CERT = "a7cd30bc9026f0e544c67e48ef52af5e8d5dd1bcd784fa7faeb9f433b185f8a0".chunked(2).map { it.toInt(16).toByte() }.toByteArray()

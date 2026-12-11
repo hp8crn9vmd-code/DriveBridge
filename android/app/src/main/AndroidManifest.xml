@@ -60,7 +60,6 @@
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="ru.drivedeck.headswap" />
         <package android:name="com.headswap.navigator.experimental" />
-        <package android:name="ru.yandex.yandexnavi" />
         <package android:name="com.sec.android.app.launcher" />
         <package android:name="com.google.android.projection.gearhead" />
         <!-- Head unit applications section: installation status and catalog launch (Fermata Auto, ParkedTube, AABrowser). -->

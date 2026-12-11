@@ -13,7 +13,6 @@ import android.util.AtomicFile
 import android.util.Log
 import androidx.annotation.Keep
 import com.headswap.desk.AppLog
-import com.headswap.desk.cluster.CarLifeForegroundGuidance
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -32,16 +31,12 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
     }
     private var requestAudio = false
     private var requestScreen = false
-    private var requestHudApi = false
     private var activationToken: String? = null
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         requestAudio = DesktopAudioPolicy.requestFromArgument(arguments?.getString(DesktopAudioPolicy.ACTIVATION_ARGUMENT))
         requestScreen = DelegatedPanelAccess.requestFromArgument(arguments?.getString(DelegatedPanelAccess.ACTIVATION_ARGUMENT))
         activationToken = arguments?.getString("headswap_activation_token")
-        // Base-only manual activation verifies the saved HUD preference and listener access
-        // in the launcher. Full activation and direct instrumentation check them here as before.
-        requestHudApi = arguments?.getString(ManualAccessPolicy.HUD_ARGUMENT) != "false"
         start()
     }
 
@@ -104,9 +99,6 @@ class DelegatedDesktopInstrumentation : Instrumentation() {
                 DelegatedDesktopAccess.INJECT_EVENTS, DelegatedDesktopAccess.REAL_GET_TASKS,
                 DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL, ShellDisplayIme.PERMISSION,
                 DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY)
-            if (requestHudApi && CarLifeForegroundGuidance.requestedForActivation(context)) {
-                permissions.add(CarLifeForegroundGuidance.TASK_ASSIST_PERMISSION)
-            }
             if (requestAudio) {
                 permissions.add(DesktopAudioPolicy.PERMISSION)
                 permissions.add(DesktopAudioPolicy.ROUTING_PERMISSION)

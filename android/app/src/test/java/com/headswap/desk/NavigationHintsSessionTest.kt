@@ -3,10 +3,7 @@ package com.headswap.desk
 import com.headswap.desk.aa.AaBridgeCore
 import com.headswap.desk.aa.NaviField6
 import com.headswap.desk.cluster.ClusterNavigationHint
-import com.headswap.desk.cluster.ForegroundGuidance
-import com.headswap.desk.cluster.ForegroundGuidancePoller
 import com.headswap.desk.cluster.GuidanceInterest
-import com.headswap.desk.cluster.RouteGuidanceCoordinator
 import com.headswap.desk.link.CarTransport
 import com.headswap.desk.link.TransportCaps
 import java.util.concurrent.LinkedBlockingQueue
@@ -90,42 +87,19 @@ class NavigationHintsSessionTest {
         } finally { session.close("test finished") }
     }
 
-    @Test fun hondaWaitsForNaviStatusWhenTheForegroundRouteStartsAfterTheSubscriptionRequest() {
+    @Test fun hondaWaitsForNaviStatusWhenTheRouteStartsAfterTheSubscriptionRequest() {
         val peer = WirePeer()
         val bridge = AaBridgeCore(log = { _, _ -> })
-        lateinit var session: CarLifeSession
-        var visible: ForegroundGuidance = ForegroundGuidance.Unavailable
-        var reads = 0
-        val coordinator = RouteGuidanceCoordinator(
-            requestForeground = { reply -> reads++; reply(visible) },
-            onWorker = { it() }, after = { _, _ -> }, emit = { session.onClusterNavigation(it) },
-        )
-        var tick: (() -> Unit)? = null
-        var interval = 0L
-        val polling = ForegroundGuidancePoller(
-            schedule = { delay, action -> interval = delay; tick = action; { tick = null } },
-            canRead = { it === session.guidanceInterest }, poll = coordinator::poll,
-        )
-        session = CarLifeSession(peer, SessionConfig(naviField6 = NaviField6.TIME), bridge,
-            onNavigationInterestChanged = {
-                val token = session.guidanceInterest
-                coordinator.notifications(null, token.mode != GuidanceInterest.Mode.NONE)
-                polling.update(token)
-            }, onClosed = {})
+        val session = CarLifeSession(peer, SessionConfig(naviField6 = NaviField6.TIME), bridge, onClosed = {})
         try {
             session.start()
             bridge.onHuStatistic("20832125")
             bridge.onCarlifeStart()
             peer.subscription(Msg.CARLIFE_DATA_SUBSCRIBE, 0)
             peer.expectSupport(0, 1)
-            assertEquals(1, reads)
-            assertEquals(5_000L, interval)
-            val requestedTick = checkNotNull(tick)
-            requestedTick() // still no route when the first interval expires
-            assertEquals(2, reads)
 
-            visible = ForegroundGuidance.Maneuver(ClusterNavigationHint(3, "", 180))
-            requestedTick() // a maneuver now exists, but Yandex did not post a notification
+            // A manoeuvre arrives from the guidance source before the head unit sends START.
+            session.onClusterNavigation(ClusterNavigationHint(3, "", 180))
             val status = PbReader.parse(peer.until(Msg.MODULE_STATUS, forbidden = Msg.NAVI_NEXT_TURN_INFO).body)!!
             val module = PbReader.parse(PbReader.all(status, 2).single().data!!)!!
             assertEquals(2, PbReader.int(module, 1)) // MODULE_STATUS NAVI = 2; subscription NAVI = 0
@@ -136,27 +110,18 @@ class NavigationHintsSessionTest {
             assertEquals(1, PbReader.int(show, 1))
             assertEquals(3, PbReader.int(show, 2))
             assertEquals(180, PbReader.int(show, 5))
-            assertEquals(2_000L, interval)
-            val activeTick = checkNotNull(tick)
-            visible = ForegroundGuidance.Maneuver(ClusterNavigationHint(3, "", 120))
-            activeTick() // The same live maneuver must refresh distance without a new notification/unlock.
+
+            session.onClusterNavigation(ClusterNavigationHint(3, "", 120))
             val closer = PbReader.parse(peer.until(Msg.NAVI_NEXT_TURN_INFO).body)!!
             assertEquals(2, PbReader.int(closer, 1))
             assertEquals(3, PbReader.int(closer, 2))
             assertEquals(120, PbReader.int(closer, 5))
-            visible = ForegroundGuidance.Maneuver(ClusterNavigationHint(7, "", 120))
-            activeTick()
+            session.onClusterNavigation(ClusterNavigationHint(7, "", 120))
             val nextTurn = PbReader.parse(peer.until(Msg.NAVI_NEXT_TURN_INFO).body)!!
             // A new maneuver uses SHOW, matching Baidu/Honda; UPDATE is for its distance only.
             assertEquals(1, PbReader.int(nextTurn, 1))
             assertEquals(7, PbReader.int(nextTurn, 2))
             assertEquals(120, PbReader.int(nextTurn, 5))
-            peer.subscription(Msg.CARLIFE_DATA_SUBSCRIBE_STOP, 0)
-            assertNull(tick)
-            val previous = reads
-            requestedTick()
-            activeTick()
-            assertEquals(previous, reads)
         } finally {
             session.close("test finished")
         }

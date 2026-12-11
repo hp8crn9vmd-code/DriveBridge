@@ -113,7 +113,6 @@ public final class ManualAccessLauncher {
         }
         // A known live instrumentation with a delayed heartbeat must not be replaced under an active projection.
         check(liveRecovery(uid) == null, "The active session has not confirmed its state yet. Retry activation after it responds.");
-        if (!options.audio && !options.screen && hudApiRequested(uid)) options = options.withHudApi();
         if (options.audio) System.out.println("Temporary USB audio route requested: music and guidance to CarLife, without microphone.");
         if (options.screen) System.out.println("Temporary panel and system diagnostics (DUMP) access requested to read phone screen activity time. Before panel power-off, HeadSwap opens its double-tap screen.");
         String token = phoneRequestToken != null ? phoneRequestToken : DisplayHelperRendezvous.newToken();
@@ -190,27 +189,6 @@ public final class ManualAccessLauncher {
         helper.environment().put("CLASSPATH", apk);
         File devNull = new File("/dev/null");
         helper.redirectInput(devNull).redirectOutput(devNull).redirectError(devNull).start();
-    }
-
-    private static boolean hudApiRequested(int uid) {
-        if (Build.VERSION.SDK_INT < 36) return false;
-        String user = Integer.toString(uid / 100000);
-        try {
-            String enabled = run(3000, "settings", "--user", user, "get", "secure", "enabled_notification_listeners").trim();
-            String component = ManualAccessPolicy.PACKAGE + "/";
-            boolean approved = java.util.Arrays.stream(enabled.split(":")).anyMatch(s ->
-                s.equals(component + ".cluster.ClusterNavigationListener") ||
-                s.equals(component + ManualAccessPolicy.PACKAGE + ".cluster.ClusterNavigationListener"));
-            if (!approved) return false;
-            // SharedPreferences restores the backup first if its last write was interrupted.
-            byte[] prefs = readCommand(3000, HudActivationPreference.MAX_BYTES, true,
-                "run-as", ManualAccessPolicy.PACKAGE, "--user", user, "sh", "-c",
-                "if [ ! -e shared_prefs ]; then printf '<map/>'; exit; fi; " +
-                "[ -d shared_prefs ] && [ -x shared_prefs ] || exit 1; " +
-                "f=shared_prefs/aa.xml; if [ -e \"$f.bak\" ]; then f=$f.bak; fi; " +
-                "if [ -f \"$f\" ]; then exec cat \"$f\"; fi; [ ! -e \"$f\" ] && printf '<map/>'");
-            return HudActivationPreference.enabled(prefs);
-        } catch (Exception unavailable) { return false; }
     }
 
     private static DisplayHelperRendezvous liveRecovery(int uid) {

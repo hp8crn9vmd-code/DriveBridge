@@ -15,7 +15,6 @@ public final class ManualAccessPolicy {
     public static final String COMPONENT = PACKAGE + "/" + DEX_CLASS_PACKAGE + ".DelegatedDesktopInstrumentation";
     public static final String ACTIVITY = PACKAGE + "/" + DEX_CLASS_PACKAGE + ".DexSetupActivity";
     public static final String AM_CLASS = "com.android.commands.am.Am";
-    static final String HUD_ARGUMENT = "headswap_hud_api";
     public static final long MAX_HEARTBEAT_AGE_MS = 15_000;
     private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{32}");
     private static final Pattern UID = Pattern.compile("^Uid:\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s*$", Pattern.MULTILINE);
@@ -24,15 +23,8 @@ public final class ManualAccessPolicy {
 
     public static final class Options {
         public final boolean audio, screen, help;
-        private final boolean hudApi;
         public Options(boolean audio, boolean screen, boolean help) {
-            this(audio, screen, help, false);
-        }
-        private Options(boolean audio, boolean screen, boolean help, boolean hudApi) {
-            this.audio = audio; this.screen = screen; this.help = help; this.hudApi = hudApi;
-        }
-        Options withHudApi() {
-            return new Options(audio, screen, help, true);
+            this.audio = audio; this.screen = screen; this.help = help;
         }
         public static Options parse(String[] args) {
             boolean audio = false, screen = false, help = false;
@@ -55,8 +47,6 @@ public final class ManualAccessPolicy {
         // The base desktop configures IME routing on each new HU display. Framework
         // API access is scoped to this activated process; optional grants remain separate.
         args.add("--no-hidden-api-checks");
-        if (!options.audio && !options.screen)
-            args.addAll(Arrays.asList("-e", HUD_ARGUMENT, Boolean.toString(options.hudApi)));
         if (options.audio) args.addAll(Arrays.asList("-e", "headswap_audio", "true"));
         if (options.screen) args.addAll(Arrays.asList("-e", "headswap_screen", "true"));
         args.add(COMPONENT);

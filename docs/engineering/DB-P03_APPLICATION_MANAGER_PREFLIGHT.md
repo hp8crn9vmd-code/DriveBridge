@@ -80,10 +80,10 @@ Owner scope (AGENTS.md) findings:
 - Fixed in EV-182:
   - the desktop rail no longer seeds Yandex Navigator and Yandex Music as default pins (it prefers Google Maps);
   - the unused Yandex search package queries left from the removed voice entry are gone from the manifest.
-- Owner decision needed. These are dedicated Yandex integrations outside the app manager:
-  - instrument-cluster guidance (`cluster/Yandex*`, `ShellYandexGuidance`, `ForegroundYandexManeuver`);
-  - the Maps-to-Navigator hand-off rule in `DelegatedDesktopPolicy.taskState`;
-  - the guidance scope in `DexUserService` and `embed/YandexGuidanceScope`;
-  - the Navigator package query;
-  - the vendor display names in `DpiCorrectionActivity`.
-  - Removing them changes navigation features that belong to a later phase. Nothing is changed until the owner decides.
+- Removed at the owner's direction (EV-183):
+  - instrument-cluster guidance from Yandex notifications and from reading the navigator's screen, with its helper protocol, the service transactions and the privileged task-assist permission request;
+  - the Maps-to-Navigator hand-off rule in task state;
+  - the Navigator package in the guidance adapter and in the manifest;
+  - the vendor display names in DPI correction;
+  - the default DPI correction selection of the two Yandex map apps.
+- Still open (separate component): the DriveDeck companion patch under `tools/drivedeck-companion` keeps its own Yandex defaults and the legacy two-package DPI request. Changing it needs a rebuilt companion release.

@@ -1350,3 +1350,42 @@ Tests:
 Review:
 - An interim acceptance table against issue #5 is in [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md).
 - It lists the remaining Yandex-specific integrations that need an owner decision. They were not changed.
+
+## EV-183 — Yandex-specific integrations removed from the app (2026-12-11)
+
+Branch `feat/db-p03-remove-yandex` from main d2c7d8e (PR 41 merged, EV-182). The owner directed the removal of the Yandex integrations listed in the EV-182 review (AGENTS.md owner scope).
+
+Removed:
+- Cluster guidance from Yandex sources:
+  - notification parsing (`YandexGuidanceCard`, the notification text parser);
+  - reading the navigator's visible window (`ShellYandexGuidance`, `ForegroundYandexManeuver`, `YandexNextRoad`, `CarLifeForegroundGuidance`, the foreground poller and route coordinator, `ShellManeuverSample`, `ShellGuidanceWire`);
+  - the shell helper's guidance requests (wire codes 7, 9 and 16 are retired) and the `readShizukuGuidance*` service transactions (21 and 26 are retired);
+  - the registry and service guidance scopes;
+  - the privileged `GET_TOP_ACTIVITY_INFO` request and its activation flag and preference reader.
+- The Maps-to-Navigator hand-off rule in task state.
+- The Navigator package from the guidance adapter's trusted list and from the manifest queries.
+- The vendor display names in DPI correction.
+- The default DPI correction selection of the two Yandex map apps: the list now starts empty.
+
+Kept:
+- Cluster guidance from the generic, signature-checked guidance adapter (`NavigationAdapterClient`), limited to a visible pane of the adapter's own package.
+- The notification listener for head-unit notifications.
+- The CarLife navigation protocol behaviour.
+
+Tests:
+- The tests of removed code were deleted: Yandex parsers, the wire format, the coordinator and the notification parser.
+- Rewritten:
+  - the pane visibility test now covers the adapter scope;
+  - the Honda status test now delivers hints directly;
+  - the policy test uses neutral packages;
+  - the access test checks that no HUD flag is sent;
+  - the render tests check that nothing is corrected by default.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1464, 0 failures, 28 skipped. The count fell from 1500 with the removed code.
+- No emulator run, per the owner's direction.
+
+Behaviour change for users:
+- The cluster no longer shows manoeuvres from Yandex Navigator or Yandex Maps.
+- DPI correction no longer preselects those apps.
+- `INSTALL.md` is updated.
+
+Open: the DriveDeck companion patch (`tools/drivedeck-companion`) keeps its own Yandex defaults and the legacy two-package DPI request. It needs a rebuilt companion release.
