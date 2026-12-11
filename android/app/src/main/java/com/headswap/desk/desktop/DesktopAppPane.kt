@@ -306,8 +306,10 @@ internal class DesktopAppPane(
                         main.post { if (!output.retired && request == serial) onOpened() }
                         return@execute
                     }
-                    if (!EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
-                            dashboard.allowTaskMove) { !output.retired && request == serial && dashboard.current() }) {
+                    val start = { EmbeddedSessionRegistry.launchDashboardApp(activity, output.handle, dashboard.provider, target,
+                            dashboard.allowTaskMove) { !output.retired && request == serial && dashboard.current() } }
+                    val started = start()
+                    if (started == EmbeddedSessionRegistry.DashboardStart.CONSENT_REQUIRED) {
                         Log.i("DriveBridgeSplit", "pane-task-move-consent-required")
                         main.post { if (!output.retired && request == serial && dashboard.current()) dashboard.needsConsent() }
                         return@execute
@@ -315,7 +317,10 @@ internal class DesktopAppPane(
                     output.appPackage = entry.packageName
                     output.dashboardTarget = target
                     Log.i("DriveBridgeSplit", "pane-start-submitted")
-                    awaitDashboardPlacement(output, entry, serial, SystemClock.elapsedRealtime() + 12000L)
+                    val submitted = SystemClock.elapsedRealtime()
+                    // Only a start that reuses the app's task may be repeated; a repeat never creates another task.
+                    val repeat = if (started == EmbeddedSessionRegistry.DashboardStart.REUSES_TASK) start else null
+                    awaitDashboardPlacement(output, entry, serial, submitted + 12000L, submitted, repeat)
                     return@execute
                 }
                 if (publicLaunch) {
@@ -362,10 +367,19 @@ internal class DesktopAppPane(
         }
     }
 
-    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long) {
+    private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long,
+        submittedAt: Long, repeat: (() -> EmbeddedSessionRegistry.DashboardStart)?) {
         if (output.retired || current !== output || request != serial || output.handle <= 0) return
         val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
-        when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline)) {
+        when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline, submittedAt, repeat != null)) {
+            DashboardPlacement.Decision.REPEAT -> {
+                // Another app kept or took the front while the start was pending. One more request,
+                // within the same deadline; a rejected repeat leaves the original wait to decide.
+                val again = runCatching { checkNotNull(repeat)() }.getOrNull()
+                Log.i("DriveBridgeSplit", "pane-start-repeated; accepted=${again != null}")
+                work.schedule({ awaitDashboardPlacement(output, entry, serial, deadline, submittedAt, null) },
+                    250, TimeUnit.MILLISECONDS)
+            }
             DashboardPlacement.Decision.CONFIRMED -> {
                 lifecycle.placed()
                 main.post {
@@ -374,7 +388,7 @@ internal class DesktopAppPane(
                 }
             }
             DashboardPlacement.Decision.WAIT -> work.schedule({
-                awaitDashboardPlacement(output, entry, serial, deadline)
+                awaitDashboardPlacement(output, entry, serial, deadline, submittedAt, repeat)
             }, 250, TimeUnit.MILLISECONDS)
             DashboardPlacement.Decision.EXPIRED -> main.post {
                 if (!output.retired && current === output && request == serial) lifecycle.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
