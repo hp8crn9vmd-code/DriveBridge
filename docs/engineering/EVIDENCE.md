@@ -1278,3 +1278,58 @@ Limitations:
 - EV-179 observed held-back returns on the shell child launch path. This change applies to the dashboard pane path, the only pane path that waits for placement.
 - No run here has yet shown a repeat taking place on the dashboard path, and the paired regression does not provoke one. Its effect needs a dashboard-path switching probe or the owner's device test.
 - The plain launch path still has no placement watch, as recorded in EV-178.
+
+## EV-181 — DB-P03 dashboard-path switching and own-task placement (2026-12-11)
+
+Branch `feat/db-p03-dashboard-switching` from main 34eaa86 (PR 39 merged, EV-180). Probe commit 1fd9f9f, fix commit 6e5c2d2. Step 4 of [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md).
+
+Probe:
+- `SwitchingContinuityProbe` gains a dashboard mode (`switching-continuity-dashboard`). It starts each app the way a dashboard pane does for a task-reusing app, in the same order as `launchHostChild`:
+  - a tracked launch;
+  - a start-allowed check;
+  - an activity start from the host onto the child display.
+- It then waits with the production `DashboardPlacement` decisions, the single repeat and the 12 s deadline. The pane's own view plumbing is not involved.
+- `tools/qa/switching-continuity.sh` runs the dashboard mode and the shell mode, three runs each.
+
+Finding (the first dashboard run on this branch, [run 48810493633](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48810493633)):
+- An app's own task was in front with another package's page on top: a document app showing a sign-in page from a system service.
+- Task state reported 1, so the pane repeated its start and then reached the 12 s deadline. In the product, the pane then closes the app and shows "Application did not appear in its desktop window".
+
+Fix:
+- `DelegatedDesktopPolicy.taskState` returns a raw value 3, `OWN_TASK_FOREIGN_TOP`, when the front task on the child display belongs to the app but its top activity does not. The existing navigator hand-off rule is checked first and is unchanged.
+- `publicTaskState` maps 3 to 1. `EmbeddedSessionRegistry.taskState` uses it, so every existing consumer sees the same values as before:
+  - components through the SDK gateway;
+  - Back handling, foreground checks and panel watches.
+- Only the new `EmbeddedSessionRegistry.placementState`, used by the dashboard pane's placement wait, sees 3. `DashboardPlacement` confirms on 2 or 3.
+
+Tests:
+- `DelegatedDesktopPolicyTest`:
+  - the own-task case reports 3 raw and 1 public;
+  - the app's task behind another app's task stays 1;
+  - other values pass through unchanged (+1 test).
+- `DashboardPlacementTest`: 3 confirms placement. The example of an unknown state changed from 3 to 4.
+- A local mutation check that passed 3 through to the public state made 2 tests fail; the source was restored.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1500, 0 failures, 28 skipped.
+
+Result, [run 48812545697](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48812545697) on commit 6e5c2d2: SUCCESS, six runs, all RESULT_OK.
+
+| Path | Run | First open, ms (n=5) | Return, ms (n=5) | Repeats | Media continued | Steady task kept |
+|---|---|---|---|---|---|---|
+| dashboard | 1 | p50 49, max 224 | p50 627, max 794 | 0 | 10/10 | 10/10 |
+| dashboard | 2 | p50 195, max 3369 | p50 132, max 629 | 1 | 10/10 | 10/10 |
+| dashboard | 3 | p50 63, max 134 | p50 654, max 1317 | 0 | 10/10 | 10/10 |
+| shell | 1 | p50 195, max 423 | p50 598, max 1239 | 0 | 10/10 | 10/10 |
+| shell | 2 | p50 331, max 968 | p50 458, max 821 | 0 | 10/10 | 10/10 |
+| shell | 3 | p50 624, max 938 | p50 532, max 1131 | 0 | 10/10 | 10/10 |
+
+Notes:
+- The single dashboard repeat (run 2) was a first open of the system settings app while the previous app stayed in front. It resolved within 3.4 s, inside the deadline. This is the first observed repeat on the dashboard path.
+- The shell path needed no repeat in these runs, against 4 of 15 returns in EV-179. The rate varies between runs and is not a measured property.
+- In dashboard mode, own-task placements confirm through state 3 and are not counted separately (`placementsWithForeignTopActivity` stays 0 there).
+
+Regression:
+- The DB-P01 paired regression was started on this branch through a temporary trigger edit (run 48814511832). It was cancelled before completion at the owner's direction to rely on unit tests between emulator checkpoints.
+- The trigger edit is reverted, and the branch is removed again from the switching workflow trigger.
+- No paired regression result exists for the task-state change. It is due at the next emulator checkpoint.
+
+Not covered: navigation, calls, first frames, B04 and devices, as in EV-179.

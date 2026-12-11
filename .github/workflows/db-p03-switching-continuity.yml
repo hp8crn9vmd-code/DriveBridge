@@ -1,7 +1,7 @@
 name: DB-P03 switching continuity
 on:
   push:
-    branches: [feat/db-p03-switching-continuity, feat/db-p03-dashboard-switching]
+    branches: [feat/db-p03-switching-continuity]
   workflow_dispatch:
 permissions:
   contents: read

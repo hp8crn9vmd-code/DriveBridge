@@ -1,7 +1,7 @@
 name: DB-P01 final paired candidate
 on:
   push:
-    branches: [integration/db-p01-main-reconcile, feat/db-p03-dashboard-switching]
+    branches: [integration/db-p01-main-reconcile]
     paths:
       - '.github/workflows/db-p01-final-paired.yml'
 permissions:
