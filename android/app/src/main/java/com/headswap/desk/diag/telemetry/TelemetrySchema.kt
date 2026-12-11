@@ -23,9 +23,12 @@ object TelemetrySchema {
     const val DEFAULT_WINDOW_NS = 5_000_000_000L
 }
 
-/** Benchmark Suite scenario IDs from master plan section 13. */
+/**
+ * Benchmark Suite scenario IDs from master plan section 13, plus FIELD for an ordinary user session
+ * with no controlled workload. FIELD data is never a benchmark result.
+ */
 enum class Scenario {
-    B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18
+    B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, FIELD
 }
 
 enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES }
@@ -35,8 +38,11 @@ enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES }
  * pooled (for example touch-to-wire is never touch-to-photon).
  */
 enum class Metric(val unit: MetricUnit, val stage: Stage) {
-    /** Link start to the first completed video write on the wire; not a decoded picture. */
-    FIRST_VIDEO_WRITE_FROM_LINK(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /**
+     * CarLife session start (after the transport is connected) to the first completed video data
+     * write. Not USB link start and not a decoded or displayed picture.
+     */
+    FIRST_VIDEO_WRITE_FROM_SESSION_START(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /** Interval between consecutive completed video writes. */
     VIDEO_WRITE_INTERVAL(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /** Capture timestamp to completed video write. */
