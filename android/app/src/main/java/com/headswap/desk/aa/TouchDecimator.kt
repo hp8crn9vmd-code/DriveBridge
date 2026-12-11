@@ -10,7 +10,9 @@ package com.headswap.desk.aa
 class TouchDecimator(
     private val sink: (action: Int, x: Int, y: Int, px: Int, py: Int) -> Unit,
 ) {
-    private class Ev(val action: Int, val x: Int, val y: Int, val px: Int, val py: Int)
+    /** [receivedNs]: the held event's own receipt time (DB-P07 ingress), not the later message's. */
+    private class Ev(val action: Int, val x: Int, val y: Int, val px: Int, val py: Int,
+        val receivedNs: Long? = com.headswap.desk.dex.InputIngress.current())
 
     private val lock = Any()
     private var count = 0                      // single-finger MOVE events since the last different event
@@ -41,6 +43,6 @@ class TouchDecimator(
     private fun flushLocked() {
         val e = pending ?: return
         pending = null
-        sink(e.action, e.x, e.y, e.px, e.py)
+        com.headswap.desk.dex.InputIngress.receivedAt(e.receivedNs) { sink(e.action, e.x, e.y, e.px, e.py) }
     }
 }

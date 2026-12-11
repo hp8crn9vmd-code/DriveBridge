@@ -110,6 +110,21 @@ class TelemetryCollectorTest {
         assertEquals(2L, errors.count); assertEquals(1L, errors.sum)
     }
 
+    @Test fun ingressIsRecordedOnlyWhenTheReceiptTimeIsKnown() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.sessionStarted(owner, 0)
+        c.input(arrivedNs = 100, startedNs = 130, finishedNs = 200, succeeded = true, receivedNs = 60)
+        c.input(arrivedNs = 210, startedNs = 215, finishedNs = 300, succeeded = true) // Paced or unknown: no ingress.
+        c.input(arrivedNs = 310, startedNs = 315, finishedNs = 330, succeeded = true, receivedNs = 302)
+        c.sessionEnded(owner, 400)
+        val ingress = of(Metric.INPUT_INGRESS).single()
+        assertEquals(2L, ingress.count); assertEquals(8L, ingress.min); assertEquals(40L, ingress.max)
+        assertEquals(3L, of(Metric.INPUT_QUEUE_WAIT).single().count)
+        assertEquals(Stage.INPUT, Metric.INPUT_INGRESS.stage)
+    }
+
     @Test fun inputWithoutSessionIsIgnored() {
         val c = collector()
         c.setEnabled(true, 0)

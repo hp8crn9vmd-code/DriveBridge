@@ -1857,3 +1857,32 @@ Open plan items:
 - the idle FPS targets are not measured; the rate is controlled by congestion, not by content.
 
 No code change and no build. The phase stays IN_PROGRESS.
+
+## EV-202 — DB-P07: input ingress stage in telemetry (2026-12-11)
+
+Branch `feat/db-p07-input-ingress` from main 9d32e73 (PR 61 merged, EV-201). DB-P07 preflight added.
+
+**Gap found.** The plan asks to measure ingress, queue, injection, app rendering and video egress independently. Telemetry had queue wait, injection and touch to next video write, but nothing from the receiver message to the desktop input task being queued.
+
+**Changes**
+- `dex/InputIngress`: a thread-scoped receipt time. `CarLifeSession.onTouch` stamps it once per receiver message, for touch and hard keys, and the same time feeds the existing touch-to-write hook. The desktop connectors read it when they queue an input task.
+- `DesktopInputDiagnostics` and `TelemetryCollector.input` take an optional `receivedNs`. The new `INPUT_INGRESS` metric (input stage) is recorded only when the receipt time is known.
+- `TouchDecimator`: a held MOVE keeps its own receipt time when a later event releases it, so ingress is not understated.
+- `AaBridge`: input handed to the Delphi batch pacer carries no receipt time, because it may leave later or from another thread, so it is not measured.
+
+**Tests**
+- `InputIngressTest`:
+  - the receipt time is scoped to the handling thread;
+  - other threads see none;
+  - nested and null scopes restore the previous value, including after a failure;
+  - a held MOVE is released with its own receipt time.
+- `TelemetryCollectorTest.ingressIsRecordedOnlyWhenTheReceiptTimeIsKnown`.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1507, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- Desktop path only: Android Auto input goes to the projection session, not a desktop worker.
+- The receipt is when the session handles the message, after transport reassembly.
+- App rendering and receiver display time are not measured.
+- No measured values yet.

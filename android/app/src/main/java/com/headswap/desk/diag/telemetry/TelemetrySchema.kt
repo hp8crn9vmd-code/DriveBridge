@@ -55,6 +55,12 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
      * data write. Write completion, not a displayed picture (never touch-to-photon).
      */
     TOUCH_TO_NEXT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /**
+     * DB-P07: receiver input message handled to its desktop input task being queued (parsing,
+     * MOVE decimation and coordinate mapping on the receiving thread). Input deferred to another
+     * thread by batch pacing is not measured. Then [INPUT_QUEUE_WAIT] and [INPUT_INJECTION].
+     */
+    INPUT_INGRESS(MetricUnit.NANOSECONDS, Stage.INPUT),
     INPUT_QUEUE_WAIT(MetricUnit.NANOSECONDS, Stage.INPUT),
     INPUT_INJECTION(MetricUnit.NANOSECONDS, Stage.INPUT),
     INPUT_ERRORS(MetricUnit.COUNT, Stage.INPUT),
