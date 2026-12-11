@@ -41,6 +41,10 @@ Runtime acceptance runs (resize, switching, reconnect and the 2 h soak) are defe
      - the owned child displays;
      - the requested pixels.
    - Nothing acts on the pressure level yet.
-2. **Pressure manager.** Release owned disposable resources first, then reduce nonessential work. Calls, navigation and media are kept. No process of another app is stopped.
+2. **Pressure responder (EV-188).**
+   - On LOW, owned caches are released; on CRITICAL, caches and then idle owned holders. Holders serving calls, navigation or media are never released, and no process of another app is stopped.
+   - Registered now: the shared brand bitmap.
+   - Idle child displays are not registered: releasing one would move the app's task, which needs runtime evidence first.
+   - Reducing nonessential work, such as encoder load, is still open.
 3. **Leak detection and teardown checks.** Owned leases, encoders and buffers must return to zero after a session ends. This is checked in unit tests now and in the deferred runtime batch.
 4. **Acceptance review** against issue #6.

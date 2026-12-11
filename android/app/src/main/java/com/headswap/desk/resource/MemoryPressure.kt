@@ -15,7 +15,7 @@ import android.os.SystemClock
  *
  * A trim signal is held for [TRIM_HOLD_MS], then it expires unless repeated. The reported level is
  * the more severe of the two sources. UNKNOWN means neither source was readable; it is never NORMAL.
- * Nothing here acts on the level: releasing owned resources under pressure is a later step, and
+ * A trim signal is passed to [PressureResponder.process], which releases owned resources;
  * other apps' processes are left to Android.
  */
 object MemoryPressure {
@@ -78,17 +78,25 @@ object MemoryPressure {
     val tracker = Tracker()
     @Volatile private var installed = false
 
-    /** Registers the trim callback once for the process. */
+    private fun trimmed(level: Int) {
+        val now = SystemClock.elapsedRealtime()
+        tracker.trimmed(level, now)
+        // Respond to the trim signal itself: the system reading is sampled only with telemetry on.
+        PressureResponder.process.respond(fromTrim(level) ?: return)
+    }
+
+    /** Registers the trim callback and the process's own caches once. */
     fun install(ctx: Context) {
         if (installed) return
         synchronized(this) {
             if (installed) return
             ctx.applicationContext.registerComponentCallbacks(object : ComponentCallbacks2 {
-                override fun onTrimMemory(level: Int) = tracker.trimmed(level, SystemClock.elapsedRealtime())
+                override fun onTrimMemory(level: Int) = trimmed(level)
                 override fun onConfigurationChanged(newConfig: Configuration) = Unit
                 @Deprecated("Deprecated in Java")
-                override fun onLowMemory() = tracker.trimmed(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, SystemClock.elapsedRealtime())
+                override fun onLowMemory() = trimmed(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
             })
+            PressureResponder.process.register(PressureResponder.cache(com.headswap.desk.BrandArtwork::release))
             installed = true
         }
     }

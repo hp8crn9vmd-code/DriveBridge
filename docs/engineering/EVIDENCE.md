@@ -1529,3 +1529,29 @@ Tests:
 - Local strict build with the CI task list: SUCCESS. App unit tests: 1479, 0 failures, 28 skipped. The DB-P02 summary tool self-check passes with the new metrics. No emulator run, per the owner decision.
 
 Not measured: no real device or emulator values. The runtime acceptance runs are deferred to the release-candidate batch.
+
+## EV-188 — DB-P04 step 2: pressure responder (2026-12-11)
+
+Branch `feat/db-p04-pressure-manager` from main 70ee9ab (PR 47 merged, EV-187).
+
+Added `resource/PressureResponder`, which decides what DriveBridge releases under memory pressure (master plan section 06):
+- MODERATE or lower: nothing is released.
+- LOW: owned caches that are rebuilt on demand.
+- CRITICAL: caches first, then idle owned holders.
+  - An idle holder is one the user cannot see.
+  - A holder whose app has the calls, navigation or media role (EV-185) is never released.
+  - A holder whose idle check fails is kept.
+- A failing holder does not stop the others. No other app's process is stopped.
+
+Wiring:
+- Each trim callback goes to the responder with the level it maps to (EV-187).
+- The system reading is not used here, because it is sampled only while telemetry is on.
+- Registered now: the shared brand bitmap (`BrandArtwork`, at most 512 × 512 ARGB, about 1 MiB). It is dropped under pressure; views that hold it keep their copy, and the next use decodes it again.
+- No idle holder is registered yet. Releasing a hidden pane's child display would move or remove the app's task. That changes app state, so it needs runtime evidence, and runtime runs are deferred to the release-candidate batch.
+
+Tests:
+- `PressureResponderTest`, 6 tests: no release at MODERATE or lower, caches only at LOW, the CRITICAL order and role protection, a failing idle check, the registry (respond, unregister, failing holder), and the cache helper.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1485, 0 failures, 28 skipped.
+- No emulator run, per the owner decision.
+
+Not measured: memory reclaimed on a device. One cached bitmap is the only owned disposable resource found so far; most memory pressure comes from the encoders and the embedded apps, which this step does not touch.
