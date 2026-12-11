@@ -1815,3 +1815,29 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1503, 0 failu
 - Composition and encoding are not separated.
 - Write end is not receiver decode or display.
 - No measured values yet.
+
+## EV-200 — DB-P06: applied video settings and thermal level in telemetry (2026-12-11)
+
+Branch `feat/db-p06-applied-settings` from main a9da4be (PR 59 merged, EV-199).
+
+**Changes**
+- Three new metrics, additive at schema version 1, with two new units, `FRAMES_PER_SECOND` and `BITS_PER_SECOND`:
+  - `APPLIED_FPS_CEILING` and `APPLIED_BITRATE_CEILING` (encoder stage): the ceilings applied to the app's own encoder, desktop or transcoding, after the thermal, memory and receiver limits. In passthrough the app runs no encoder, so they are recorded as unavailable (NOT_SUPPORTED).
+  - `THERMAL_LEVEL` (resource stage): the encoder throttle level, 0 normal, 1 warm, 2 hot. A held critical memory pressure counts as warm (EV-190).
+- `CarLifeSession` samples them from its one-second tick, once per telemetry window (5 s), and only while a measured session is open. A zero value is passed as unavailable rather than rejected, so sampling can never throw in the tick.
+- `TelemetryCollector.videoSettings` validates its input and records the samples.
+
+**Tests**
+`TelemetryCollectorTest.videoSettingsRecordAppliedCeilingsAndThermalLevelOrPassthroughAsUnsupported` covers:
+- recorded ceilings and level;
+- other owners ignored;
+- passthrough unavailable with the thermal level still recorded;
+- input validation.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1504, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- These are ceilings, not delivered rates. Delivered frame rate comes from `VIDEO_WRITE_INTERVAL`.
+- The receiver's own limits appear only as they lower the ceiling.
+- No measured values yet.

@@ -260,6 +260,37 @@ class TelemetryCollectorTest {
         assertThrows(IllegalArgumentException::class.java) { c.desktopFrameWritten(owner, 60, -1, 0, 0) }
     }
 
+    @Test fun videoSettingsRecordAppliedCeilingsAndThermalLevelOrPassthroughAsUnsupported() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.videoSettings(owner, 5, 30, 8_000_000, 0) // No session: ignored.
+        c.sessionStarted(owner, 10)
+        c.videoSettings(owner, 20, 30, 8_000_000, 0)
+        c.videoSettings(owner, 30, 20, 6_000_000, 1)
+        c.videoSettings(Any(), 35, 60, 1, 2) // Another owner: ignored.
+        c.sessionEnded(owner, 40)
+        val fps = of(Metric.APPLIED_FPS_CEILING).single()
+        assertEquals(2L, fps.count); assertEquals(20L, fps.min); assertEquals(30L, fps.max)
+        assertEquals(6_000_000L, of(Metric.APPLIED_BITRATE_CEILING).single().min)
+        assertEquals(1L, of(Metric.THERMAL_LEVEL).single().max)
+        assertEquals(MetricUnit.FRAMES_PER_SECOND, Metric.APPLIED_FPS_CEILING.unit)
+        assertEquals(MetricUnit.BITS_PER_SECOND, Metric.APPLIED_BITRATE_CEILING.unit)
+        assertEquals(Stage.ENCODER, Metric.APPLIED_BITRATE_CEILING.stage)
+        assertEquals(Stage.RESOURCE, Metric.THERMAL_LEVEL.stage)
+        // Passthrough: no encoder of the app's own, so the ceilings are not supported; heat is still read.
+        out.clear()
+        val other = Any()
+        c.sessionStarted(other, 50)
+        c.videoSettings(other, 60, null, null, 2)
+        c.sessionEnded(other, 70)
+        assertEquals(SummaryStatus.UNAVAILABLE, of(Metric.APPLIED_FPS_CEILING).single().status)
+        assertEquals(UnavailableReason.NOT_SUPPORTED, of(Metric.APPLIED_BITRATE_CEILING).single().unavailable)
+        assertEquals(2L, of(Metric.THERMAL_LEVEL).single().max)
+        assertThrows(IllegalArgumentException::class.java) { c.videoSettings(other, 80, 0, 1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { c.videoSettings(other, 80, 30, 1, 3) }
+    }
+
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)

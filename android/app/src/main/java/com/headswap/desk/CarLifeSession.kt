@@ -1548,6 +1548,7 @@ class CarLifeSession(
     // ---------------- timer ----------------
 
     private var lastStatsAt = 0L
+    private val TELEMETRY_SAMPLE_MS = com.headswap.desk.diag.telemetry.TelemetrySchema.DEFAULT_WINDOW_NS / 1_000_000
     private var lastStatsFrames = 0L
 
     // No empty keepalives during active video: encoder supplies frames (repeat-previous-frame-after 100 ms).
@@ -1626,6 +1627,7 @@ class CarLifeSession(
         if (closed.get()) return
         val now = SystemClock.elapsedRealtime()
         checkThermal(now)
+        sampleVideoSettings(now)
         if (transport.rxBytes == 0L && now - t0 > SILENCE_MS && (now - t0) % 10_000 < 1000) {
             AppLog.i("HU sent no bytes for ${(now - t0) / 1000} s (waiting for HU_PROTOCOL_VERSION)")
             CarLifeState.status = "HU silent, no bytes received"
@@ -1640,6 +1642,18 @@ class CarLifeSession(
             CarLifeState.video = "$chosen; frames=$vFrames hb=$vBeats"
         }
     }
+
+    /** DB-P06: applied encoder ceilings and throttle level, once per telemetry window while measuring. */
+    private fun sampleVideoSettings(now: Long) {
+        if (!TelemetryRuntime.collector.active || now - videoSettingsAt < TELEMETRY_SAMPLE_MS) return
+        videoSettingsAt = now
+        val encoding = cfg.desktopVideo != null || bridge.transcodeEnabled
+        TelemetryRuntime.collector.videoSettings(this, SystemClock.elapsedRealtimeNanos(),
+            if (encoding) effectiveEncoderFps().takeIf { it > 0 } else null,
+            if (encoding) effectiveEncoderBitrate().takeIf { it > 0 } else null,
+            thermalThrottle.level.ordinal)
+    }
+    private var videoSettingsAt = 0L
 
     /**
      * Every second: thermal status (headroom forecast every 10 s; more frequent PowerManager calls return NaN) -> ThermalThrottle.

@@ -47,6 +47,10 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
      - `VIDEO_QUEUE_WAIT`: from there to the start of the first write;
      - `VIDEO_WRITE_TIME`: write start to the end of the last fragment.
    - Composition and encoding are one stage, because the encoder's input time is not observed.
-3. **Applied rate and thermal state in telemetry.** Record the applied FPS and bitrate ceilings and the thermal level next to the latency metrics. Not started.
+3. **Applied rate and thermal state in telemetry (EV-200).**
+   - Once per telemetry window, the session records:
+     - `APPLIED_FPS_CEILING` and `APPLIED_BITRATE_CEILING`: the app's own encoder ceilings after thermal and receiver limits, unavailable in passthrough;
+     - `THERMAL_LEVEL`: 0 normal, 1 warm, 2 hot.
+   - Latency can then be read against the settings in force.
 4. **Matched static and dynamic scenarios.** B06 (continuous motion) and a static home scenario, repeated, in the release-candidate batch.
 5. **Acceptance review** against issue #8.
