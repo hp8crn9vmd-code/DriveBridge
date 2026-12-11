@@ -7,8 +7,8 @@ from pathlib import Path
 
 PINNED = (
     ('host', 425, '848ee813ec501143597fd27928a1de2f88369d3fb317d79308a8393821d76663'),
-    ('launcher', 349, 'cbdac3e1561a20abe81330b936e21f90c4bf0a504a97dffa38b0c67f1856745f'),
-    ('report', None, 'bf1577e286cab4078f64b3350f453139da5de7226da811a16cc0b9b29612c147'),
+    ('launcher', 350, '3be0b2003cd621aa37189d2fa459fcf75b5230e2f0079fca7dbcb7bfa321fdf0'),
+    ('report', None, '6209e95bb31eb0b3371e5df1d37418c9c58dbc43c0dc6fdc53645c19060e0a97'),
 )
 
 

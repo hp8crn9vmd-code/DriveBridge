@@ -1,0 +1,199 @@
+name: DB-P01 final paired candidate
+on:
+  push:
+    branches: [integration/db-p01-main-reconcile]
+    paths:
+      - '.github/workflows/db-p01-final-paired.yml'
+permissions:
+  contents: read
+concurrency:
+  group: db-p01-final-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: hp8crn9vmd-code/DriveBridge-Launcher
+          ref: 793ad96e6017d0020d144aed58c9caf7c7cc4a9a
+          path: independent-launcher
+          persist-credentials: false
+      - name: Require committed reviewed metadata before any Gradle execution
+        run: |
+          set -euo pipefail
+          mkdir -p baseline-evidence
+          cmp independent-launcher/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml independent-launcher/gradle/verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee baseline-evidence/final-metadata-gate.txt
+          for f in android/gradle/verification-metadata.xml independent-launcher/gradle/verification-metadata.xml; do python3 tools/qa/test-metadata-structure.py "$f"; done | tee baseline-evidence/metadata-negative-controls.txt
+          sha256sum android/gradle/verification-metadata.xml independent-launcher/gradle/verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee baseline-evidence/pinned-inputs.txt
+          printf '%s\n' '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  independent-launcher/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c - | tee baseline-evidence/wrapper-verification.txt
+          for p in android independent-launcher; do
+            grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' "$p/gradle/wrapper/gradle-wrapper.properties"
+          done
+          printf '%s\n' 'Final paired candidate run only; no metadata trust approval, release signing, publication or phase closure.' > baseline-evidence/scope.txt
+      - name: Verify exact SDK match
+        run: |
+          diff -r sdk/desktop-panel-v1/src/main independent-launcher/profile-sdk/src/main
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses > /dev/null || true
+          mkdir -p runtime-evidence
+          "$SDKM" --list > runtime-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' runtime-evidence/sdk-packages.txt | sort -uV | head -1)
+          echo "${PLAT:?No SDK 37 platform available}" | tee runtime-evidence/compile-platform.txt
+          "$SDKM" --install "$PLAT"
+      - name: Validate integration shell script
+        run: bash -n tools/qa/launcher-integration.sh && bash -n tools/qa/catalog-integration.sh
+      - name: Build host and instrumentation APK
+        working-directory: android
+        run: ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease
+      - name: Build independent Launcher
+        working-directory: independent-launcher
+        run: ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+      - name: Inspect host packaged notices in the release APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee baseline-evidence/host-packaged-notices.txt
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          root = Path("android/app/src/main/assets")
+          apks = sorted(Path("android/app/build/outputs/apk/release").glob("*.apk"))
+          if not apks:
+              raise SystemExit("No host release APK to inspect")
+          if (root / "licenses/DRIVEBRIDGE-LICENSE.txt").read_bytes() != Path("LICENSE").read_bytes():
+              raise SystemExit("Host project license asset differs from root")
+          required = ["dex/NOTICE.txt", "dex/KADB-LICENSE.txt", "dex/SCRCPY-LICENSE.txt",
+                      "dex/SHIZUKU-API-LICENSE.txt", "dex/SPAKE2-JAVA-LICENSE.txt",
+                      "dex/BOUNCY-CASTLE-LICENSE.txt", "dex/COROUTINES-LICENSE.txt",
+                      "dex/JSPECIFY-LICENSE.txt", "dex/HIDDENAPIBYPASS-LICENSE.txt",
+                      "dex/CURVE25519-ELISABETH-LICENSE.txt", "dex/ED25519-ELISABETH-LICENSE.txt", "dex/OKIO-LICENSE.txt",
+                      "dex/GUAVA-LICENSE.txt", "dex/JETBRAINS-ANNOTATIONS-LICENSE.txt",
+                      "dex/ANDROIDX-LICENSE.txt", "dex/KOTLIN-LICENSE.txt", "licenses/DRIVEBRIDGE-LICENSE.txt",
+                      "licenses/Golos-Text-OFL.txt",
+                      "licenses/JetBrains-Mono-OFL.txt"]
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  for rel in required:
+                      packaged = archive.read("assets/" + rel)
+                      if packaged != (root / rel).read_bytes():
+                          raise SystemExit("Packaged notice mismatch: " + rel)
+                      print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
+          PY
+        shell: bash
+      - name: Inspect Launcher packaged license and notice assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee baseline-evidence/launcher-packaged-notices.txt
+          from pathlib import Path
+          import hashlib
+          import zipfile
+          repo = Path("independent-launcher")
+          root = repo / "app/src/main/assets/licenses"
+          apks = sorted((repo / "app/build/outputs/apk/release").glob("*.apk"))
+          if not apks:
+              raise SystemExit("No Launcher release APK to inspect")
+          if (root / "LICENSE.txt").read_bytes() != (repo / "LICENSE").read_bytes():
+              raise SystemExit("Launcher project license asset differs from root")
+          if (root / "NOTICE.md").read_bytes() != (repo / "NOTICE.md").read_bytes():
+              raise SystemExit("Launcher NOTICE asset differs from root")
+          for apk in apks:
+              with zipfile.ZipFile(apk) as archive:
+                  for rel in ("LICENSE.txt", "NOTICE.md", "KOTLIN-LICENSE.txt", "RUNTIME-NOTICES.txt"):
+                      packaged = archive.read("assets/licenses/" + rel)
+                      if packaged != (root / rel).read_bytes():
+                          raise SystemExit("Packaged Launcher notice mismatch: " + rel)
+                      print(apk.name, rel, hashlib.sha256(packaged).hexdigest())
+          PY
+      - name: Record hashes of built APKs and validate widget harness
+        run: |
+          set -euo pipefail
+          python3 -m py_compile independent-launcher/tools/qa/widget-runtime.py
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk android/launcher-qa-fixture/build/outputs/apk/debug/launcher-qa-fixture-debug.apk independent-launcher/app/build/outputs/apk/debug/app-debug.apk | tee baseline-evidence/test-apk-sha256.txt
+          sha256sum android/app/build/outputs/apk/release/*.apk independent-launcher/app/build/outputs/apk/release/*.apk | tee baseline-evidence/release-candidate-sha256.txt
+      - name: Prepare emulator evidence
+        id: acceleration
+        run: |
+          mkdir -p runtime-evidence
+          if [ -c /dev/kvm ]; then sudo chmod a+rw /dev/kvm; fi
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "disable=false" >> "$GITHUB_OUTPUT"
+            echo KVM > runtime-evidence/acceleration.txt
+          else
+            echo "disable=true" >> "$GITHUB_OUTPUT"
+            echo Software > runtime-evidence/acceleration.txt
+          fi
+      - name: Record exact candidate revisions
+        run: |
+          mkdir -p baseline-evidence
+          git rev-parse HEAD > baseline-evidence/host-sha.txt
+          git -C independent-launcher rev-parse HEAD > baseline-evidence/launcher-sha.txt
+      - name: Run split and reconnect on API 36
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: WORKSPACE_QA_EDGE=2 bash tools/qa/launcher-integration.sh
+      - name: Preserve split evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/split
+          if [ -d runtime-evidence ]; then cp -a runtime-evidence/. baseline-evidence/split/; rm -rf runtime-evidence; fi
+      - name: Run catalog resize on clean API 36 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: bash tools/qa/catalog-integration.sh
+      - name: Preserve catalog evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/catalog
+          if [ -d runtime-evidence ]; then cp -a runtime-evidence/. baseline-evidence/catalog/; fi
+      - name: Run standalone widget regression on the same built Launcher
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          channel: canary
+          disable-linux-hw-accel: ${{ steps.acceleration.outputs.disable }}
+          emulator-boot-timeout: 1200
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -wipe-data
+          script: cd independent-launcher && python3 tools/qa/widget-runtime.py
+      - name: Preserve widget evidence
+        if: always()
+        run: |
+          mkdir -p baseline-evidence/widgets
+          if [ -d independent-launcher/widget-runtime-evidence ]; then cp -a independent-launcher/widget-runtime-evidence/. baseline-evidence/widgets/; fi
+      - name: Save evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: db-p01-final-paired-evidence
+          path: baseline-evidence/
