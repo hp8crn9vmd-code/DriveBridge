@@ -40,7 +40,14 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - non-silent share.
 
    This is the in-app source for "non-silent" and for audio held to the video timeline.
-2. **Interruptions and recovery.** Call and notification interruption and resume: what the app does today, with a test of the policy. Not started.
+2. **Interruptions and recovery (EV-206).** Desktop audio outages and their recovery time are now in telemetry.
+   - What is an outage: a running capture is released for a receiver-side reason (no completed write within the output lease, the receiver asking for Bluetooth audio), or the capture fails.
+   - What is not an outage: user, access and session changes.
+   - Calls today:
+     - Call audio is never captured; the playback mix covers media, navigation and assistant only.
+     - On a VW CNS2 Delphi receiver, a telephony ringing or active state pauses media and drops its queued tail. Media resumes when the call ends and the player is playing (`AaBridgeTest`).
+     - Other receivers are left unchanged, and the call state is not reported to them.
+     - Call controls beyond this, and call overlays, remain open.
 3. **Microphone capability.** Confirm that VOICE_MIC=0 never implies microphone transport. Not started.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.

@@ -129,6 +129,15 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
      * buffer is digital silence (for example nothing playing, or an app that forbids capture).
      */
     AUDIO_NON_SILENT(MetricUnit.COUNT, Stage.AUDIO),
+    /**
+     * One observation (value 1) per desktop audio outage: a running capture released for a
+     * receiver-side reason (no completed transport write within the output lease, the receiver
+     * asking for Bluetooth audio) or a capture error. User, access and session changes are not
+     * outages. Outages minus [AUDIO_RECOVERY] observations did not recover in the session.
+     */
+    AUDIO_INTERRUPTIONS(MetricUnit.COUNT, Stage.AUDIO),
+    /** Outage start to the next desktop capture recording again in the same attachment. Not receiver playback. */
+    AUDIO_RECOVERY(MetricUnit.NANOSECONDS, Stage.AUDIO),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE, AUDIO }
