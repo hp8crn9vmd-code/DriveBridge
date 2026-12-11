@@ -1600,3 +1600,25 @@ Tests:
 - No emulator run, per the owner decision.
 
 Not measured: memory saved by the lower frame rate and bitrate on a device. Under pressure, the encoder ceilings now drop, which lowers picture smoothness. This is the intended trade-off, and it needs owner review on a device.
+
+## EV-191 — DB-P04 interim acceptance review (2026-12-11)
+
+Branch `docs/db-p04-acceptance-review` from main 552dff4 (PR 50 merged, EV-190). Documentation only.
+
+An interim acceptance review table was added to `docs/engineering/DB-P04_MEMORY_RESOURCES_PREFLIGHT.md`. It covers each issue #6 criterion and each master plan section 06 component.
+
+Status: DB-P04 stays IN_PROGRESS.
+- Met so far:
+  - no unrelated app termination;
+  - records kept.
+- Partial:
+  - plan review;
+  - leaks: owned leases are checked and one teardown leak is fixed.
+- Not run, deferred to the release-candidate batch by the owner decision:
+  - repeated resizing, switching and reconnect;
+  - the 2 h soak.
+- Not built:
+  - surface, bitmap and buffer pools;
+  - CPU or GPU load reading;
+  - a memory-based budget.
+- Not measured on a device: memory saved by releases or the encoder cap.
