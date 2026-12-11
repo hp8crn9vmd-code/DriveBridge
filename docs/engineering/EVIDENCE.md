@@ -995,3 +995,35 @@ Behaviour under test: nothing is created or written unless the caller enables it
 Local container strict build with the CI task list: SUCCESS. App unit tests 1464, 0 failures, 28 skipped (1457 + 7); SDK 18/18. No CI run, emulator, device or measurement.
 
 Next DB-P02 step: integration at observed event boundaries behind a user-controlled switch, with overhead measured against the unchanged baseline.
+
+## EV-172 — DB-P02 opt-in telemetry wired into the runtime, off by default (2026-12-11)
+
+Branch `feat/db-p02-telemetry-runtime` from main 7190fd6 (PR 30 merged, EV-171), commit 9815ccb. Contract step 3 in [DB-P02_DIAGNOSTICS_PREFLIGHT.md](DB-P02_DIAGNOSTICS_PREFLIGHT.md), which lists the exact metric definitions.
+
+- Adds `diag/telemetry/TelemetryCollector.kt` (thread-safe; one volatile read per hook while off), `TelemetryRuntime.kt` (choice stored in app-private preferences, default off; one background daemon writer to `TelemetryFileSink`; turning off discards the open session and deletes the files), and a switch in Settings → Help, "Local performance measurements".
+- Hooks: `CarLifeSession.start()`/`close()` (scenario `FIELD`), completed non-empty VIDEO_DATA writes, and `DesktopInputDiagnostics.completed` (delegated, Shizuku, child-pane input).
+- Renames `FIRST_VIDEO_WRITE_FROM_LINK` to `FIRST_VIDEO_WRITE_FROM_SESSION_START`, because the origin available at runtime is the CarLife session start, not the USB link. The old name was never used at runtime or in any recorded data.
+- Data stays on the device; there is no network path, no upload and no automatic share.
+
+`TelemetryCollectorTest` (10 tests) covers:
+- off by default, and nothing recorded while off;
+- the first write measured from session start, then intervals;
+- `NOT_OBSERVED` when a session sends no video;
+- a stale owner cannot feed or end a newer session;
+- turning the switch on mid-session waits for the next session start;
+- turning it off discards the open session;
+- input queue/injection/error values;
+- input with no session is ignored;
+- completed windows are emitted before the session ends;
+- 2,000 concurrent input hooks on 4 threads are all counted.
+
+Two mutations were tried locally: removing the owner check and ignoring the off switch. Each made tests fail, and the source was restored byte-identical.
+
+Local container strict build with the CI task list: SUCCESS. App unit tests: 1474, 0 failures, 28 skipped (1464 + 10).
+
+Not done:
+- No CI run, emulator, device or overhead measurement yet.
+- No value has been recorded on hardware.
+- Frame age, touch-to-next-write, dropped frames, process memory/CPU and app first frame are not wired.
+
+Next: measure overhead against the unchanged baseline (switch off, switch on, and main 7190fd6) on an emulator, then on a device.
