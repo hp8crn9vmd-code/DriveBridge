@@ -14,6 +14,8 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import com.headswap.desk.dex.DelegatedDesktopAccess
 import com.headswap.desk.dex.FrameworkTaskIdentityReader
+import com.headswap.desk.dex.ShellPanelClient
+import com.headswap.desk.dex.ShellDisplayIme
 
 /**
  * DB-P03 step 4 (B03 on an emulator): switch one desktop child display among five installed
@@ -31,7 +33,7 @@ internal object SwitchingContinuityProbe {
 
     private data class App(val packageName: String, val className: String)
 
-    @JvmStatic fun run(test: Instrumentation) {
+    @JvmStatic fun run(test: Instrumentation, panelToken: String?) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var scene: VdmFunctionalProbe.Scene? = null
@@ -42,7 +44,10 @@ internal object SwitchingContinuityProbe {
             automation.adoptShellPermissionIdentity(DelegatedDesktopAccess.ADD_TRUSTED_DISPLAY,
                 DelegatedDesktopAccess.ADD_ALWAYS_UNLOCKED_DISPLAY, DelegatedDesktopAccess.INJECT_EVENTS,
                 DelegatedDesktopAccess.REAL_GET_TASKS, DelegatedDesktopAccess.MEDIA_CONTENT_CONTROL,
-                "android.permission.DUMP", "android.permission.WAKE_LOCK")
+                "android.permission.DUMP", "android.permission.WAKE_LOCK", ShellDisplayIme.PERMISSION)
+            // The emulator's display-owner check uses the authenticated, read-only shell helper.
+            ShellPanelClient.connect(requireNotNull(panelToken) { "panel_token required" })
+            check(ShellPanelClient.isConnected)
             val context = test.targetContext
             val fixture = test.context.packageName
             val sessions = context.getSystemService(MediaSessionManager::class.java)
@@ -62,7 +67,7 @@ internal object SwitchingContinuityProbe {
                 media.extras?.getInt("pauses") == 0
 
             val active = VdmFunctionalProbe.Scene(test, automation).also { scene = it }
-            active.start()
+            active.start(threeChildren = true)
             val (steadyToken, steadyDisplay) = active.child(640, 720)
             val (switchToken, switchDisplay) = active.child(640, 720)
             check(steadyDisplay != switchDisplay)
@@ -121,6 +126,7 @@ internal object SwitchingContinuityProbe {
         } finally {
             runCatching { player?.transportControls?.stop() }
             runCatching { scene?.close() }.onFailure { result.putString("cleanupError", it.toString()) }
+            ShellPanelClient.close()
             ui?.dropShellPermissionIdentity()
         }
         test.finish(if (result.containsKey("error") || result.containsKey("cleanupError")) Activity.RESULT_CANCELED
