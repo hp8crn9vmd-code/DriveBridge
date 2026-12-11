@@ -21,4 +21,14 @@ Active joint program DB-P01–DB-P14. The [canonical master plan](https://github
 
 Read [Governance](GOVERNANCE.md), [canonical evidence ledger](https://github.com/hp8crn9vmd-code/DriveBridge/blob/main/docs/engineering/EVIDENCE.md), and the issue for the next task. This table is a dated snapshot; issues hold live status. DB-P01 is DONE (EV-169); no other phase is accepted. Next: DB-P02; DB-P02 runtime evidence remains scoped to the tested fixtures; no operational integration or comparative performance acceptance.
 
+## Owner decision — emulator runs deferred (2026-12-11)
+
+The owner deferred all emulator test runs until the first stable release candidate. Until then, changes are verified with the local strict build and unit tests only.
+
+This is a deferral, not a waiver. Master plan section 16 still requires paired integration and runtime regression before any official APK. Every runtime item marked open in the phase issues stays open. These runs are due as one batch before the DB-P14 release gate:
+- DB-P03: navigation, B04, and the switching and paired regressions on the release candidate.
+- Any runtime check that later phases add.
+
+Device and vehicle validation remain separate gates.
+
 Host owns connection, protocol, display, video, input, audio, application placement, resources, power and recovery.
