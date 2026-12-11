@@ -164,6 +164,7 @@ internal object VdmFunctionalProbe {
         private var bound = false
         private val ready = CountDownLatch(1)
         private var group = -1
+        private var localSplit = false
         var parent = -1
             private set
         private val connection = object : ServiceConnection {
@@ -190,7 +191,8 @@ internal object VdmFunctionalProbe {
                 "Expected a live trusted projection display"
             }
             val reportedGroup = DesktopDisplayIsolation.groupId(parentDisplay)
-            if (threeChildren && Build.VERSION.SDK_INT < 37) {
+            localSplit = threeChildren && Build.VERSION.SDK_INT < 37
+            if (localSplit) {
                 // Local display split tests prove owned task placement, not wake-lock isolation.
                 // The authenticated gateway already verified the actual parent UID at registration.
                 // Retain the independent-group requirement for the dedicated isolation/VDM probes.
@@ -209,6 +211,11 @@ internal object VdmFunctionalProbe {
             val display = checkNotNull(displays.getDisplay(id))
             if (Build.VERSION.SDK_INT >= 37) {
                 check(DesktopDisplayIsolation.groupId(display) == group && VdmHostLink.ownsDisplay(id))
+            } else if (localSplit) {
+                // Same scope as the parent in start(): local split scenes prove owned placement,
+                // not group isolation, which stays with the dedicated isolation probes.
+                check(id in DelegatedInputGateway.ownedDisplayIds()) { "Child ownership registration missing" }
+                check(ShellPanelClient.verifiesDisplayOwner(id)) { "Child owner not confirmed by helper" }
             } else {
                 // LOCAL owns independent groups per display; only VDM guarantees one family group.
                 check(DesktopDisplayIsolation.confirmedIndependence(display) == true)

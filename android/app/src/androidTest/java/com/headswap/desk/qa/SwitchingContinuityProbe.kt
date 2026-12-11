@@ -119,6 +119,7 @@ internal object SwitchingContinuityProbe {
             result.putString("firstOpenPlacementMs", stats(cold))
             result.putString("returnPlacementMs", stats(warm))
             result.putString("callContinuity", "UNAVAILABLE_ON_EMULATOR")
+            result.putString("groupIsolationScope", "Not certified by this local switching probe; dedicated isolation test unchanged")
             result.putString("scope", "API ${Build.VERSION.SDK_INT} emulator; installed system apps; task placement on owned " +
                 "display, not first frame or CarLife projection; media is a silent local session on the phone display")
         } catch (error: Throwable) {
