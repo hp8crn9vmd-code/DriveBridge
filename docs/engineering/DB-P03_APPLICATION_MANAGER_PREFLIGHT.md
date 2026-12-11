@@ -55,6 +55,7 @@ Acceptance (issue #5):
    - Return switches needed a second request in 4 of 15 cases: either the previous app stayed in front, or another app's sign-in page came forward. The pane does not repeat such a request yet; this is the next step.
    - Still open: navigation, calls, first frames, two apps that both produce output (B04), and device runs.
    - EV-180: a dashboard pane now repeats a held-back start once when the app's task is on its display but not in front. A start that creates a new task each time is never repeated. The effect on the dashboard path is not yet observed.
+   - EV-186: the paired regression due for EV-181 passed. Switching with profiles and first frames passed in 12 more runs; no dashboard return needed a retry.
    - EV-181: a dashboard-path switching probe found that a pane timed out and closed an app whose own task was in front with another package's page on top. Placement now accepts the app's own task in front; every other consumer and the SDK see the old values. Six emulator runs passed, and one dashboard repeat was observed and resolved. The paired regression for this change is due at the next emulator checkpoint.
 5. **Acceptance review** against issue #5.
 
@@ -65,15 +66,15 @@ Not a completion claim. The phase stays IN_PROGRESS.
 | Issue #5 criterion | Status | Evidence | Open |
 | --- | --- | --- | --- |
 | Reviewed against the canonical plan | Partial | This table; scope section above | Owner review |
-| Cold and warm launch tests | Partial | Lifecycle and telemetry tests (EV-177, EV-178); cold and return placement on the emulator (EV-179, EV-181) | First-frame and usable-interaction timings on a device |
-| Switching tests | Partial | Five apps, both start paths, media and steady task kept (EV-179, EV-181) | Navigation, calls, two apps that both produce output (B04), device runs |
+| Cold and warm launch tests | Partial | Lifecycle and telemetry tests (EV-177, EV-178); cold and return placement on the emulator (EV-179, EV-181); first frame after placement on the emulator, every placement framed within 3 s (EV-186) | Device timings; usable interaction |
+| Switching tests | Partial | Five apps, both start paths, media and steady task kept (EV-179, EV-181, EV-186); paired regression after EV-181 passed (EV-186) | Navigation, calls, two apps that both produce output (B04), device runs |
 | Same-task continuity where supported | Partial | Steady task id kept on every switch; returns reuse the app's task (EV-179, EV-181) | Device runs |
 | No unsupported process control | Met so far | No process suspension or kill: `AppLifecycle.SUSPENSION_SUPPORTED=false`, and `SUSPENDED` is never entered (EV-177) | Recheck at completion |
 | Commits, runs, results and limitations recorded | Met so far | EV-176 to EV-182 | Launcher repository tracker (DriveBridge-Launcher#2) |
 
 Plan items not yet addressed:
 - Usable interaction is not measured. There is no observable signal for it yet, and it is reported as unmeasured.
-- Per-app compatibility, priority and recovery profiling: an in-memory model is in place (EV-185). Observed verdicts on real apps and any use of priority under resource pressure (DB-P06) are still open.
+- Per-app compatibility, priority and recovery profiling: an in-memory model is in place (EV-185). Emulator verdicts on real apps were observed through the switching probe (EV-186). Device verdicts and any use of priority under resource pressure (DB-P06) are still open.
 - Multiple independent instances: reported as unsupported unless the app's own launch attributes allow an isolated task (`DesktopComponentPolicy.supportsIsolatedTask`).
 
 Owner scope (AGENTS.md) findings:

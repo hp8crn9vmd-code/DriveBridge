@@ -18,6 +18,7 @@ import com.headswap.desk.dex.DelegatedDesktopAccess
 import com.headswap.desk.dex.FrameworkTaskIdentityReader
 import com.headswap.desk.dex.ShellPanelClient
 import com.headswap.desk.dex.ShellDisplayIme
+import com.headswap.desk.desktop.AppProfiles
 import com.headswap.desk.desktop.DashboardPlacement
 
 /**
@@ -27,7 +28,8 @@ import com.headswap.desk.desktop.DashboardPlacement
  * playing with no pause delivered, and the steady app must keep the same task on its display.
  *
  * Calls cannot be placed on the emulator; call continuity is reported as unavailable.
- * Placement times are emulator observations (task on the owned display), not first frames.
+ * Placement times are emulator observations (task on the owned display). First-frame times count
+ * the first frame on the switch display after placement was observed, as the pane does.
  *
  * Two start paths:
  * - shell: the service's explicit child launch; a return may repeat once, counted.
@@ -44,6 +46,7 @@ internal object SwitchingContinuityProbe {
     private data class App(val packageName: String, val className: String)
 
     private const val DASHBOARD_DEADLINE_MS = 12_000L
+    private const val FRAME_WAIT_MS = 3_000L
 
     @JvmStatic @JvmOverloads fun run(test: Instrumentation, panelToken: String?, dashboard: Boolean = false) {
         val result = Bundle()
@@ -83,10 +86,22 @@ internal object SwitchingContinuityProbe {
             val (steadyToken, steadyDisplay) = active.child(640, 720)
             val (switchToken, switchDisplay) = active.child(640, 720)
             check(steadyDisplay != switchDisplay)
+            val switchFrames = active.frames.last()
+            val coldFrames = ArrayList<Long>()
+            val warmFrames = ArrayList<Long>()
+            var noFrameAfterPlacement = 0
+            var frameTarget: ArrayList<Long>? = null
 
             val candidates = launcherApps(context, setOf(context.packageName, fixture))
             result.putInt("candidateApps", candidates.size)
             var foreignTop = 0
+            val profiles = AppProfiles.Registry()
+            var startRejected = false
+            val dialer = context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+            fun roleOf(pkg: String) = runCatching {
+                AppProfiles.role(context.packageManager.getApplicationInfo(pkg, 0).category, pkg == dialer)
+            }.getOrNull()
+            val profiled = LinkedHashSet<String>()
             val retryNotes = ArrayList<String>()
             val repeatNotes = ArrayList<String>()
             val activities = context.getSystemService(ActivityManager::class.java)
@@ -101,7 +116,7 @@ internal object SwitchingContinuityProbe {
             }
             fun dashboardPlace(token: android.os.IBinder, display: Int, app: App): Long? {
                 val start = SystemClock.elapsedRealtime()
-                runCatching { dashboardStart(token, display, app) }.onFailure { return null }
+                runCatching { dashboardStart(token, display, app) }.onFailure { startRejected = true; return null }
                 var repeatable = true
                 while (true) {
                     val now = SystemClock.elapsedRealtime()
@@ -123,10 +138,10 @@ internal object SwitchingContinuityProbe {
                     }
                 }
             }
-            fun place(token: android.os.IBinder, display: Int, app: App): Long? {
+            fun placeOnce(token: android.os.IBinder, display: Int, app: App): Long? {
                 if (dashboard) return dashboardPlace(token, display, app)
                 val start = SystemClock.elapsedRealtime()
-                runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { return null }
+                runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { startRejected = true; return null }
                 val until = start + PLACE_TIMEOUT_MS
                 while (SystemClock.elapsedRealtime() < until) {
                     if (active.remote.childTaskState(token, app.packageName) == 2) return SystemClock.elapsedRealtime() - start
@@ -140,6 +155,33 @@ internal object SwitchingContinuityProbe {
                 }
                 return null
             }
+            // DB-P03 per-app profile over real apps. Here "shown" means placed on the owned display:
+            // this probe does not observe frames.
+            fun place(token: android.os.IBinder, display: Int, app: App): Long? {
+                profiled += app.packageName
+                profiles.requested(app.packageName, roleOf(app.packageName))
+                startRejected = false
+                val requestedAt = SystemClock.elapsedRealtime()
+                val ms = placeOnce(token, display, app)
+                // Production pane semantics: the first frame after placement is observed, never an earlier one.
+                val target = frameTarget
+                if (ms != null && token === switchToken && target != null) {
+                    val placedAt = SystemClock.elapsedRealtime()
+                    var frameAt = 0L
+                    while (SystemClock.elapsedRealtime() < placedAt + FRAME_WAIT_MS) {
+                        frameAt = switchFrames.lastFrameAt
+                        if (frameAt > placedAt) break
+                        SystemClock.sleep(10)
+                    }
+                    if (frameAt > placedAt) target += frameAt - requestedAt else noFrameAfterPlacement++
+                }
+                profiles.record(app.packageName, when {
+                    ms != null -> AppProfiles.Outcome.SHOWN
+                    startRejected -> AppProfiles.Outcome.START_REJECTED
+                    else -> AppProfiles.Outcome.PLACEMENT_TIMEOUT
+                })
+                return ms
+            }
             val pool = ArrayDeque(candidates)
             var steady: App? = null
             while (steady == null && pool.isNotEmpty()) pool.removeFirst().let { if (place(steadyToken, steadyDisplay, it) != null) steady = it }
@@ -147,6 +189,7 @@ internal object SwitchingContinuityProbe {
             val steadyTask = checkNotNull(taskOn(context, steadyApp.packageName, steadyDisplay)) { "Steady task not found" }
             check(mediaContinues()) { "Media stopped before switching" }
 
+            frameTarget = coldFrames
             val switching = ArrayList<App>()
             val cold = ArrayList<Long>()
             var skipped = 0
@@ -162,6 +205,7 @@ internal object SwitchingContinuityProbe {
             result.putString("switchOrder", "steady=${steadyApp.packageName} switch=" + switching.joinToString(",") { it.packageName })
             result.putInt("candidatesNotPlaced", skipped)
             check(switching.size == SWITCH_APPS) { "Only ${switching.size} apps could be placed" }
+            frameTarget = warmFrames
             val warm = ArrayList<Long>()
             repeat(CYCLES - 1) {
                 for (app in switching) {
@@ -185,6 +229,17 @@ internal object SwitchingContinuityProbe {
                 result.putInt("dashboardRepeats", repeatNotes.count { it.startsWith("repeat") })
             }
             if (retryNotes.isNotEmpty()) result.putString("returnRetryCauses", retryNotes.joinToString(" | "))
+            result.putString("appProfiles", profiled.joinToString(" | ") { pkg ->
+                val p = checkNotNull(profiles.snapshot(pkg))
+                "$pkg role=${p.role} compatibility=${p.compatibility} placed=${p.shown} timeouts=${p.placementTimeouts} " +
+                    "rejected=${p.startRejected} recovered=${p.recovered}"
+            })
+            result.putString("firstOpenFirstFrameMs", stats(coldFrames))
+            result.putString("returnFirstFrameMs", stats(warmFrames))
+            result.putInt("noFrameWithin${FRAME_WAIT_MS}msAfterPlacement", noFrameAfterPlacement)
+            result.putString("firstFrameScope", "request to the first frame on the switch display after placement was " +
+                "observed; placement polling adds up to 250 ms; emulator swiftshader")
+            result.putString("appProfileScope", "placement on the owned display counts as shown; no frames observed")
             result.putBoolean("mediaContinuedEverySwitch", true)
             result.putBoolean("steadyTaskKeptEverySwitch", true)
             result.putString("firstOpenPlacementMs", stats(cold))
@@ -192,7 +247,7 @@ internal object SwitchingContinuityProbe {
             result.putString("callContinuity", "UNAVAILABLE_ON_EMULATOR")
             result.putString("groupIsolationScope", "Not certified by this local switching probe; dedicated isolation test unchanged")
             result.putString("scope", "API ${Build.VERSION.SDK_INT} emulator; installed system apps; task placement on owned " +
-                "display, not first frame or CarLife projection; media is a silent local session on the phone display")
+                "display and the first frame after it, not CarLife projection; media is a silent local session on the phone display")
         } catch (error: Throwable) {
             result.putString("error", android.util.Log.getStackTraceString(error))
         } finally {

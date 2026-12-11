@@ -244,8 +244,12 @@ internal object VdmFunctionalProbe {
         val reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 3)
         private val thread = HandlerThread("qa-vdm-functional-images").apply { start() }
         private var bitmap: Bitmap? = null
+        /** Uptime of the latest frame from the display; 0 until the first one. */
+        @Volatile var lastFrameAt = 0L
+            private set
         init {
             reader.setOnImageAvailableListener({ source -> source.acquireLatestImage()?.use { image ->
+                lastFrameAt = android.os.SystemClock.elapsedRealtime()
                 val plane = image.planes[0]
                 val padded = Bitmap.createBitmap(plane.rowStride / plane.pixelStride, image.height, Bitmap.Config.ARGB_8888)
                 padded.copyPixelsFromBuffer(plane.buffer)

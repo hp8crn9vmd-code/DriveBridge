@@ -1451,3 +1451,53 @@ Tests:
 Not measured:
 - No real app has a verdict yet. Verdicts appear only at runtime.
 - Recovery here means a later shown launch. There is no automatic relaunch, and none was added.
+
+## EV-186 — Emulator checkpoint: paired regression, switching with profiles and first frames (2026-12-11)
+
+Branch `checkpoint/db-p03-emulator` from main 278d645 (EV-185). The two workflows were triggered on this branch only by a temporary trigger edit, reverted before review.
+
+Paired regression (due since EV-181):
+- [Run 48822850438](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48822850438) on c44d3b5: host main plus a probe-only change, and Launcher 793ad96. Launcher 793ad96 has the same app and SDK code as Launcher main 5207f3f.
+- SUCCESS: 28/28 steps, four instrumentation runs RESULT_OK, widget regression 6 VERIFIED.
+
+Switching probe changes (androidTest only):
+- Each placement now feeds an `AppProfiles` registry, and the probe reports role and verdict per app. Here "shown" means placed on the owned display.
+- The probe now times the first frame on the switch display after placement was observed, the same rule the pane uses. It also counts placements with no frame within 3 s.
+
+[Run 48822850449](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48822850449), profiles only, on c44d3b5: SUCCESS.
+- 6 runs (3 dashboard, 3 shell), 60 switches.
+- Media continued and the steady task was kept on every switch.
+- Dashboard repeats: 0, 1 and 1, all resolved.
+- Shell return retries: one, a return to Maps, which succeeded. The profile recorded it as `UNSTABLE` with one recovery.
+- Every other app read `PLACES`. Maps had role `NAVIGATION` from its declared category; the others were `OTHER`.
+
+[Run 48825599959](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48825599959), with first frames, on d43f787:
+- Attempt 1 FAILED before switching started: the media fixture was not playing within 8 s of boot. This step precedes the probe change.
+- Attempt 2 SUCCESS: 6 runs, 60 switches, media and steady task kept.
+- Every placement was followed by a frame within 3 s.
+
+Placement and first-frame times, attempt 2. Each run reports n=5; values are p50 / max in ms.
+
+| Run | Path | First-open placement | First-open first frame | Return placement | Return first frame |
+| --- | --- | --- | --- | --- | --- |
+| 1 | dashboard | 81 / 356 | 430 / 1682 | 410 / 699 | 941 / 1679 |
+| 2 | dashboard | 131 / 140 | 343 / 696 | 646 / 3312 | 1023 / 3472 |
+| 3 | dashboard | 119 / 279 | 596 / 825 | 146 / 725 | 753 / 1226 |
+| 4 | shell | 371 / 505 | 528 / 757 | 707 / 20305 | 393 / 1013 |
+| 5 | shell | 280 / 362 | 438 / 601 | 376 / 20033 | 262 / 692 |
+| 6 | shell | 69 / 140 | 80 / 188 | 197 / 20128 | 180 / 875 |
+
+- Dashboard repeats: 0, 1 and 0, all resolved. No dashboard return needed a retry.
+- Each shell run had one return retry. Its time includes the first request's 20 s timeout. The apps were Settings twice (the docs and chrome tasks in front) and Photos once (the messaging task in front).
+- Profiles recorded these returns as `UNSTABLE` with one recovery.
+- In run 6, Maps' first open timed out, so another app took its slot. Maps read `UNVERIFIED` with one failure, as the rule requires: one failure is not a verdict.
+
+Scope and limits:
+- API 36 emulator, swiftshader, installed system apps, a silent local media session.
+- First-frame time includes up to 250 ms of placement polling. These are emulator observations, not device or vehicle numbers.
+- Not covered:
+  - navigation guidance;
+  - calls (unavailable on the emulator);
+  - two apps that both produce output (B04);
+  - device runs;
+  - usable interaction.
