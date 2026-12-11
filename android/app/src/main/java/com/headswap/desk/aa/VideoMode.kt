@@ -173,7 +173,8 @@ enum class CustomResError { WIDTH_RANGE, HEIGHT_RANGE, ODD, PORTRAIT }
  * Custom resolution (developer section): outW×outH head unit frame constructed like WIDE modes:
  * AA base frame (800x480, 1280x720 or 1920x1080) + margins + central crop and scaling in transcoder.
  * Use smallest base frame that contains entire output = margins, scale 1:1. For widths over 1920, fit aspect ratio into 1920x1080
- * and scale region to output frame (like WIDE_976). Transcoding only. All fields except outW/outH are derived,
+ * and scale region to output frame (like WIDE_976). Without transcoding, a size is kept only when SPS cropping can carry it
+ * (region 1:1 with cropable margins, as WIDE_HD); otherwise passthrough uses R720. All fields except outW/outH are derived,
  * so value equality (data class) covers all geometry.
  * Constructor does not check range (allowing old presets like 1024x600); use [from] for user input.
  */
@@ -200,7 +201,7 @@ data class CustomVideoMode(override val outW: Int, override val outH: Int) : Vid
     /** Region-to-frame scale: 1.0 = 1:1. */
     val scale: Double get() = maxOf(outW.toDouble() / areaW, outH.toDouble() / areaH)
 
-    /** Custom size unavailable without transcoding, even without margins (1280x720): only transcoder constructs the frame. */
+    /** Always true for a custom size: [effective] keeps it in passthrough only through SPS cropping, otherwise R720. */
     override val needsTranscode: Boolean get() = true
 
     override fun describe(densityOverride: Int): String {
