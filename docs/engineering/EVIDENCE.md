@@ -1688,3 +1688,28 @@ Branch `feat/db-p05-fit-ui` from main 6d2bad5 (PR 53 merged, EV-193).
 - `HomeLogicTest.videoStageNamesSizeThatIsNotTheHeadUnitRequest` covers no fit, native, user size, a portrait fallback and a not-reported fallback.
 
 Local strict build with the CI task list: SUCCESS. App unit tests: 1498, 0 failures, 28 skipped. No emulator run, per the owner decision. Not verified: how the new labels look on a device. That is deferred to the release-candidate batch.
+
+## EV-195 — DB-P05: desktop path supports every orientation (2026-12-11)
+
+Branch `feat/db-p05-portrait` from main 5a049df (PR 54 merged, EV-194). Owner decision on 2026-12-11: support all orientations.
+
+**Changes**
+- `DesktopGeometryPolicy` bounds the long side to 640–1920 and the short side to 480–1080, with even dimensions. Landscape, portrait and square requests are used natively. Accepted landscape sizes are unchanged.
+- The automatic scale follows the short side (`density(width, height)`). A portrait desktop gets its landscape twin's DPI; 720 × 1280 gets 128. Landscape values are unchanged.
+- The `DisplayFit.Reason.PORTRAIT` value is removed. TOO_LARGE and TOO_SMALL are judged on the long and short sides.
+- There is a new preset, `R720_1280` ("720 × 1280 — portrait").
+- The custom size dialog accepts portrait. Its validation now goes through `DesktopGeometryPolicy.accepts`, and its help text is updated.
+- Unchanged and already orientation-aware: desktop split layout (`SplitViewport` stacks apps in portrait), 1:1 touch for native geometry, and the encoder check (`areSizeAndRateSupported` with the real size).
+
+**Tests**
+- `DisplayFitMatrixTest`: 23 requests, including portrait 9:16, 3:4, tablet, a tall strip, and portrait rows that are too large, too small or odd.
+- Density symmetry for every accepted shape.
+- `DesktopVideoSelectionTest`: portrait custom and Auto keep every pixel with 1:1 touch; new invalid portrait inputs.
+- `DesktopPrefsTest`: the corrupt-value sample `640x900` is valid now. It was replaced with truly invalid values.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1499, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Not covered**
+- The Android Auto path is still landscape only. That is the next step.
+- Not verified on a device: a head unit decoding and showing a portrait stream, and phone encoders at portrait sizes beyond the declared capability check.

@@ -226,7 +226,7 @@ class DesktopPrefsTest {
         assertThrows(IllegalArgumentException::class.java) { prefs.desktopDensity = 641 }
         assertEquals(1280, prefs.customDesktopWidth)
         assertEquals(720, prefs.customDesktopHeight)
-        for (bad in listOf("1921x1080", "1920x1080x1", "bad", "999999999999x720", "640x900")) {
+        for (bad in listOf("1921x1080", "1920x1080x1", "bad", "999999999999x720", "480x480", "1200x1200", "720x2560")) {
             context.values["desktop_custom_size"] = bad
             assertEquals(1280, prefs.customDesktopWidth)
             assertEquals(720, prefs.customDesktopHeight)

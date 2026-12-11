@@ -24,8 +24,8 @@ data class DisplayFit(
         FALLBACK,
     }
 
-    /** Why a requested size was not used. */
-    enum class Reason { NOT_REPORTED, PORTRAIT, TOO_SMALL, TOO_LARGE, ODD_DIMENSION }
+    /** Why a requested size was not used. Orientation is never a reason: portrait is supported (DB-P05). */
+    enum class Reason { NOT_REPORTED, TOO_SMALL, TOO_LARGE, ODD_DIMENSION }
 
     val matchesRequest: Boolean get() = status == Status.NATIVE
 
@@ -39,9 +39,8 @@ data class DisplayFit(
         /** Why [DesktopGeometryPolicy] rejects a requested size, or null when it accepts it. */
         fun rejection(width: Int, height: Int): Reason? = when {
             width <= 0 || height <= 0 -> Reason.NOT_REPORTED
-            width < height -> Reason.PORTRAIT
-            width > DesktopGeometryPolicy.MAX_WIDTH || height > DesktopGeometryPolicy.MAX_HEIGHT -> Reason.TOO_LARGE
-            width < DesktopGeometryPolicy.MIN_WIDTH || height < DesktopGeometryPolicy.MIN_HEIGHT -> Reason.TOO_SMALL
+            maxOf(width, height) > DesktopGeometryPolicy.MAX_LONG || minOf(width, height) > DesktopGeometryPolicy.MAX_SHORT -> Reason.TOO_LARGE
+            maxOf(width, height) < DesktopGeometryPolicy.MIN_LONG || minOf(width, height) < DesktopGeometryPolicy.MIN_SHORT -> Reason.TOO_SMALL
             width % 2 != 0 || height % 2 != 0 -> Reason.ODD_DIMENSION
             else -> null
         }

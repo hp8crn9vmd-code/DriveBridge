@@ -36,6 +36,7 @@ import com.headswap.desk.AppLog
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.BridgeService
 import com.headswap.desk.aa.AaPrefs
+import com.headswap.desk.aa.DesktopGeometryPolicy
 import com.headswap.desk.aa.DesktopResolution
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.component.DesktopComponentEntry
@@ -1110,7 +1111,7 @@ open class DexSetupActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(24), dp(8), dp(24), 0)
             addView(TextView(this@DexSetupActivity).apply {
-                text = "Width 640–1920, height 480–1080. Landscape orientation, even dimensions. Both the phone and head unit must support the size."
+                text = "Long side 640–1920, short side 480–1080, even dimensions. Landscape, portrait and square are supported. Both the phone and head unit must support the size."
             })
             addView(width)
             addView(height)
@@ -1122,11 +1123,14 @@ open class DexSetupActivity : Activity() {
                 if (accessChoiceLocked()) { dialog.dismiss(); renderAccessControls(); return@setOnClickListener }
                 val w = width.text.toString().toIntOrNull()
                 val h = height.text.toString().toIntOrNull()
-                if (w == null || w !in 640..1920 || w % 2 != 0) {
-                    width.error = "Enter an even width from 640 to 1920"; return@setOnClickListener
+                if (w == null || w !in DesktopGeometryPolicy.MIN_SHORT..DesktopGeometryPolicy.MAX_LONG || w % 2 != 0) {
+                    width.error = "Enter an even width from 480 to 1920"; return@setOnClickListener
                 }
-                if (h == null || h !in 480..1080 || h % 2 != 0 || h > w) {
-                    height.error = "Even height 480–1080, no greater than width"; return@setOnClickListener
+                if (h == null || h !in DesktopGeometryPolicy.MIN_SHORT..DesktopGeometryPolicy.MAX_LONG || h % 2 != 0) {
+                    height.error = "Enter an even height from 480 to 1920"; return@setOnClickListener
+                }
+                if (!DesktopGeometryPolicy.accepts(w, h)) {
+                    height.error = "Long side 640–1920 and short side 480–1080"; return@setOnClickListener
                 }
                 runCatching { prefs.setCustomDesktopSize(w, h) }
                     .onSuccess { dialog.dismiss(); renderAccessControls() }
