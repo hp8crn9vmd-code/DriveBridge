@@ -1677,3 +1677,14 @@ Observation: a custom size whose region is 1:1 with cropable margins stays in pa
 Local strict build with the CI task list: SUCCESS. App unit tests: 1497, 0 failures, 28 skipped. No emulator run, per the owner decision.
 
 Not covered: receiver evidence that the picture fills the head unit's visible area. That needs a real unit.
+
+## EV-194 — DB-P05: display fit shown on the home screen and in the shared log (2026-12-11)
+
+Branch `feat/db-p05-fit-ui` from main 6d2bad5 (PR 53 merged, EV-193).
+
+- The home screen's video stage now says when the applied size is not the head unit's own request. It shows `1280×720 · your size` for a fixed user size and `1280×720 · fallback size` when Auto could not use the request. A native fit, and sessions without a desktop fit (Android Auto), show the plain size as before.
+- The fit is shown only while a session's video mode is known. `CarLifeState.displayFit` is still reset at session start (EV-192).
+- The shared log's bridge settings add a `display fit` line from `DisplayFit.describe()`. It contains sizes, status and reason only: no package names or identifiers.
+- `HomeLogicTest.videoStageNamesSizeThatIsNotTheHeadUnitRequest` covers no fit, native, user size, a portrait fallback and a not-reported fallback.
+
+Local strict build with the CI task list: SUCCESS. App unit tests: 1498, 0 failures, 28 skipped. No emulator run, per the owner decision. Not verified: how the new labels look on a device. That is deferred to the release-candidate batch.

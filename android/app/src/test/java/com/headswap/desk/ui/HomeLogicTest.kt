@@ -3,6 +3,7 @@ package com.headswap.desk.ui
 import com.headswap.desk.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import com.headswap.desk.aa.DisplayFit
 import org.junit.Test
 
 class HomeLogicTest {
@@ -21,9 +22,11 @@ class HomeLogicTest {
         worked: Boolean = false,
         refusedFresh: Boolean = false,
         checking: Boolean = false,
+        fit: DisplayFit? = null,
     ) = Inputs(
         running, status, protocol, serverRunning, ended, graceLeft, 8, usbAudio, setupError, wireless = wireless,
         refusedForMs = refusedMs, versionHangs = hangs, serverWorked = worked, refusedFresh = refusedFresh, serverChecking = checking,
+        displayFit = fit, videoRes = fit?.let { "${it.appliedWidth}×${it.appliedHeight}" } ?: "1280×720",
     )
 
     @Test
@@ -164,6 +167,24 @@ class HomeLogicTest {
         assertEquals(false, HomeLogic.isConnectedStatus("bridge: AA -> CarLife disconnected"))
         assertEquals(false, HomeLogic.isConnectedStatus("bridge: USB lost, AA alive for 8 s"))
         assertEquals(false, HomeLogic.compute(inp(running = false, status = desktop)).phase == Phase.CONNECTED)
+    }
+
+    @Test
+    fun videoStageNamesSizeThatIsNotTheHeadUnitRequest() {
+        val desktop = "bridge: DeX -> CarLife (1280x720, single encode)"
+        fun stage(fit: DisplayFit?) = HomeLogic.compute(inp(running = true, status = desktop, protocol = true, fit = fit)).stages[3].second
+        // No desktop session fit (AA session or none yet): the plain applied size
+        assertEquals(StageState.DONE to UiText.raw("1280×720"), stage(null))
+        // Native: the head unit's own size, nothing to qualify
+        assertEquals(StageState.DONE to UiText.raw("1920×720"),
+            stage(DisplayFit(1920, 720, 1920, 720, DisplayFit.Status.NATIVE, null)))
+        // A fixed user size and an Auto fallback are never shown as the head unit's own
+        assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_user, "1280×720"),
+            stage(DisplayFit(1920, 720, 1280, 720, DisplayFit.Status.USER_SIZE, null)))
+        assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_fallback, "1280×720"),
+            stage(DisplayFit(720, 1280, 1280, 720, DisplayFit.Status.FALLBACK, DisplayFit.Reason.PORTRAIT)))
+        assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_fallback, "1280×720"),
+            stage(DisplayFit(0, 0, 1280, 720, DisplayFit.Status.FALLBACK, DisplayFit.Reason.NOT_REPORTED)))
     }
 
     @Test

@@ -56,6 +56,8 @@ class Inputs(
     val setupError: UiText? = null,
     /** Head unit video size (1280×720): actual session mode. */
     val videoRes: String = "1280×720",
+    /** DB-P05: how the session picture fits the head unit's request; null before a desktop session locks it. */
+    val displayFit: com.headswap.desk.aa.DisplayFit? = null,
     /** Wi-Fi session: CarLife and audio reach head unit wirelessly, without cable. */
     val wireless: Boolean = false,
     /** Continuous refusal duration in ms (ECONNREFUSED) for real bridge connections; 0 means no refusal. */
@@ -85,6 +87,16 @@ object HomeLogic {
     private val CARLIFE = UiText.raw("CarLife 2.0")
     private val CARLIFE_WIFI = UiText.raw("CarLife 2.0 · Wi-Fi")
     private val TEXT_START_CHAIN = UiText.res(R.string.home_sub_start_chain)
+
+    /**
+     * DB-P05: the video stage never presents a size as the head unit's own when it is not: a fixed
+     * user size or an Auto fallback is named next to the applied size.
+     */
+    internal fun videoStage(res: String, fit: com.headswap.desk.aa.DisplayFit?): UiText = when (fit?.status) {
+        com.headswap.desk.aa.DisplayFit.Status.USER_SIZE -> UiText.res(R.string.home_stage_video_user, res)
+        com.headswap.desk.aa.DisplayFit.Status.FALLBACK -> UiText.res(R.string.home_stage_video_fallback, res)
+        else -> UiText.raw(res)
+    }
 
     internal fun isConnectedStatus(status: String): Boolean =
         status == "bridge: AA -> CarLife" || status.startsWith("bridge: AA -> CarLife (") ||
@@ -129,7 +141,7 @@ object HomeLogic {
                     StageState.DONE to UiText.res(R.string.home_stage_working),
                     StageState.DONE to if (i.wireless) CARLIFE_WIFI else CARLIFE,
                     StageState.DONE to UiText.res(R.string.home_stage_connected),
-                    StageState.DONE to UiText.raw(i.videoRes),
+                    StageState.DONE to videoStage(i.videoRes, i.displayFit),
                     // Audio through Headswap (formerly USB audio) uses CarLife channel; without cable it uses Wi-Fi
                     if (i.usbAudio) StageState.DONE to UiText.raw(if (i.wireless) "Wi-Fi" else "USB")
                     else StageState.PEND to UiText.res(R.string.home_stage_off),
@@ -326,6 +338,7 @@ object HeadswapStatus {
             // replace known missing-certificate message with resource; display other errors unchanged
             setupError = AaState.setupError?.let { if (it == AaCreds.MISSING_TEXT) UiText.res(R.string.home_err_no_cert) else UiText.raw(it) },
             videoRes = (CarLifeState.videoMode ?: aaPrefs.videoGeometry.effective(aaPrefs.transcode)).outLabel,
+            displayFit = CarLifeState.displayFit?.takeIf { CarLifeState.videoMode != null },
             wireless = CarLifeState.wirelessSession,
             refusedForMs = AaState.serverFailures.refusedForMs,
             versionHangs = AaState.serverFailures.versionHangs,

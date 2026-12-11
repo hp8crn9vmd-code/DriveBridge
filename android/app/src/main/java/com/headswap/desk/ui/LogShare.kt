@@ -248,6 +248,7 @@ object LogShare {
             appendLine("Bridge settings")
             appendLine("  video: ${if (aa.transcode) "transcoding" else "passthrough"}")
             appendLine("  video resolution: selected ${aa.videoGeometry.label}, in session: ${CarLifeState.videoMode?.describe(CarLifeState.densityOverride) ?: "no previous session"}")
+            CarLifeState.displayFit?.let { appendLine("  display fit: ${it.describe()}") }
             appendLine("  AA interface scale: ${if (aa.aaDensity == AaDensity.AUTO) "auto" else "${aa.aaDensity} dpi"}")
             appendLine("  frame rate: ${aa.fpsSetting.name}")
             appendLine("  USB audio: ${aa.usbAudio}")

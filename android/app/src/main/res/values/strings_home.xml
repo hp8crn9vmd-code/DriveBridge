@@ -49,6 +49,8 @@
     <string name="home_stage_working">working</string>
     <string name="home_stage_connected">connected</string>
     <string name="home_stage_off">off</string>
+    <string name="home_stage_video_user">%1$s · your size</string>
+    <string name="home_stage_video_fallback">%1$s · fallback size</string>
     <string name="home_stage_not_started">start it</string>
     <string name="home_stage_connecting">connecting</string>
     <string name="home_stage_handshake">handshake</string>

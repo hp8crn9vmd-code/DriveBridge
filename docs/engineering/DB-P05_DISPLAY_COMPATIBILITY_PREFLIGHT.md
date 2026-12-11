@@ -39,6 +39,7 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - The session logs every fit that does not match the request and keeps it in `CarLifeState.displayFit`.
    - A matrix test covers 17 receiver requests across the shapes above, with 1:1 touch mapping at the corners and centre of every native shape.
    - The Android Auto path (EV-193): every preset and 10 custom sizes keep their aspect ratio and have centred crops. Touch covers the interface region monotonically, and passthrough substitutes are known presets.
+   - The fit is shown to the user (EV-194): the home video stage names a fixed user size or a fallback size, and the shared log carries the fit line.
 2. **Portrait support decision.** Portrait is unsupported today and is reported as such. Supporting it needs owner direction and receiver evidence.
 3. **Receiver area evidence.** Compare the request with the head unit's actual visible area on real units. Needs a device.
 4. **Acceptance review** against issue #7.
