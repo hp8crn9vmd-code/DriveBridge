@@ -1930,3 +1930,19 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1510, 0 failu
 - The Delphi batch pacer.
 
 Pane identity remains for the emulator batch, alongside EV-091.
+
+## EV-204 — DB-P07: interim acceptance review (2026-12-11)
+
+Branch `docs/db-p07-interim-review` from main d35fd00 (PR 63 merged, EV-203). Documentation only.
+
+The review is in `DB-P07_INPUT_PERFORMANCE_PREFLIGHT.md`. It maps each issue #9 criterion and each input engine item to evidence:
+- **Met in unit tests:** coordinates in the 1,000-event regression (EV-203).
+- **Partial:** pane identity, from the earlier signed 0.6.22 emulator stress (EV-091), not repeated for this build.
+- **Instrumented, not measured:** touch-to-wire and its ingress, queue and injection stages (EV-202).
+- **Not run:** receiver display latency.
+
+Open plan items:
+- drag and drop between panes;
+- app rendering time.
+
+No code change and no build. The phase stays IN_PROGRESS.
