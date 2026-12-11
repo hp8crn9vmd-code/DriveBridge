@@ -1,6 +1,6 @@
 # Protocol and Competitive Parity Program (PX-01–PX-10)
 
-**Status:** PROPOSED — awaiting owner approval. Proposed master plan revision 1.6. Drafted 2026-12-11.
+**Status:** APPROVED by the owner on 2026-12-11 as master plan revision 1.6. PX-01 IN_PROGRESS ([audit](PX-01_PROVENANCE_AUDIT.md), [clean-room procedure](CLEAN_ROOM.md), [legal matrix](PROTOCOL_LEGAL_MATRIX.md)).
 **Owner goal (2026-12-11):** DriveBridge must exceed HSD on every measured criterion and contain every projection protocol HSD supports, integrated in this repository and working correctly; DriveBridge Launcher must exceed DriveDeck.
 
 This program does not replace DB-P01–DB-P14. Each PX phase maps onto existing phase issues, reuses the B01–B18 benchmark suite and provisional targets in [MASTER_PLAN.md](MASTER_PLAN.md) §12–13, and follows [GOVERNANCE.md](GOVERNANCE.md). On approval, §01 of the master plan changes from "initial target is USB CarLife" to the protocol scope below.
@@ -66,6 +66,7 @@ Each phase records its scope, exact commits, CI runs, test environment, results 
 - **Exit:** `assembleDebug` and `testDebugUnitTest` pass; CarLife regression suites unchanged; a stub endpoint passes lifecycle tests.
 
 ### PX-04 — Android Auto, all four routes (DB-P05)
+- Starts with a feasibility gate: the ported phone-identity acquisition was removed under rule 3 (PX-01 audit finding 1). Android Auto stays BLOCKED until a lawful phone identity path is demonstrated.
 - USB AOA, wireless (Bluetooth RFCOMM bootstrap + Wi-Fi), LAN phone-server, LAN head-unit-server, on AARE.
 - Video configuration negotiation, touch, media and navigation audio, microphone, and the cluster where offered.
 - **Exit per route:** software receiver plus ≥1 physical head unit; B01, B06, B07, B08 and B12 measured and compared with HSD.
