@@ -18,6 +18,7 @@ import com.headswap.desk.dex.DelegatedDesktopAccess
 import com.headswap.desk.dex.FrameworkTaskIdentityReader
 import com.headswap.desk.dex.ShellPanelClient
 import com.headswap.desk.dex.ShellDisplayIme
+import com.headswap.desk.desktop.AppProfiles
 import com.headswap.desk.desktop.DashboardPlacement
 
 /**
@@ -87,6 +88,13 @@ internal object SwitchingContinuityProbe {
             val candidates = launcherApps(context, setOf(context.packageName, fixture))
             result.putInt("candidateApps", candidates.size)
             var foreignTop = 0
+            val profiles = AppProfiles.Registry()
+            var startRejected = false
+            val dialer = context.getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+            fun roleOf(pkg: String) = runCatching {
+                AppProfiles.role(context.packageManager.getApplicationInfo(pkg, 0).category, pkg == dialer)
+            }.getOrNull()
+            val profiled = LinkedHashSet<String>()
             val retryNotes = ArrayList<String>()
             val repeatNotes = ArrayList<String>()
             val activities = context.getSystemService(ActivityManager::class.java)
@@ -101,7 +109,7 @@ internal object SwitchingContinuityProbe {
             }
             fun dashboardPlace(token: android.os.IBinder, display: Int, app: App): Long? {
                 val start = SystemClock.elapsedRealtime()
-                runCatching { dashboardStart(token, display, app) }.onFailure { return null }
+                runCatching { dashboardStart(token, display, app) }.onFailure { startRejected = true; return null }
                 var repeatable = true
                 while (true) {
                     val now = SystemClock.elapsedRealtime()
@@ -123,10 +131,10 @@ internal object SwitchingContinuityProbe {
                     }
                 }
             }
-            fun place(token: android.os.IBinder, display: Int, app: App): Long? {
+            fun placeOnce(token: android.os.IBinder, display: Int, app: App): Long? {
                 if (dashboard) return dashboardPlace(token, display, app)
                 val start = SystemClock.elapsedRealtime()
-                runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { return null }
+                runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { startRejected = true; return null }
                 val until = start + PLACE_TIMEOUT_MS
                 while (SystemClock.elapsedRealtime() < until) {
                     if (active.remote.childTaskState(token, app.packageName) == 2) return SystemClock.elapsedRealtime() - start
@@ -139,6 +147,20 @@ internal object SwitchingContinuityProbe {
                     SystemClock.sleep(100)
                 }
                 return null
+            }
+            // DB-P03 per-app profile over real apps. Here "shown" means placed on the owned display:
+            // this probe does not observe frames.
+            fun place(token: android.os.IBinder, display: Int, app: App): Long? {
+                profiled += app.packageName
+                profiles.requested(app.packageName, roleOf(app.packageName))
+                startRejected = false
+                val ms = placeOnce(token, display, app)
+                profiles.record(app.packageName, when {
+                    ms != null -> AppProfiles.Outcome.SHOWN
+                    startRejected -> AppProfiles.Outcome.START_REJECTED
+                    else -> AppProfiles.Outcome.PLACEMENT_TIMEOUT
+                })
+                return ms
             }
             val pool = ArrayDeque(candidates)
             var steady: App? = null
@@ -185,6 +207,12 @@ internal object SwitchingContinuityProbe {
                 result.putInt("dashboardRepeats", repeatNotes.count { it.startsWith("repeat") })
             }
             if (retryNotes.isNotEmpty()) result.putString("returnRetryCauses", retryNotes.joinToString(" | "))
+            result.putString("appProfiles", profiled.joinToString(" | ") { pkg ->
+                val p = checkNotNull(profiles.snapshot(pkg))
+                "$pkg role=${p.role} compatibility=${p.compatibility} placed=${p.shown} timeouts=${p.placementTimeouts} " +
+                    "rejected=${p.startRejected} recovered=${p.recovered}"
+            })
+            result.putString("appProfileScope", "placement on the owned display counts as shown; no frames observed")
             result.putBoolean("mediaContinuedEverySwitch", true)
             result.putBoolean("steadyTaskKeptEverySwitch", true)
             result.putString("firstOpenPlacementMs", stats(cold))
