@@ -1,0 +1,46 @@
+# DB-P08 Audio & Calls — preflight
+
+Status: IN_PROGRESS (2026-12-11). Tracking: [DriveBridge #10](https://github.com/hp8crn9vmd-code/DriveBridge/issues/10). Source of scope: [MASTER_PLAN](MASTER_PLAN.md) revision 1.0, section 07 (audio engine, call engine) and benchmarks B08 and B09.
+
+## Scope
+
+- Measured audio routes.
+- Focus and ducking.
+- Media and navigation separation.
+- Real, permitted call controls and overlays.
+- Verified microphone capability.
+
+The plan asks to validate with non-silent content, not merely PCM traffic. It also says not to imply voice microphone transport when the receiver advertises VOICE_MIC=0.
+
+Acceptance (issue #10):
+- Non-silent audio, A/V sync, interruptions and recovery.
+- Permissions and unsupported paths.
+- OEM audio and safety priority.
+- Exact commits, runs, results and limitations recorded.
+
+Emulator runs are deferred to the release-candidate batch (owner decision, 2026-12-11). Receiver playback needs a real head unit.
+
+## Existing pieces (inventory, not completion)
+
+| Area | Code | Evidence today |
+| --- | --- | --- |
+| Desktop audio capture | `dex/DesktopAudioCapture.kt`, `DesktopAudioPolicy`, `DesktopAudioClock` | Playback capture of media, navigation and assistant at 48 kHz stereo; non-silent buffers logged every 10 s |
+| A/V sync | `link/DesktopAvTimeline.kt`, `link/ReceiverAudioCalibration.kt` | PCM held to the video timeline, with a receiver trim; stale PCM dropped |
+| Transport audio deadlines | `link/AudioQueueAdmission.kt` | Timed audio packets expire or overflow by count |
+| Route isolation | QA audio route probe | EV-112: API34 emulator, 20/20 isolated trials; media, navigation and assistant tones each detected alone, alarm excluded |
+| Android Auto audio and microphone | `aa/AaAudio.kt`, `aa/AaMic.kt` | Android Auto path |
+| Call state | `PhoneCalls.kt`, `aa/CallStateSource.kt` | Telephony call state when enabled and permitted |
+| Telemetry | `diag/telemetry` | No audio metric before EV-205 |
+
+## Steps
+
+1. **Audio measurements in telemetry (EV-205).** Desktop PCM:
+   - capture to hand-off age;
+   - stale share;
+   - non-silent share.
+
+   This is the in-app source for "non-silent" and for audio held to the video timeline.
+2. **Interruptions and recovery.** Call and notification interruption and resume: what the app does today, with a test of the policy. Not started.
+3. **Microphone capability.** Confirm that VOICE_MIC=0 never implies microphone transport. Not started.
+4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
+5. **Acceptance review** against issue #10.

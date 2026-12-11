@@ -1946,3 +1946,37 @@ Open plan items:
 - app rendering time.
 
 No code change and no build. The phase stays IN_PROGRESS.
+
+## EV-205 — DB-P08: desktop audio measurements in telemetry (2026-12-11)
+
+Branch `feat/db-p08-audio-telemetry` from main 23a42e4 (PR 64 merged, EV-204). DB-P08 preflight added.
+
+**Gap found.** Telemetry had no audio metric. Non-silent buffers, PCM held to the video timeline and stale PCM were visible only in log lines. The plan requires validation with non-silent content, not merely PCM traffic.
+
+**Changes**
+- `DesktopAvTimeline` takes an `observeAudio(ageUs)` callback. PCM outcomes are gathered under the timeline lock and reported after it is released:
+  - a packet handed to the transport reports its capture to hand-off age;
+  - a packet skipped on arrival, or dropped as stale or over budget, reports stale;
+  - packets cleared by a reset or a receiver calibration change are not judged.
+- New metrics, additive at schema version 1, with a new `AUDIO` stage:
+  - `AUDIO_AGE_AT_SEND` (transport);
+  - `AUDIO_PCM_STALE` (transport; 0 handed over, 1 stale);
+  - `AUDIO_NON_SILENT` (audio; 1 when any sample of a captured buffer is non-zero).
+- `CarLifeSession` wires the timeline, and `DesktopAudioCapture` reports each captured buffer. Only booleans and ages are recorded, never audio content. As with every hook, nothing is recorded unless telemetry is on.
+
+**Tests**
+- `DesktopAvTimelineTest.everyJudgedPcmPacketIsObservedWithItsAgeOrAsStale` covers:
+  - a released packet with its exact age;
+  - a stale packet skipped on arrival;
+  - a packet held behind a stalled video write and then dropped;
+  - no judgement after a reset.
+- `TelemetryCollectorTest.audioRecordsAgeStaleShareAndNonSilentShare`.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1512, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- Desktop path only.
+- Hand-off is not receiver playback; the transport may still expire a timed packet, which is counted in its own log.
+- Non-silent means non-zero samples, not audible or correct content.
+- No measured values yet.

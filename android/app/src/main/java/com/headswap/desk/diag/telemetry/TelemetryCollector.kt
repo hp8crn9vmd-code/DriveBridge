@@ -188,6 +188,34 @@ class TelemetryCollector(
         }
     }
 
+    /**
+     * DB-P08: one desktop PCM packet judged by the A/V timeline: handed to the transport with its
+     * capture age ([Metric.AUDIO_AGE_AT_SEND]), or stale with a null age. Both count in
+     * [Metric.AUDIO_PCM_STALE].
+     */
+    fun audioSent(sessionOwner: Any, nowNs: Long, ageNs: Long?) {
+        require(ageNs == null || ageNs >= 0) { "age" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner) return
+            val session = recorder.current ?: return
+            session.record(Metric.AUDIO_PCM_STALE, null, nowNs, if (ageNs == null) 1L else 0L)
+            if (ageNs != null) session.record(Metric.AUDIO_AGE_AT_SEND, null, nowNs, ageNs)
+            publish(session.drain())
+        }
+    }
+
+    /** DB-P08: one captured desktop PCM buffer, non-silent or digital silence ([Metric.AUDIO_NON_SILENT]). */
+    fun audioCaptured(nowNs: Long, nonSilent: Boolean) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            session.record(Metric.AUDIO_NON_SILENT, null, nowNs, if (nonSilent) 1L else 0L)
+            publish(session.drain())
+        }
+    }
+
     /** One process memory sample in KiB; a null value is not available on this device. */
     fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
         if (!enabled) return

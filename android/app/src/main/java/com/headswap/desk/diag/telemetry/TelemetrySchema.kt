@@ -117,9 +117,21 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     APPLIED_BITRATE_CEILING(MetricUnit.BITS_PER_SECOND, Stage.ENCODER),
     /** Encoder throttle level: 0 normal, 1 warm, 2 hot (heat, or held critical memory pressure as warm). */
     THERMAL_LEVEL(MetricUnit.COUNT, Stage.RESOURCE),
+    /**
+     * DB-P08: desktop PCM capture time to the packet being handed to the transport by the A/V
+     * timeline (it is held to the video timeline first). Not receiver playback.
+     */
+    AUDIO_AGE_AT_SEND(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /** One observation per judged desktop PCM packet: 0 handed to the transport, 1 skipped or dropped as stale. */
+    AUDIO_PCM_STALE(MetricUnit.COUNT, Stage.TRANSPORT),
+    /**
+     * One observation per captured desktop PCM buffer: 1 when any sample is non-zero, 0 when the
+     * buffer is digital silence (for example nothing playing, or an app that forbids capture).
+     */
+    AUDIO_NON_SILENT(MetricUnit.COUNT, Stage.AUDIO),
 }
 
-enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }
+enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE, AUDIO }
 
 enum class SummaryStatus { MEASURED, UNAVAILABLE }
 

@@ -176,6 +176,8 @@ class DesktopAudioCapture(context: Context) {
                 DesktopAudioState.pcmBytes += pcm.size
                 val peak = DesktopPcmFrames.peak(pcm)
                 if (peak > 0) DesktopAudioState.nonSilentBuffers++
+                com.headswap.desk.diag.telemetry.TelemetryRuntime.collector
+                    .audioCaptured(SystemClock.elapsedRealtimeNanos(), peak > 0) // One volatile read when off.
                 if (peak > 0 && !reportedSignal) {
                     reportedSignal = true
                     AppLog.i("DESKTOP AUDIO: first non-silent PCM peak=$peak", false)
