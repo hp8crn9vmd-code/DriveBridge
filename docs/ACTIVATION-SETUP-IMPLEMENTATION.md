@@ -57,4 +57,4 @@ Completion of `requestStop` is not treated as resource release acknowledgment: t
 
 ### Manual video parameters
 
-The bitrate chooser now includes Custom bitrate: an integer from 1–20 Mbps. It is saved with the other settings, displayed in the list, and frame rate remains dynamic. Existing Custom resolution is preserved: even landscape dimensions 640–1920 × 480–1080; invalid values are not saved. The encoder additionally checks the actual parameter combination at connection time. Default 1280×720 and 128 DPI, as well as previously saved settings, remain unchanged.
+The bitrate chooser now includes Custom bitrate: an integer from 1–20 Mbps. It is saved with the other settings, displayed in the list, and frame rate remains dynamic. Existing Custom resolution is preserved: even dimensions with a long side of 640–1920 and a short side of 480–1080, in any orientation (DB-P05, EV-195); invalid values are not saved. The encoder additionally checks the actual parameter combination at connection time. Default 1280×720 and 128 DPI, as well as previously saved settings, remain unchanged.

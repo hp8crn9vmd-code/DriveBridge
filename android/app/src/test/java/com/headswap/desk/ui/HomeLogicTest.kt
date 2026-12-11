@@ -182,7 +182,7 @@ class HomeLogicTest {
         assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_user, "1280×720"),
             stage(DisplayFit(1920, 720, 1280, 720, DisplayFit.Status.USER_SIZE, null)))
         assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_fallback, "1280×720"),
-            stage(DisplayFit(720, 1280, 1280, 720, DisplayFit.Status.FALLBACK, DisplayFit.Reason.PORTRAIT)))
+            stage(DisplayFit(720, 2560, 1280, 720, DisplayFit.Status.FALLBACK, DisplayFit.Reason.TOO_LARGE)))
         assertEquals(StageState.DONE to UiText.res(R.string.home_stage_video_fallback, "1280×720"),
             stage(DisplayFit(0, 0, 1280, 720, DisplayFit.Status.FALLBACK, DisplayFit.Reason.NOT_REPORTED)))
     }

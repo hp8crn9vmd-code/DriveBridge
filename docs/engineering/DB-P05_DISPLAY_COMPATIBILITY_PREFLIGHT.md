@@ -24,7 +24,7 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
 
 | Area | Code | Observed today |
 | --- | --- | --- |
-| Desktop picture size | `aa/DesktopVideoSelection.kt` (`DesktopGeometryPolicy`, `NativeDesktopGeometry`) | Landscape or square, 640–1920 × 480–1080, even sizes; Auto takes the receiver's first request, otherwise 1280 × 720 |
+| Desktop picture size | `aa/DesktopVideoSelection.kt` (`DesktopGeometryPolicy`, `NativeDesktopGeometry`) | Any orientation (EV-195): long side 640–1920, short side 480–1080, even sizes; Auto takes the receiver's first request, otherwise 1280 × 720 |
 | Desktop density | `DesktopGeometryPolicy.density` | 160 DPI at 900 px height, scaled with height, 120–640 |
 | Android Auto geometry | `aa/VideoMode.kt` | Preset and custom modes with margins, cropping and `mapTouch` scaling |
 | DeX source | `dex/DexVideoGeometry.kt` | 1280 × 720 required, verified from the SPS |
@@ -40,6 +40,9 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - A matrix test covers 17 receiver requests across the shapes above, with 1:1 touch mapping at the corners and centre of every native shape.
    - The Android Auto path (EV-193): every preset and 10 custom sizes keep their aspect ratio and have centred crops. Touch covers the interface region monotonically, and passthrough substitutes are known presets.
    - The fit is shown to the user (EV-194): the home video stage names a fixed user size or a fallback size, and the shared log carries the fit line.
-2. **Portrait support decision.** Portrait is unsupported today and is reported as such. Supporting it needs owner direction and receiver evidence.
+2. **Portrait support.** The owner decided on 2026-12-11 that all orientations are supported.
+   - Desktop path (EV-195): `DesktopGeometryPolicy` bounds the long and short side, so portrait and square requests are used natively. The automatic scale follows the short side. The `PORTRAIT` fit reason is removed. A 720 × 1280 portrait preset is added, and the custom size dialog accepts portrait.
+   - Android Auto path: still landscape only (`CustomVideoMode`, AA presets). It needs the AA portrait resolution codes and is the next step.
+   - Not verified on a device: portrait decoding and display on a head unit, and encoder support beyond `areSizeAndRateSupported`.
 3. **Receiver area evidence.** Compare the request with the head unit's actual visible area on real units. Needs a device.
 4. **Acceptance review** against issue #7.
