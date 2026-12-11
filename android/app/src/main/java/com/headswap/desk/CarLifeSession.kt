@@ -32,6 +32,7 @@ import com.headswap.desk.aa.NaviTurnInfo
 import com.headswap.desk.aa.ThermalLevel
 import com.headswap.desk.aa.ThermalSource
 import com.headswap.desk.aa.ThermalThrottle
+import com.headswap.desk.resource.MemoryPressure
 import com.headswap.desk.aa.TranscodeOutput
 import com.headswap.desk.aa.VideoGeometry
 import com.headswap.desk.aa.VideoQueueLimit
@@ -109,6 +110,7 @@ class CarLifeSession(
     private val bitratePolicy: BitratePolicy get() = if (encodingSurface) surfaceBitratePolicy else legacyBitratePolicy
     @Volatile private var vwIdrCutMs = NEVER_MS
     private val thermalThrottle = ThermalThrottle()
+    @Volatile private var memoryLevel = MemoryPressure.Level.UNKNOWN
     private var thermalStatus = 0                       // cl-sched thread only
     private var thermalHeadroom = Float.NaN
     private var headroomAtMs = NEVER_MS
@@ -1642,7 +1644,13 @@ class CarLifeSession(
                 AppLog.i("thermal: phone status ${thermalName(thermalStatus)} -> ${thermalName(status)} (headroom ${headroomText()})")
                 thermalStatus = status
             }
-            val level = thermalThrottle.update(now, status, thermalHeadroom) ?: return
+            // DB-P04: a held CRITICAL trim signal reduces encoder load like a warm phone (EV-190).
+            val memory = MemoryPressure.tracker.heldAt(SystemClock.elapsedRealtime()) ?: MemoryPressure.Level.UNKNOWN
+            if (memory != memoryLevel) {
+                AppLog.i("memory: pressure ${memoryLevel.name} -> ${memory.name}")
+                memoryLevel = memory
+            }
+            val level = thermalThrottle.update(now, status, thermalHeadroom, memory) ?: return
             applyThermal(level)
         } catch (e: Exception) {
             AppLog.e("thermal", e)
@@ -1650,7 +1658,7 @@ class CarLifeSession(
     }
 
     private fun applyThermal(level: ThermalLevel) {
-        val why = "status ${thermalName(thermalStatus)}, headroom ${headroomText()}"
+        val why = "status ${thermalName(thermalStatus)}, headroom ${headroomText()}, memory ${memoryLevel.name}"
         if (!bridge.transcodeEnabled) {
             if (level != ThermalLevel.NORMAL && !thermalPassthroughLogged) {
                 thermalPassthroughLogged = true

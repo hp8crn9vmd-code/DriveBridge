@@ -1,5 +1,7 @@
 package com.headswap.desk.aa
 
+import com.headswap.desk.resource.MemoryPressure
+
 import com.headswap.desk.Handshake
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -150,5 +152,26 @@ class ThermalThrottleTest {
         val p = BitratePolicy(4_000_000)
         p.setThermalCap(100_000)
         assertEquals(BitratePolicy.FLOOR_BPS, p.current)
+    }
+
+    @Test fun criticalMemoryPressureReducesLoadToWarmOnlyAndRelaxesWithHysteresis() {
+        val nan = Float.NaN
+        val t = ThermalThrottle(relaxMs = 60_000)
+        for (m in listOf(MemoryPressure.Level.UNKNOWN, MemoryPressure.Level.NORMAL, MemoryPressure.Level.MODERATE,
+                MemoryPressure.Level.LOW))
+            assertEquals(ThermalLevel.NORMAL, t.levelFor(0, nan, m))
+        assertEquals(ThermalLevel.WARM, t.levelFor(0, nan, MemoryPressure.Level.CRITICAL))
+        assertEquals(ThermalLevel.HOT, t.levelFor(ThermalThrottle.STATUS_SEVERE, nan, MemoryPressure.Level.CRITICAL))
+        assertEquals(ThermalLevel.WARM, t.update(0, 0, nan, MemoryPressure.Level.CRITICAL))
+        assertEquals(20, t.capFps(30))
+        assertEquals(750, t.capBitrate(1000))
+        // The signal expires; the cap stays until the lower state has lasted the relax period.
+        assertNull(t.update(1_000, 0, nan, MemoryPressure.Level.UNKNOWN))
+        assertNull(t.update(60_000, 0, nan))
+        assertEquals(ThermalLevel.NORMAL, t.update(61_000, 0, nan))
+        assertEquals(30, t.capFps(30))
+        // Heat still raises further while memory is critical.
+        assertEquals(ThermalLevel.WARM, t.update(62_000, 0, nan, MemoryPressure.Level.CRITICAL))
+        assertEquals(ThermalLevel.HOT, t.update(63_000, ThermalThrottle.STATUS_SEVERE, nan, MemoryPressure.Level.CRITICAL))
     }
 }

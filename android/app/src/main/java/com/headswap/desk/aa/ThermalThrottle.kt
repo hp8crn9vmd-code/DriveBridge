@@ -1,5 +1,7 @@
 package com.headswap.desk.aa
 
+import com.headswap.desk.resource.MemoryPressure
+
 /** Phone thermal source (PhoneThermal over PowerManager on device; stub in JVM tests). */
 interface ThermalSource {
     /** PowerManager.THERMAL_STATUS_* (0 = NONE). */
@@ -45,19 +47,25 @@ class ThermalThrottle(private val relaxMs: Long = RELAX_MS) {
     private var lowerSinceMs = NEVER
     private var lastMs = NEVER
 
-    /** Level from a single measurement without hysteresis. */
-    fun levelFor(status: Int, headroom: Float): ThermalLevel = when {
+    /**
+     * Level from a single measurement without hysteresis. DB-P04: a held CRITICAL memory pressure
+     * signal also reduces encoder load to [ThermalLevel.WARM], never further; heat alone selects HOT.
+     */
+    fun levelFor(status: Int, headroom: Float,
+        memory: MemoryPressure.Level = MemoryPressure.Level.UNKNOWN): ThermalLevel = when {
         status >= STATUS_SEVERE -> ThermalLevel.HOT
         status == STATUS_MODERATE -> ThermalLevel.WARM
         !headroom.isNaN() && headroom >= WARM_HEADROOM -> ThermalLevel.WARM
+        memory == MemoryPressure.Level.CRITICAL -> ThermalLevel.WARM
         else -> ThermalLevel.NORMAL
     }
 
     /** Next measurement. Returns new level if changed, otherwise null. */
-    fun update(nowMs: Long, status: Int, headroom: Float): ThermalLevel? {
+    fun update(nowMs: Long, status: Int, headroom: Float,
+        memory: MemoryPressure.Level = MemoryPressure.Level.UNKNOWN): ThermalLevel? {
         if (lastMs != NEVER && level != ThermalLevel.NORMAL) throttledMs += maxOf(nowMs - lastMs, 0L)
         lastMs = nowMs
-        val want = levelFor(status, headroom)
+        val want = levelFor(status, headroom, memory)
         if (want > level) {
             level = want
             lowerSinceMs = NEVER
