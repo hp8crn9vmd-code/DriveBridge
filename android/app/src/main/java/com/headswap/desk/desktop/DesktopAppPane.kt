@@ -370,7 +370,7 @@ internal class DesktopAppPane(
     private fun awaitDashboardPlacement(output: Output, entry: DesktopAppCatalog.Entry, serial: Long, deadline: Long,
         submittedAt: Long, repeat: (() -> EmbeddedSessionRegistry.DashboardStart)?) {
         if (output.retired || current !== output || request != serial || output.handle <= 0) return
-        val state = runCatching { EmbeddedSessionRegistry.taskState(uid, output.handle, entry.packageName) }.getOrNull()
+        val state = runCatching { EmbeddedSessionRegistry.placementState(uid, output.handle, entry.packageName) }.getOrNull()
         when (DashboardPlacement.decide(state, SystemClock.elapsedRealtime(), deadline, submittedAt, repeat != null)) {
             DashboardPlacement.Decision.REPEAT -> {
                 // Another app kept or took the front while the start was pending. One more request,

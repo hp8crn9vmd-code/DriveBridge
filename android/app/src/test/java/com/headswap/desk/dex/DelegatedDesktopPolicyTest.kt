@@ -67,7 +67,8 @@ class DelegatedDesktopPolicyTest {
         assertEquals(2, state(listOf(task(42, base = navigator)), navigator))
         assertEquals(2, state(listOf(task(42, base = maps), task(42, base = navigator))))
         // Neither an unrelated foreground app nor Navigator on the phone/another tile/user owns this handoff.
-        assertEquals(1, state(listOf(task(42, base = maps, top = "another.app"))))
+        assertEquals(DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP, state(listOf(task(42, base = maps, top = "another.app"))))
+        assertEquals(1, DelegatedDesktopPolicy.publicTaskState(state(listOf(task(42, base = maps, top = "another.app")))))
         assertEquals(0, state(listOf(task(0, base = navigator), task(43, base = navigator),
             task(42, user = 10, base = navigator))))
         assertEquals(0, state(listOf(task(42, base = navigator)), "another.app"))
@@ -89,8 +90,18 @@ class DelegatedDesktopPolicyTest {
     @Test fun taskObserverDistinguishesBackgroundActivityFromTop() {
         assertEquals(1, DelegatedDesktopPolicy.taskState(42, 0, "com.example.map", true,
             listOf(task(42, base = "com.example.music"), task(42))))
+        // The app's own task in front with another package on top: raw 3 for placement, 1 for everyone else.
+        val ownTask = DelegatedDesktopPolicy.taskState(42, 0, "com.example.map", true,
+            listOf(task(42, top = "com.example.dialog")))
+        assertEquals(DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP, ownTask)
+        assertEquals(1, DelegatedDesktopPolicy.publicTaskState(ownTask))
+        // Only the front task counts: the app's task behind another app's task stays 1.
         assertEquals(1, DelegatedDesktopPolicy.taskState(42, 0, "com.example.map", true,
-            listOf(task(42, top = "com.example.dialog"))))
+            listOf(task(42, base = "com.example.music"), task(42, top = "com.example.dialog"))))
+    }
+
+    @Test fun publicStateKeepsEveryOtherValue() {
+        for (raw in listOf(-1, 0, 1, 2)) assertEquals(raw, DelegatedDesktopPolicy.publicTaskState(raw))
     }
 
     @Test(expected = IllegalArgumentException::class)
