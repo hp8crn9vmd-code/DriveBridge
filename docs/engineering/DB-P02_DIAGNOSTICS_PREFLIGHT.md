@@ -40,4 +40,10 @@ Step 3, integration (EV-172), off by default: Settings → Help → "Local perfo
 - `INPUT_QUEUE_WAIT`, `INPUT_INJECTION`, `INPUT_ERRORS` (0/1 per event): from the timestamps `DesktopInputDiagnostics` already receives for the delegated, Shizuku and child-pane input paths; recorded at the finish time, so events completing out of order across workers are rejected and counted.
 - Not wired yet, reported nowhere rather than estimated: frame age, touch-to-next-write, dropped frames, process memory/CPU and app first frame.
 
-Remaining steps: overhead measurement against the unchanged baseline (switch off vs. on, on an emulator and then a device); matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
+Overhead (EV-173):
+- Measured on an API 36 emulator by the `telemetry-overhead` probe, over 3 runs.
+- Switched off, the cost is within run-to-run noise of the baseline loop (−10 to +20 ns per video-write plus input event pair).
+- Switched on, it costs 1.1–2.6 µs per event pair.
+- No budget is defined, so none is claimed.
+
+Remaining steps: the same probe on a physical device; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
