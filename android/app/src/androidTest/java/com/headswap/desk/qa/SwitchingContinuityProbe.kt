@@ -110,6 +110,7 @@ internal object SwitchingContinuityProbe {
                 check(taskOn(context, steadyApp.packageName, steadyDisplay) == steadyTask) { "Steady app lost its task" }
             }
             result.putInt("switchAppsPlaced", switching.size)
+            result.putString("switchOrder", "steady=${steadyApp.packageName} switch=" + switching.joinToString(",") { it.packageName })
             result.putInt("candidatesNotPlaced", skipped)
             check(switching.size == SWITCH_APPS) { "Only ${switching.size} apps could be placed" }
             val warm = ArrayList<Long>()
@@ -117,6 +118,8 @@ internal object SwitchingContinuityProbe {
                 for (app in switching) {
                     warm += place(switchToken, switchDisplay, app) ?: run {
                         result.putString("returnFailure", diagnose(context, app.packageName, switchDisplay, steadyDisplay))
+                        // Diagnostic only: a second request tells a lost start apart from a refused one.
+                        result.putBoolean("returnRetrySucceeded", place(switchToken, switchDisplay, app) != null)
                         error("Return to an already opened app failed")
                     }
                     check(mediaContinues()) { "Media did not continue after a return switch" }
