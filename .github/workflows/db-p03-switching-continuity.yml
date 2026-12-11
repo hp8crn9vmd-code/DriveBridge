@@ -1,7 +1,7 @@
 name: DB-P03 switching continuity
 on:
   push:
-    branches: [feat/db-p03-switching-continuity]
+    branches: [checkpoint/db-p03-emulator]
   workflow_dispatch:
 permissions:
   contents: read
