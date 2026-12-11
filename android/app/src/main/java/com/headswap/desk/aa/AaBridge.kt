@@ -330,6 +330,8 @@ class AaBridgeCore(
     /** Whether to wait for HU FEATURE_CONFIG before connecting to AA (to decide which audio sinks to advertise). */
     @Volatile var expectFeatureConfig = false
     @Volatile var featureConfigSeen = false
+    /** FEATURE_CONFIG VOICE_MIC of the current CarLife session; null = not advertised. */
+    @Volatile var huVoiceMic: Int? = null
     @Volatile private var btAudio = false
     @Volatile var huDesayG6S = false           // Desay G6S HU (Mazda CX-5): NAVI=1 mutes factory radio; do not send route NAVI
         private set
@@ -525,6 +527,7 @@ class AaBridgeCore(
         },
         nowMs = clockMs,
         nowUs = clockUs,
+        huVoiceUnsupported = { AaMicRouter.huVoiceUnsupported(huVoiceMic) },
     )
 
     override fun onMicOpen(): Boolean = mic.open()
@@ -549,6 +552,7 @@ class AaBridgeCore(
         huPausedAa = false
         callPausedAa = false
         telephonyCall = null                   // CarLifeSession.calls will resend current state
+        huVoiceMic = null                      // FEATURE_CONFIG arrives again in this session
         resumeOnHuMusic = false
         lastHuResumeMs = NEVER
         gotIdr = false
@@ -787,8 +791,11 @@ class AaBridgeCore(
     }
 
     /** HU FEATURE_CONFIG parsed; mode = AUDIO_TRANSMISSION_MODE value (null = key absent). */
-    fun onHuFeatureConfig(audioTransmissionMode: Int?) {
+    fun onHuFeatureConfig(audioTransmissionMode: Int?, voiceMic: Int? = null) {
         featureConfigSeen = true
+        huVoiceMic = voiceMic
+        if (AaMicRouter.huVoiceUnsupported(voiceMic))
+            log("BRIDGE HU: VOICE_MIC=$voiceMic (no voice support): head unit recording will not be requested", true)
         if (audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT) {
             btAudio = true
             log("BRIDGE !!!!!! HU: AUDIO_TRANSMISSION_MODE=1 (Bluetooth audio). NOT sending USB audio, AA audio remains on phone (MEDIA/SPEECH sinks not advertised)", true)

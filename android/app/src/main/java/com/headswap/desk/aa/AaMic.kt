@@ -215,6 +215,12 @@ class AaMicRouter(
     private val huTimeoutMs: Long = HU_TIMEOUT_MS,
     /** Baidu MD (ReceiveDataThread.FILTER_PAKCAGE_NUM) discards first 20 VR packets after recording starts. */
     private val huSkipPackets: Int = HU_SKIP_PACKETS,
+    /**
+     * DB-P08: the head unit's FEATURE_CONFIG says it does not support voice (VOICE_MIC=2 in Baidu
+     * FeatureConfigManager). Head unit recording is then never requested, so the bridge does not
+     * imply microphone transport the receiver has declined.
+     */
+    private val huVoiceUnsupported: () -> Boolean = { false },
 ) {
     enum class State { IDLE, HU_WAIT, HU, PHONE }
 
@@ -262,12 +268,18 @@ class AaMicRouter(
             fellBack = false
             huSilentLogged = false
             val link = huLinkUp()
-            log("MIC open from AA: mode=${m.label}, CarLife ${if (link) "alive" else "not ready"}", true)
+            val declined = huVoiceUnsupported()
+            log("MIC open from AA: mode=${m.label}, CarLife ${if (link) "alive" else "not ready"}" +
+                if (declined) ", head unit advertises no voice support" else "", true)
             when (m) {
                 MicMode.PHONE -> return startPhoneLocked("phone mode")
                 MicMode.CAR -> {
                     if (!link) {
                         log("MIC rejected: car mode without CarLife session", true)
+                        return false
+                    }
+                    if (declined) {
+                        log("MIC rejected: car mode, head unit advertises no voice support (VOICE_MIC=2)", true)
                         return false
                     }
                     if (!requestHuLocked()) {
@@ -277,8 +289,9 @@ class AaMicRouter(
                     return true
                 }
                 MicMode.AUTO -> {
-                    if (link && requestHuLocked()) return true
-                    return startPhoneLocked("auto: head unit unavailable")
+                    if (link && !declined && requestHuLocked()) return true
+                    return startPhoneLocked(if (declined) "auto: head unit advertises no voice support"
+                        else "auto: head unit unavailable")
                 }
             }
         }
@@ -430,6 +443,12 @@ class AaMicRouter(
 
     companion object {
         const val HU_TIMEOUT_MS = 2000L
+
+        /** Baidu FeatureConfigManager micStatus: 0 head unit microphone (default), 1 phone microphone, 2 no voice support. */
+        const val VOICE_MIC_UNSUPPORTED = 2
+
+        /** Only the explicit "no voice support" value declines; an absent key or other values keep the mode's behaviour. */
+        fun huVoiceUnsupported(voiceMic: Int?): Boolean = voiceMic == VOICE_MIC_UNSUPPORTED
 
         /** 0: do not discard head unit packets. Baidu uses 20, but Honda head unit packet size is unknown (at 4096 bytes this is 2.5 s of speech). */
         const val HU_SKIP_PACKETS = 0

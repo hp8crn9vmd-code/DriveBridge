@@ -4,6 +4,7 @@ import com.headswap.desk.AnnexB
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetAddress
@@ -1189,6 +1190,21 @@ class AaBridgeAudioTest {
         core.onAudioData(AapMessages.CH_AUDIO_SYSTEM, pcm(100), 2)
         assertEquals(0, link.audio.size)
         assertEquals(2L, core.audioDropped)
+    }
+
+    @Test
+    fun noVoiceFeatureConfigDeclinesHeadUnitMicrophoneUntilTheNextSession() {
+        core.micModeProvider = { MicMode.CAR }
+        core.onHuFeatureConfig(0, 2)
+        assertEquals(2, core.huVoiceMic)
+        core.onCarlifeStart()
+        assertFalse(core.onMicOpen())
+        assertTrue(logs.any { it.contains("VOICE_MIC=2") && it.contains("will not be requested") })
+        assertTrue(logs.any { it.contains("MIC rejected: car mode, head unit advertises no voice support") })
+        core.attach(FakeLink())
+        assertNull("a new CarLife session starts without the old receiver's answer", core.huVoiceMic)
+        core.onHuFeatureConfig(0)
+        assertNull(core.huVoiceMic)
     }
 
     @Test

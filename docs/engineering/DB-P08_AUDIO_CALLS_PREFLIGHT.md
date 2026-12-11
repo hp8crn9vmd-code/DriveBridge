@@ -48,6 +48,13 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
      - On a VW CNS2 Delphi receiver, a telephony ringing or active state pauses media and drops its queued tail. Media resumes when the call ends and the player is playing (`AaBridgeTest`).
      - Other receivers are left unchanged, and the call state is not reported to them.
      - Call controls beyond this, and call overlays, remain open.
-3. **Microphone capability.** Confirm that VOICE_MIC=0 never implies microphone transport. Not started.
+3. **Microphone capability (EV-207).** On the Android Auto path, a receiver that advertises `VOICE_MIC=2` (no voice support) is never asked to record. Car mode rejects the microphone, and auto mode opens the phone microphone at once. The desktop path carries no microphone.
+
+   **Open question for the owner.** The plan's sentence names `VOICE_MIC=0`. The repository's Baidu reference (`Handshake.baiduMicStart`, FeatureConfigManager micStatus) reads the values as:
+   - `0`: head unit microphone, the default;
+   - `1`: phone microphone;
+   - `2`: no voice support.
+
+   So `0` is not treated as "no microphone" without the owner's decision and receiver evidence.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.

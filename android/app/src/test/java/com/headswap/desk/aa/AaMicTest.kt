@@ -175,7 +175,8 @@ class AaMicTest {
         }
     }
 
-    private class Rig(var mode: MicMode, linkUp: Boolean = true, phone: FakePhoneMic? = FakePhoneMic(), var recordOk: Boolean = true, skip: Int = 0) {
+    private class Rig(var mode: MicMode, linkUp: Boolean = true, phone: FakePhoneMic? = FakePhoneMic(), var recordOk: Boolean = true, skip: Int = 0,
+        var voiceMic: Int? = null) {
         var linkUp = linkUp
         val phoneMic = phone
         val logs = CopyOnWriteArrayList<String>()
@@ -195,6 +196,7 @@ class AaMicTest {
             nowMs = { nowMs },
             nowUs = { nowUs },
             huSkipPackets = skip,
+            huVoiceUnsupported = { AaMicRouter.huVoiceUnsupported(voiceMic) },
         )
 
         fun fire() {
@@ -225,6 +227,33 @@ class AaMicTest {
         assertTrue(r.logs.any { it.contains("MIC_RECORD_RECOG_START") })
         assertTrue(r.logs.any { it.contains("first data") })
         assertTrue(r.logs.any { it.contains("MIC close") && it.contains("from head unit 1280 bytes") })
+    }
+
+    @Test
+    fun headUnitWithoutVoiceSupportIsNeverAskedToRecord() {
+        val car = Rig(MicMode.CAR, voiceMic = 2)
+        assertFalse("car mode rejects instead of waiting on a declined microphone", car.router.open())
+        assertTrue(car.record.isEmpty())
+        assertEquals(AaMicRouter.State.IDLE, car.router.current)
+        assertEquals(0, car.phoneMic!!.starts)
+        assertTrue(car.logs.any { it.contains("no voice support") })
+
+        val auto = Rig(MicMode.AUTO, voiceMic = 2)
+        assertTrue(auto.router.open())
+        assertTrue("no head unit request and no 2 s wait", auto.record.isEmpty() && auto.timers.isEmpty())
+        assertEquals(AaMicRouter.State.PHONE, auto.router.current)
+        assertEquals(1, auto.phoneMic!!.starts)
+    }
+
+    @Test
+    fun onlyTheExplicitNoVoiceValueDeclines() {
+        for (value in listOf(null, 0, 1, 3)) {
+            assertFalse("VOICE_MIC=$value", AaMicRouter.huVoiceUnsupported(value))
+            val r = Rig(MicMode.CAR, voiceMic = value)
+            assertTrue(r.router.open())
+            assertEquals(listOf(true), r.record)
+        }
+        assertTrue(AaMicRouter.huVoiceUnsupported(2))
     }
 
     @Test
