@@ -57,3 +57,33 @@ Acceptance (issue #5):
    - EV-180: a dashboard pane now repeats a held-back start once when the app's task is on its display but not in front. A start that creates a new task each time is never repeated. The effect on the dashboard path is not yet observed.
    - EV-181: a dashboard-path switching probe found that a pane timed out and closed an app whose own task was in front with another package's page on top. Placement now accepts the app's own task in front; every other consumer and the SDK see the old values. Six emulator runs passed, and one dashboard repeat was observed and resolved. The paired regression for this change is due at the next emulator checkpoint.
 5. **Acceptance review** against issue #5.
+
+## Interim acceptance review (2026-12-11, EV-182)
+
+Not a completion claim. The phase stays IN_PROGRESS.
+
+| Issue #5 criterion | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Reviewed against the canonical plan | Partial | This table; scope section above | Owner review |
+| Cold and warm launch tests | Partial | Lifecycle and telemetry tests (EV-177, EV-178); cold and return placement on the emulator (EV-179, EV-181) | First-frame and usable-interaction timings on a device |
+| Switching tests | Partial | Five apps, both start paths, media and steady task kept (EV-179, EV-181) | Navigation, calls, two apps that both produce output (B04), device runs |
+| Same-task continuity where supported | Partial | Steady task id kept on every switch; returns reuse the app's task (EV-179, EV-181) | Device runs |
+| No unsupported process control | Met so far | No process suspension or kill: `AppLifecycle.SUSPENSION_SUPPORTED=false`, and `SUSPENDED` is never entered (EV-177) | Recheck at completion |
+| Commits, runs, results and limitations recorded | Met so far | EV-176 to EV-182 | Launcher repository tracker (DriveBridge-Launcher#2) |
+
+Plan items not yet addressed:
+- Usable interaction is not measured. There is no observable signal for it yet, and it is reported as unmeasured.
+- Per-app compatibility, priority and recovery profiling.
+- Multiple independent instances: reported as unsupported unless the app's own launch attributes allow an isolated task (`DesktopComponentPolicy.supportsIsolatedTask`).
+
+Owner scope (AGENTS.md) findings:
+- Fixed in EV-182:
+  - the desktop rail no longer seeds Yandex Navigator and Yandex Music as default pins (it prefers Google Maps);
+  - the unused Yandex search package queries left from the removed voice entry are gone from the manifest.
+- Owner decision needed. These are dedicated Yandex integrations outside the app manager:
+  - instrument-cluster guidance (`cluster/Yandex*`, `ShellYandexGuidance`, `ForegroundYandexManeuver`);
+  - the Maps-to-Navigator hand-off rule in `DelegatedDesktopPolicy.taskState`;
+  - the guidance scope in `DexUserService` and `embed/YandexGuidanceScope`;
+  - the Navigator package query;
+  - the vendor display names in `DpiCorrectionActivity`.
+  - Removing them changes navigation features that belong to a later phase. Nothing is changed until the owner decides.

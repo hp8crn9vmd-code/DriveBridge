@@ -1333,3 +1333,20 @@ Regression:
 - No paired regression result exists for the task-state change. It is due at the next emulator checkpoint.
 
 Not covered: navigation, calls, first frames, B04 and devices, as in EV-179.
+
+## EV-182 — DB-P03 interim acceptance review and neutral default pins (2026-12-11)
+
+Branch `feat/db-p03-acceptance-review` from main cdbc151 (PR 40 merged, EV-181).
+
+Code:
+- `DesktopPins` default seed order is now Google Maps, YouTube Music, Google Phone, Android Phone. Yandex Navigator and Yandex Music are no longer default selections (AGENTS.md owner scope). Only a rail that was never initialized is affected; saved user rails are unchanged.
+- `AndroidManifest.xml`: removed the `com.yandex.searchapp` and `ru.yandex.searchplugin` package queries. Nothing referenced them after the voice entry change (EV-176).
+
+Tests:
+- `DesktopPinsTest` fixtures use the new preferred packages. The seed, reorder and unavailable-app behaviour are unchanged.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1500, 0 failures, 28 skipped.
+- No emulator run and no mutation check, per the owner's direction for small changes.
+
+Review:
+- An interim acceptance table against issue #5 is in [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md).
+- It lists the remaining Yandex-specific integrations that need an owner decision. They were not changed.

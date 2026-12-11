@@ -57,8 +57,9 @@ internal class DesktopPins(
     private companion object {
         const val KEY = "pinned_components"
         val FIRST_PACKAGES = listOf(
-            "ru.yandex.yandexnavi", "ru.yandex.music", "com.google.android.apps.maps",
-            "com.google.android.apps.youtube.music", "com.google.android.dialer", "com.android.dialer",
+            // Owner scope (AGENTS.md): prefer Google Maps; no vendor-specific navigator or music defaults.
+            "com.google.android.apps.maps", "com.google.android.apps.youtube.music",
+            "com.google.android.dialer", "com.android.dialer",
         )
     }
 }
