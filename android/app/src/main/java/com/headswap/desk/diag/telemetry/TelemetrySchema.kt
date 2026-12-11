@@ -91,6 +91,16 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
      * broken reference chain). Not counted in [VIDEO_FRAMES_DROPPED], which ends at the transport.
      */
     VIDEO_FRAMES_STALE(MetricUnit.COUNT, Stage.TRANSPORT),
+    /**
+     * DB-P06 stage split of [FRAME_AGE_AT_WRITE] for the same frames; the three stages sum to it.
+     * Capture timestamp to the encoded frame reaching the A/V timeline: composition and encoding
+     * together (the encoder's input time is not observed).
+     */
+    CAPTURE_TO_ENCODED(MetricUnit.NANOSECONDS, Stage.ENCODER),
+    /** Encoded frame reaching the A/V timeline to the start of its first transport write. */
+    VIDEO_QUEUE_WAIT(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /** Start of a frame's first transport write to the end of its last fragment's write. */
+    VIDEO_WRITE_TIME(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }

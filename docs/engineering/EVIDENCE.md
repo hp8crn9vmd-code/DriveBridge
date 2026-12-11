@@ -1779,3 +1779,39 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1503, 0 failu
 - An idle redraw is stamped at redraw time (`SurfaceFrameClock`), so its age covers encode and transport, not the age of the picture content.
 - Write completion is not receiver decode or display.
 - No measured values yet.
+
+## EV-199 — DB-P06: video stage split in telemetry (2026-12-11)
+
+Branch `feat/db-p06-stage-split` from main bc4b110 (PR 58 merged, EV-198).
+
+**Changes**
+- `DesktopAvTimeline` now reports a `FrameTiming` for each fresh frame, and null for each stale frame. It is built from four monotonic points on the capture clock:
+  - capture (the frame's presentation time);
+  - the encoded frame reaching the timeline;
+  - the first write start;
+  - the last fragment's write end.
+
+  Each point is clamped to the one before, so the stages are never negative and always sum to the capture-to-write age.
+- Three new metrics, additive at schema version 1:
+  - `CAPTURE_TO_ENCODED` (encoder stage): composition and encoding together, because the encoder's input time is not observed;
+  - `VIDEO_QUEUE_WAIT` (transport stage);
+  - `VIDEO_WRITE_TIME` (transport stage).
+- The collector API is `desktopFrameWritten` (stages, age and a fresh count) and `desktopFrameStale`. It replaces EV-198's `desktopFrame`.
+
+**Tests**
+- `DesktopAvTimelineTest.everyJudgedFrameIsObservedWithItsStageTimesOrAsStale` covers:
+  - exact stages for a written frame;
+  - a fragmented frame, whose queue wait ends at its first fragment;
+  - a future presentation time, which gives zero stages;
+  - the four stale cases;
+  - no judgement after a reset.
+- `TelemetryCollectorTest.desktopFramesRecordStagesAndAgeForFreshFramesAndAStaleShareForAll` checks that the stage sums equal the age sum.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1503, 0 failures, 28 skipped. No emulator run, per the owner decision.
+
+**Limitations**
+- Desktop path only.
+- Composition and encoding are not separated.
+- Write end is not receiver decode or display.
+- No measured values yet.
