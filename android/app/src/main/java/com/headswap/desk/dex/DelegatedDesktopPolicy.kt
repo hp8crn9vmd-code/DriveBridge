@@ -34,6 +34,13 @@ internal object DelegatedDesktopPolicy {
 
     data class Task(val displayId: Int, val userId: Int, val basePackage: String?, val topPackage: String?)
 
+    /** The app's own task is in front, but another package's activity is on top of it (a sign-in page,
+     * a picker). Raw value only: [publicTaskState] reports it as 1, as before. */
+    const val OWN_TASK_FOREIGN_TOP = 3
+
+    /** Existing meaning for every consumer except placement: the app is not the top activity. */
+    fun publicTaskState(raw: Int): Int = if (raw == OWN_TASK_FOREIGN_TOP) 1 else raw
+
     /** null means unavailable/filtered, not an empty display. Never examine another display or user. */
     fun taskState(id: Int, userId: Int, packageName: String, permitted: Boolean, tasks: List<Task>?): Int {
         require(id > 0) { "Checking the primary display is prohibited" }
@@ -41,11 +48,13 @@ internal object DelegatedDesktopPolicy {
         if (!permitted || tasks == null) return -1
         val owned = tasks.filter { it.displayId == id && it.userId == userId }
         val foreground = owned.firstOrNull()?.topPackage
+        val foregroundBase = owned.firstOrNull()?.basePackage
         return when {
             foreground == packageName -> 2
             // Maps can hand its route to the separate Navigator in the same child. Defer
             // automatic restore/Back decisions; only an explicit selection should reopen Maps.
             packageName == "ru.yandex.yandexmaps" && foreground == "ru.yandex.yandexnavi" -> -1
+            foregroundBase == packageName -> OWN_TASK_FOREIGN_TOP
             owned.any { it.basePackage == packageName || it.topPackage == packageName } -> 1
             else -> 0
         }

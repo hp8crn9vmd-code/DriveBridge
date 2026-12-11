@@ -13,7 +13,8 @@ internal object DashboardPlacement {
      * already on the child display (state 1) without being in front: another app kept or took the front.
      */
     fun decide(state: Int?, now: Long, deadline: Long, submittedAt: Long = now, repeatable: Boolean = false): Decision = when {
-        state == 2 -> Decision.CONFIRMED
+        // The app's own task in front counts even while another package's page is on top of it.
+        state == 2 || state == com.headswap.desk.dex.DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP -> Decision.CONFIRMED
         now >= deadline -> Decision.EXPIRED
         repeatable && state == 1 && now - submittedAt >= REPEAT_AFTER_MS -> Decision.REPEAT
         else -> Decision.WAIT

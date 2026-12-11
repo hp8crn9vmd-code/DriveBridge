@@ -402,7 +402,12 @@ internal object EmbeddedSessionRegistry {
         val lease = active(uid, handle)
         return activeCall(lease) { it.childProducerLifetime(lease.token) }
     }
-    fun taskState(uid: Int, handle: Int, packageName: String): Int {
+    fun taskState(uid: Int, handle: Int, packageName: String): Int =
+        com.headswap.desk.dex.DelegatedDesktopPolicy.publicTaskState(placementState(uid, handle, packageName))
+
+    /** Like [taskState], but keeps [com.headswap.desk.dex.DelegatedDesktopPolicy.OWN_TASK_FOREIGN_TOP]
+     * for placement decisions. Never exposed to components. */
+    fun placementState(uid: Int, handle: Int, packageName: String): Int {
         val lease = active(uid, handle)
         if (lease.packageName == null) return 0 // A newly created owned display has no app task yet.
         if (lease.packageName != packageName) return 0 // Only the app explicitly launched into this lease is tracked.

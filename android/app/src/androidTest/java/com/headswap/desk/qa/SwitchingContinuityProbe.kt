@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.Instrumentation
 import android.app.UiAutomation
+import android.app.ActivityOptions
+import android.content.ComponentName
 import android.content.Intent
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,6 +18,7 @@ import com.headswap.desk.dex.DelegatedDesktopAccess
 import com.headswap.desk.dex.FrameworkTaskIdentityReader
 import com.headswap.desk.dex.ShellPanelClient
 import com.headswap.desk.dex.ShellDisplayIme
+import com.headswap.desk.desktop.DashboardPlacement
 
 /**
  * DB-P03 step 4 (B03 on an emulator): switch one desktop child display among five installed
@@ -25,6 +28,13 @@ import com.headswap.desk.dex.ShellDisplayIme
  *
  * Calls cannot be placed on the emulator; call continuity is reported as unavailable.
  * Placement times are emulator observations (task on the owned display), not first frames.
+ *
+ * Two start paths:
+ * - shell: the service's explicit child launch; a return may repeat once, counted.
+ * - dashboard: the start a dashboard pane makes for a task-reusing app (tracked launch, then an
+ *   activity start from the host onto the child display), waited for with the production
+ *   [DashboardPlacement] decisions, its single repeat and its 12 s deadline. The pane's own view
+ *   plumbing is not involved.
  */
 internal object SwitchingContinuityProbe {
     private const val SWITCH_APPS = 5
@@ -33,7 +43,9 @@ internal object SwitchingContinuityProbe {
 
     private data class App(val packageName: String, val className: String)
 
-    @JvmStatic fun run(test: Instrumentation, panelToken: String?) {
+    private const val DASHBOARD_DEADLINE_MS = 12_000L
+
+    @JvmStatic @JvmOverloads fun run(test: Instrumentation, panelToken: String?, dashboard: Boolean = false) {
         val result = Bundle()
         var ui: UiAutomation? = null
         var scene: VdmFunctionalProbe.Scene? = null
@@ -76,7 +88,43 @@ internal object SwitchingContinuityProbe {
             result.putInt("candidateApps", candidates.size)
             var foreignTop = 0
             val retryNotes = ArrayList<String>()
+            val repeatNotes = ArrayList<String>()
+            val activities = context.getSystemService(ActivityManager::class.java)
+            result.putString("startPath", if (dashboard) "dashboard" else "shell")
+            fun dashboardStart(token: android.os.IBinder, display: Int, app: App) {
+                // Same order as EmbeddedSessionRegistry.launchHostChild: track, check, start on the child display.
+                active.remote.trackDesktopChildLaunch(token, app.packageName)
+                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                    .setComponent(ComponentName(app.packageName, app.className)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                check(activities.isActivityStartAllowedOnDisplay(context, display, intent)) { "Start not allowed on the child display" }
+                context.startActivity(intent, ActivityOptions.makeBasic().setLaunchDisplayId(display).toBundle())
+            }
+            fun dashboardPlace(token: android.os.IBinder, display: Int, app: App): Long? {
+                val start = SystemClock.elapsedRealtime()
+                runCatching { dashboardStart(token, display, app) }.onFailure { return null }
+                var repeatable = true
+                while (true) {
+                    val now = SystemClock.elapsedRealtime()
+                    val state = active.remote.childTaskState(token, app.packageName)
+                    when (DashboardPlacement.decide(state, now, start + DASHBOARD_DEADLINE_MS, start, repeatable)) {
+                        DashboardPlacement.Decision.CONFIRMED -> return now - start
+                        DashboardPlacement.Decision.EXPIRED -> {
+                            repeatNotes += "expired: " + diagnose(context, app.packageName, display, -1)
+                            result.putString("dashboardRepeatCauses", repeatNotes.joinToString(" | "))
+                            return null
+                        }
+                        DashboardPlacement.Decision.REPEAT -> {
+                            repeatNotes += "repeat: " + diagnose(context, app.packageName, display, -1)
+                            result.putString("dashboardRepeatCauses", repeatNotes.joinToString(" | "))
+                            repeatable = false
+                            runCatching { dashboardStart(token, display, app) }
+                        }
+                        DashboardPlacement.Decision.WAIT -> SystemClock.sleep(250)
+                    }
+                }
+            }
             fun place(token: android.os.IBinder, display: Int, app: App): Long? {
+                if (dashboard) return dashboardPlace(token, display, app)
                 val start = SystemClock.elapsedRealtime()
                 runCatching { active.remote.launchChildApp(token, app.packageName, app.className) }.onFailure { return null }
                 val until = start + PLACE_TIMEOUT_MS
@@ -119,6 +167,7 @@ internal object SwitchingContinuityProbe {
                 for (app in switching) {
                     val first = SystemClock.elapsedRealtime()
                     warm += place(switchToken, switchDisplay, app) ?: run {
+                        check(!dashboard) { "Dashboard return did not reach the app within the pane deadline" }
                         // Another app can bring its own task forward at the same moment (seen with a
                         // sign-in page); one repeated request is allowed, counted and timed in full.
                         retryNotes += diagnose(context, app.packageName, switchDisplay, steadyDisplay)
@@ -132,6 +181,9 @@ internal object SwitchingContinuityProbe {
             result.putInt("switches", cold.size + warm.size)
             result.putInt("placementsWithForeignTopActivity", foreignTop)
             result.putInt("returnRetries", retryNotes.size)
+            if (dashboard) {
+                result.putInt("dashboardRepeats", repeatNotes.count { it.startsWith("repeat") })
+            }
             if (retryNotes.isNotEmpty()) result.putString("returnRetryCauses", retryNotes.joinToString(" | "))
             result.putBoolean("mediaContinuedEverySwitch", true)
             result.putBoolean("steadyTaskKeptEverySwitch", true)
