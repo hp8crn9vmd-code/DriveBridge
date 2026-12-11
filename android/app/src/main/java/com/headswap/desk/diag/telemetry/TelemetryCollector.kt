@@ -164,6 +164,26 @@ class TelemetryCollector(
         }
     }
 
+    /**
+     * DB-P06: one sample of the session's applied video settings. A null [fps] or [bitrate] means
+     * the app runs no encoder of its own (passthrough), recorded as not supported.
+     */
+    fun videoSettings(sessionOwner: Any, nowNs: Long, fps: Int?, bitrate: Int?, thermalLevel: Int) {
+        require((fps == null || fps > 0) && (bitrate == null || bitrate > 0)) { "settings" }
+        require(thermalLevel in 0..2) { "thermal" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner) return
+            val session = recorder.current ?: return
+            if (fps != null) session.record(Metric.APPLIED_FPS_CEILING, null, nowNs, fps.toLong())
+            else session.markUnavailable(Metric.APPLIED_FPS_CEILING, null, UnavailableReason.NOT_SUPPORTED)
+            if (bitrate != null) session.record(Metric.APPLIED_BITRATE_CEILING, null, nowNs, bitrate.toLong())
+            else session.markUnavailable(Metric.APPLIED_BITRATE_CEILING, null, UnavailableReason.NOT_SUPPORTED)
+            session.record(Metric.THERMAL_LEVEL, null, nowNs, thermalLevel.toLong())
+            publish(session.drain())
+        }
+    }
+
     /** One process memory sample in KiB; a null value is not available on this device. */
     fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
         if (!enabled) return

@@ -31,7 +31,7 @@ enum class Scenario {
     B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, FIELD
 }
 
-enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES }
+enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES, FRAMES_PER_SECOND, BITS_PER_SECOND }
 
 /**
  * Each metric has exactly one unit and one stage, so values of different definitions cannot be
@@ -101,6 +101,16 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     VIDEO_QUEUE_WAIT(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /** Start of a frame's first transport write to the end of its last fragment's write. */
     VIDEO_WRITE_TIME(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /**
+     * DB-P06 applied settings, sampled every [TelemetrySchema.DEFAULT_WINDOW_NS] in a session so
+     * latency can be read against them. The frame-rate ceiling applied to the app's own encoder
+     * (desktop or transcoding), after thermal and receiver limits; unavailable in passthrough.
+     */
+    APPLIED_FPS_CEILING(MetricUnit.FRAMES_PER_SECOND, Stage.ENCODER),
+    /** As [APPLIED_FPS_CEILING] for the encoder's bitrate ceiling. */
+    APPLIED_BITRATE_CEILING(MetricUnit.BITS_PER_SECOND, Stage.ENCODER),
+    /** Encoder throttle level: 0 normal, 1 warm, 2 hot (heat, or held critical memory pressure as warm). */
+    THERMAL_LEVEL(MetricUnit.COUNT, Stage.RESOURCE),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }
