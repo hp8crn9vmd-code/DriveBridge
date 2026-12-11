@@ -90,4 +90,23 @@ class TelemetryFileSinkTest {
         assertThrows(IllegalArgumentException::class.java) { TelemetryFileSink(dir(), true, maxFiles = 0) }
         assertThrows(IllegalArgumentException::class.java) { TelemetryFileSink(dir(), true, maxFiles = 9) }
     }
+
+    @Test fun exportCopiesOldestFirstAndSkipsForeignLines() {
+        val sink = TelemetryFileSink(dir(), enabled = true, maxBytes = 1_024, maxFiles = 2)
+        repeat(12) { sink.append(summaries(1, ordinal = it)) }
+        sink.files()[0].appendText("{\"pkg\":\"com.example.private\"}\nnot json\n")
+        val target = File(tmp.root, "share/export.jsonl")
+        val stored = sink.files().flatMap { it.readLines() }.count { TelemetryFileSink.LINE.matches(it) }
+        assertEquals(stored, sink.exportTo(target))
+        val sessions = target.readLines().map { JSONObject(it).getInt("session") }
+        assertEquals(sessions.sorted(), sessions)
+        assertEquals(11, sessions.last())
+        assertFalse(target.readText().contains("example"))
+    }
+
+    @Test fun exportWithNothingStoredLeavesNoFile() {
+        val target = File(tmp.root, "export.jsonl")
+        assertEquals(0, TelemetryFileSink(dir(), enabled = true).exportTo(target))
+        assertFalse(target.exists())
+    }
 }

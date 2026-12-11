@@ -1096,3 +1096,41 @@ Not done:
 - The EV-173 overhead probe exercises only the video-write and input hooks; the new hooks have not been measured.
 - The paired HSD runs need the owner items listed in the specification.
 
+## EV-175 — DB-P02 measurement share, summary tool and wider overhead probe (2026-12-11)
+
+Branch `feat/db-p02-benchmark-tooling`, stacked on PR 33 (EV-174), commit 6cdc5d7.
+
+Measurement share:
+- Settings → Help → "Share performance measurements".
+- `TelemetryFileSink.exportTo` copies the stored lines oldest first into one file, re-checks every line against the fixed format, and skips anything else.
+- The share sheet opens only when the user taps the item. The file is separate from the report archive. Nothing is sent automatically.
+- The switch subtitle now says that nothing leaves the phone unless the user shares it.
+
+Summary tool:
+- `tools/qa/db-p02-summarize.py` turns exported files into a Markdown table per session and metric.
+- Exact aggregates (count, sum, mean, min, max, rejections) are combined across windows.
+- Percentiles are shown only per window: the median window p50 and the max window p95. A merged percentile is never computed.
+- `tools/qa/test-db-p02-summarize.py` checks the tool on synthetic lines.
+
+The run procedure is added to [DB-P02_MATCHED_SCENARIOS.md](DB-P02_MATCHED_SCENARIOS.md).
+
+Tests:
+- `TelemetryFileSinkTest` +2 (export order and foreign-line rejection; empty export leaves no file).
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1480, 0 failures, 28 skipped.
+
+Overhead, workflow run 48785637281: SUCCESS, including the summary self-check PASS.
+- Emulator: `sdk_gphone64_x86_64`, API 36, KVM.
+- The probe now covers four hooks per event: touch, frame outcome, video write and input. Each of the 3 runs returned RESULT_OK.
+
+| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) |
+| --- | --- | --- | --- | --- |
+| 1 | 56.5 ns | 192.6 ns (+136.1) | 7337.6 ns (+7281.1) | 6357.9 ns (+6301.4) |
+| 2 | 56.4 ns | 72.9 ns (+16.5) | 1269.5 ns (+1213.1) | 1243.8 ns (+1187.4) |
+| 3 | 113.1 ns | 153.3 ns (+40.3) | 3405.9 ns (+3292.9) | 3338.4 ns (+3225.3) |
+
+Reading:
+- Switched off (the default), the four hooks cost +16 to +136 ns per event.
+- Switched on, they cost +1.2 to +7.3 µs per event.
+- Run 1 shows high p90 values in every variant (BASELINE p90 1022.7 ns), which points to emulator scheduling noise.
+- No budget is defined, so no pass or fail is claimed. Emulator only; not a device.
+

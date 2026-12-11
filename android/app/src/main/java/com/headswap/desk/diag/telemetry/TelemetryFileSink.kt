@@ -42,6 +42,27 @@ class TelemetryFileSink(
         return written
     }
 
+    /**
+     * Copies every stored line, oldest file first, into [target] for a user-started share.
+     * Re-checks each line against [LINE]; anything else is skipped. Returns the lines copied.
+     */
+    fun exportTo(target: File): Int {
+        var copied = 0
+        target.parentFile?.mkdirs()
+        FileOutputStream(target, false).use { out ->
+            for (f in files().reversed()) {
+                f.forEachLine(Charsets.US_ASCII) { line ->
+                    if (LINE.matches(line)) {
+                        out.write((line + "\n").toByteArray(Charsets.US_ASCII))
+                        copied++
+                    }
+                }
+            }
+        }
+        if (copied == 0) target.delete()
+        return copied
+    }
+
     /** Existing export files, newest first. */
     fun files(): List<File> = (0 until maxFiles).map(::file).filter { it.isFile }
 

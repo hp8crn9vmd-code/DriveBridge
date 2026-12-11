@@ -90,7 +90,9 @@
     <string name="set_report_title">Report a problem</string>
     <string name="set_report_note">log + report</string>
     <string name="set_telemetry_title">Local performance measurements</string>
-    <string name="set_telemetry_sub">Saves timing numbers on this phone only. Nothing is sent. Turning it off deletes them.</string>
+    <string name="set_telemetry_share">Share performance measurements</string>
+    <string name="set_telemetry_none">No measurements saved yet</string>
+    <string name="set_telemetry_sub">Saves timing numbers on this phone only. Nothing leaves the phone unless you share it. Turning it off deletes them.</string>
     <string name="set_rerun_setup">Run setup again</string>
     <string name="set_check_ready">Check readiness</string>
     <string name="set_for_devs">For developers</string>

@@ -175,6 +175,8 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             addView(ToggleRow(c, c.getString(R.string.set_telemetry_title), c.getString(R.string.set_telemetry_sub),
                 TelemetryRuntime.isEnabled(c), 72, false, 17f, 14f) { TelemetryRuntime.setEnabled(c, it) }.view)
             addView(c.divider())
+            addView(link(R.drawable.ic_report, c.getString(R.string.set_telemetry_share), null, false) { LogShare.shareMeasurements(c) })
+            addView(c.divider())
             addView(link(R.drawable.ic_terminal, c.getString(R.string.set_for_devs), null, true) { host.showDev() })
         }
         body.addView(links, lp(MATCH, WRAP))
