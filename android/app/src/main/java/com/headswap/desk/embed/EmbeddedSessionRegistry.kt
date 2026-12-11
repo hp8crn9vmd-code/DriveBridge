@@ -82,6 +82,19 @@ internal object EmbeddedSessionRegistry {
         val selected = if (compactMapSymbols) correctionPackages.toSet() else emptySet()
         check(nativeLifetime.isBinderAlive) { "Desktop producer ended" }
         parent = Parent(owner, remote, displayId, calls, mode, density, selected, shizuku, nativeLifetime)
+        reclaimStale()
+    }
+
+    /**
+     * DB-P04 teardown: leases of an ended native producer that nobody acknowledged. Closing them
+     * needs no producer call (nothing can render into them), so it only drops the record.
+     * Called with lock; closing runs on the cleanup thread.
+     */
+    private fun reclaimStale() {
+        val stale = leases.values.filter { it.closing == null && !it.parent.nativeLifetime.isBinderAlive }
+        for (lease in stale) cleanup.execute {
+            runCatching { close(lease) }.onFailure { Log.w("HeadSwapEmbed", "Stale window cleanup pending", it) }
+        }
     }
 
     /** In-process capability. A reused numeric display ID never authenticates a successor session. */
@@ -234,7 +247,8 @@ internal object EmbeddedSessionRegistry {
     fun ownedResources(): com.headswap.desk.resource.OwnedResources = synchronized(lock) {
         com.headswap.desk.resource.OwnedResources.of(leases.values
             .filter { it.displayId > 0 && it.closing == null && it.width > 0 && it.height > 0 }
-            .map { Triple(it.width, it.height, it.fullscreen) })
+            .map { Triple(it.width, it.height, it.fullscreen) },
+            staleLeases = leases.values.count { !it.parent.nativeLifetime.isBinderAlive })
     }
     fun launch(uid: Int, handle: Int, packageName: String, className: String) {
         EmbeddedGatewayPolicy.requireComponent(packageName, className)

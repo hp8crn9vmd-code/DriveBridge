@@ -1555,3 +1555,26 @@ Tests:
 - No emulator run, per the owner decision.
 
 Not measured: memory reclaimed on a device. One cached bitmap is the only owned disposable resource found so far; most memory pressure comes from the encoders and the embedded apps, which this step does not touch.
+
+## EV-189 — DB-P04 step 3: teardown check and stale lease reclaim (2026-12-11)
+
+Branch `feat/db-p04-teardown` from main 183ddd5 (PR 48 merged, EV-188).
+
+Gap found by review: a child display lease is removed on the owner's stop confirmation (`producerStopped`), on an explicit release, or on consumer death. If the native producer ended and its owner never confirmed the stop, the lease record stayed in the registry for the life of the process. Nothing can render into such a lease.
+
+Changes:
+- `OwnedResources.staleLeases` counts held leases whose native producer has ended. It is expected to be 0; any other value is a teardown leak.
+- Activating the next session reclaims stale leases on the cleanup thread. For a dead producer, closing only drops the record and unlinks the death recipient; no producer call is needed.
+- Telemetry, additive and off by default: `OWNED_STALE_LEASES` is sampled with the other resource metrics (EV-187).
+
+Tests:
+- `EmbeddedNativeLifetimeTest`, 2 new tests:
+  - leases are held until the producer confirms and return to zero after `producerStopped`;
+  - a lease of an ended, unconfirmed producer is counted stale and reclaimed by the next session.
+- Extended checks in `TelemetryCollectorTest` and `MemoryPressureTest`.
+- Local strict build with the CI task list: SUCCESS. App unit tests: 1487, 0 failures, 28 skipped.
+- No emulator run, per the owner decision.
+
+Not covered:
+- Encoder and buffer teardown, which belong to the producer process.
+- The 2 h soak, which is deferred to the release-candidate batch.

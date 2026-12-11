@@ -114,4 +114,69 @@ class EmbeddedNativeLifetimeTest {
             calls.shutdownNow()
         }
     }
+
+    @Test fun teardownReturnsOwnedResourcesToZero() {
+        val producer = Life()
+        val native = Life()
+        val owner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        var next = 60
+        val remote = object : IDexUserService.Default() {
+            override fun asBinder() = producer.binder
+            override fun createChildDisplay(surface: Surface, token: IBinder, width: Int, height: Int, density: Int) = ++next
+        }
+        val surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
+        try {
+            EmbeddedSessionRegistry.activate(owner, remote, 9, calls, DesktopModePolicy.DRIVEDECK,
+                128, false, nativeLifetime = native.binder)
+            EmbeddedSessionRegistry.create(111, surface, Life().binder, 9, 640, 480, 128)
+            EmbeddedSessionRegistry.create(111, surface, Life().binder, 9, 640, 480, 128)
+            assertEquals(2, EmbeddedSessionRegistry.ownedResources().childDisplays)
+            assertEquals(0, EmbeddedSessionRegistry.ownedResources().staleLeases)
+            EmbeddedSessionRegistry.deactivate(owner)
+            assertEquals(2, EmbeddedSessionRegistry.ownedResources().childDisplays) // Held until the producer confirms.
+            native.alive = false
+            EmbeddedSessionRegistry.producerStopped(owner)
+            assertEquals(com.headswap.desk.resource.OwnedResources.NONE, EmbeddedSessionRegistry.ownedResources())
+        } finally {
+            native.alive = false
+            EmbeddedSessionRegistry.producerStopped(owner)
+            calls.shutdownNow()
+        }
+    }
+
+    @Test fun leaseOfAnEndedProducerIsReportedStaleAndReclaimedByTheNextSession() {
+        val oldProducer = Life(); val oldNative = Life()
+        val newProducer = Life(); val newNative = Life()
+        val oldOwner = Any(); val newOwner = Any()
+        val calls = Executors.newSingleThreadExecutor()
+        val old = object : IDexUserService.Default() {
+            override fun asBinder() = oldProducer.binder
+            override fun createChildDisplay(surface: Surface, token: IBinder, width: Int, height: Int, density: Int) = 70
+        }
+        val fresh = object : IDexUserService.Default() { override fun asBinder() = newProducer.binder }
+        val surface = object : Surface(SurfaceTexture(false)) { override fun isValid() = true }
+        try {
+            EmbeddedSessionRegistry.activate(oldOwner, old, 9, calls, DesktopModePolicy.DRIVEDECK,
+                128, false, nativeLifetime = oldNative.binder)
+            EmbeddedSessionRegistry.create(111, surface, Life().binder, 9, 640, 480, 128)
+            EmbeddedSessionRegistry.deactivate(oldOwner)
+            // The native producer ended, but its owner never confirmed the stop: a teardown leak.
+            oldNative.alive = false
+            oldProducer.alive = false
+            assertEquals(1, EmbeddedSessionRegistry.ownedResources().staleLeases)
+            EmbeddedSessionRegistry.activate(newOwner, fresh, 9, calls, DesktopModePolicy.DRIVEDECK,
+                128, false, nativeLifetime = newNative.binder)
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (EmbeddedSessionRegistry.ownedResources() != com.headswap.desk.resource.OwnedResources.NONE &&
+                System.nanoTime() < deadline) Thread.sleep(10)
+            assertEquals(com.headswap.desk.resource.OwnedResources.NONE, EmbeddedSessionRegistry.ownedResources())
+        } finally {
+            EmbeddedSessionRegistry.deactivate(newOwner)
+            newNative.alive = false
+            EmbeddedSessionRegistry.producerStopped(newOwner)
+            EmbeddedSessionRegistry.producerStopped(oldOwner)
+            calls.shutdownNow()
+        }
+    }
 }

@@ -80,6 +80,8 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     OWNED_CHILD_DISPLAYS(MetricUnit.COUNT, Stage.RESOURCE),
     /** DB-P04: sum of the requested child display sizes in pixels; not the producers' buffer sizes. */
     OWNED_DISPLAY_PIXELS(MetricUnit.COUNT, Stage.RESOURCE),
+    /** DB-P04: held leases whose native producer has ended; expected 0, anything else is a teardown leak. */
+    OWNED_STALE_LEASES(MetricUnit.COUNT, Stage.RESOURCE),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE }

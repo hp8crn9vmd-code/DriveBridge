@@ -246,8 +246,10 @@ class TelemetryCollectorTest {
         assertEquals(1L, pressure.count); assertEquals(1L, pressure.max)
         assertEquals(2L, of(Metric.OWNED_CHILD_DISPLAYS).single().count)
         assertEquals(640L * 480, of(Metric.OWNED_DISPLAY_PIXELS).single().max)
+        assertEquals(0L, of(Metric.OWNED_STALE_LEASES).single().max)
         assertThrows(IllegalArgumentException::class.java) { c.resources(50, 1, 4, 0, 0) }
         assertThrows(IllegalArgumentException::class.java) { c.resources(50, 1, 0, -1, 0) }
+        assertThrows(IllegalArgumentException::class.java) { c.resources(50, 1, 0, 0, 0, -1) }
         for (m in listOf(Metric.SYSTEM_AVAILABLE_MEMORY, Metric.MEMORY_PRESSURE, Metric.OWNED_CHILD_DISPLAYS, Metric.OWNED_DISPLAY_PIXELS))
             assertEquals(Stage.RESOURCE, m.stage)
     }

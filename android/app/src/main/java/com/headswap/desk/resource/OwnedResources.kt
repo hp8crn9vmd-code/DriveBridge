@@ -11,17 +11,25 @@ data class OwnedResources(
     val childDisplays: Int,
     val fullscreenDisplays: Int,
     val requestedPixels: Long,
+    /**
+     * Leases whose native producer has ended but which are still held: nothing can render into them,
+     * so they should already be gone. Expected to be 0; anything else is a teardown leak.
+     */
+    val staleLeases: Int = 0,
 ) {
-    init { require(childDisplays >= 0 && fullscreenDisplays in 0..childDisplays && requestedPixels >= 0) }
+    init {
+        require(childDisplays >= 0 && fullscreenDisplays in 0..childDisplays && requestedPixels >= 0 && staleLeases >= 0)
+    }
 
     companion object {
         val NONE = OwnedResources(0, 0, 0)
 
         /** Builds a snapshot from (width, height, fullscreen) of each live lease. */
-        fun of(leases: List<Triple<Int, Int, Boolean>>): OwnedResources = OwnedResources(
+        fun of(leases: List<Triple<Int, Int, Boolean>>, staleLeases: Int = 0): OwnedResources = OwnedResources(
             childDisplays = leases.size,
             fullscreenDisplays = leases.count { it.third },
             requestedPixels = leases.sumOf { (w, h, _) -> require(w > 0 && h > 0) { "geometry" }; w.toLong() * h },
+            staleLeases = staleLeases,
         )
     }
 }
