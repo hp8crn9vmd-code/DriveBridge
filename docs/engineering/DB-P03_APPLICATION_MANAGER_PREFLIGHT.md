@@ -59,6 +59,10 @@ Acceptance (issue #5):
    - EV-181: a dashboard-path switching probe found that a pane timed out and closed an app whose own task was in front with another package's page on top. Placement now accepts the app's own task in front; every other consumer and the SDK see the old values. Six emulator runs passed, and one dashboard repeat was observed and resolved. The paired regression for this change is due at the next emulator checkpoint.
 5. **Acceptance review** against issue #5.
 
+## Emulator runs deferred (owner decision, 2026-12-11)
+
+No further emulator runs until the first stable release candidate. The open runtime items below stay open. They are due as one batch before the DB-P14 release gate, as recorded in the [roadmap](ROADMAP.md).
+
 ## Interim acceptance review (2026-12-11, EV-182)
 
 Not a completion claim. The phase stays IN_PROGRESS.
