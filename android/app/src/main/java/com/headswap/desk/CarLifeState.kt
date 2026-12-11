@@ -15,6 +15,9 @@ object CarLifeState {
     /** Video mode of the current or last session (actual, accounting for passthrough); null means no session yet. */
     @Volatile var videoMode: VideoGeometry? = null
 
+    /** DB-P05: desktop picture fit against the receiver's request in the current or last session; null without one. */
+    @Volatile var displayFit: com.headswap.desk.aa.DisplayFit? = null
+
     /** Manual AA DPI for the same session (AaDensity.AUTO uses the mode density). */
     @Volatile var densityOverride: Int = AaDensity.AUTO
     @Volatile var running: Boolean = false

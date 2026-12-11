@@ -1,0 +1,43 @@
+# DB-P05 Display & Compatibility — preflight
+
+Status: IN_PROGRESS (2026-12-11). Tracking: [DriveBridge #7](https://github.com/hp8crn9vmd-code/DriveBridge/issues/7). Source of scope: [MASTER_PLAN](MASTER_PLAN.md) revision 1.0, sections 03 and 04 (display engine).
+
+## Scope
+
+- Native negotiated resolution, adaptive DPI, and capability and screen profiles.
+- Portrait, landscape, square, split and ultrawide viewports.
+- Safe OEM priority and an authenticated CarLife connection.
+- Separate advertised, verified and unsupported capabilities.
+- Distinguish the owned projection from the physical display and the vehicle allocation.
+- Investigate the Honda allocation independently.
+
+Acceptance (issue #7):
+- A geometry and input mapping matrix.
+- Receiver evidence for the actual area.
+- Explicit unsupported and fallback states.
+- No false fullscreen claims.
+- Exact commits, test runs, measured results and limitations are recorded.
+
+Emulator runs are deferred to the release-candidate batch (owner decision, 2026-12-11). Receiver and vehicle evidence needs a real head unit.
+
+## Existing pieces (inventory, not completion)
+
+| Area | Code | Observed today |
+| --- | --- | --- |
+| Desktop picture size | `aa/DesktopVideoSelection.kt` (`DesktopGeometryPolicy`, `NativeDesktopGeometry`) | Landscape or square, 640–1920 × 480–1080, even sizes; Auto takes the receiver's first request, otherwise 1280 × 720 |
+| Desktop density | `DesktopGeometryPolicy.density` | 160 DPI at 900 px height, scaled with height, 120–640 |
+| Android Auto geometry | `aa/VideoMode.kt` | Preset and custom modes with margins, cropping and `mapTouch` scaling |
+| DeX source | `dex/DexVideoGeometry.kt` | 1280 × 720 required, verified from the SPS |
+| Split and dashboard viewports | `desktop/SplitViewport.kt`, `DashboardViewport.kt`, SDK `WorkspaceBounds` | Pure host-side bounds, minimum pane size |
+| Thermal and memory caps | `aa/ThermalThrottle.kt` | Frame-rate and bitrate ceilings (DB-P04) |
+
+## Steps
+
+1. **Explicit fit and geometry matrix (EV-192).**
+   - Gap found: with Auto, a receiver request outside the supported range silently fell back to 1280 × 720, with no reason recorded. This covered portrait requests and anything over 1920 × 1080.
+   - `aa/DisplayFit` now states the fit: `NATIVE` (exactly the requested size), `USER_SIZE` (a fixed size chosen by the user) or `FALLBACK`. Any size that was not used gets a reason: `NOT_REPORTED`, `PORTRAIT`, `TOO_SMALL`, `TOO_LARGE` or `ODD_DIMENSION`.
+   - The session logs every fit that does not match the request and keeps it in `CarLifeState.displayFit`.
+   - A matrix test covers 17 receiver requests across the shapes above, with 1:1 touch mapping at the corners and centre of every native shape.
+2. **Portrait support decision.** Portrait is unsupported today and is reported as such. Supporting it needs owner direction and receiver evidence.
+3. **Receiver area evidence.** Compare the request with the head unit's actual visible area on real units. Needs a device.
+4. **Acceptance review** against issue #7.
