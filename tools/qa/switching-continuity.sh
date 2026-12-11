@@ -21,16 +21,17 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell getprop ro.build.fingerprint > "$out/fingerprint.txt"
 # Same ephemeral, read-only owner helper as tools/qa/catalog-integration.sh; the token never enters evidence.
-panel_token=$(openssl rand -hex 16)
-[[ "$panel_token" =~ ^[0-9a-f]{32}$ ]]
-echo "::add-mask::$panel_token"
+# The helper ends with its activation, so each run gets its own helper and token.
 host_apk=$(adb shell pm path com.headswap.desk | tr -d '\r' | sed -n 's/^package://p' | head -1)
 host_uid=$(adb shell pm list packages -U com.headswap.desk | tr -d '\r' | sed -n 's/^package:com\.headswap\.desk uid:\([0-9]*\)$/\1/p')
 test -n "$host_apk" && test -n "$host_uid"
-adb shell "CLASSPATH=$host_apk app_process / com.headswap.desk.dex.ShellPanelHelper $host_uid $panel_token ime" >/dev/null 2>&1 &
-helper_pid=$!
-runs=${CONTINUITY_RUNS:-2}
+runs=${CONTINUITY_RUNS:-3}
 for run in $(seq 1 "$runs"); do
+  panel_token=$(openssl rand -hex 16)
+  [[ "$panel_token" =~ ^[0-9a-f]{32}$ ]]
+  echo "::add-mask::$panel_token"
+  adb shell "CLASSPATH=$host_apk app_process / com.headswap.desk.dex.ShellPanelHelper $host_uid $panel_token ime" >/dev/null 2>&1 &
+  helper_pid=$!
   log="$out/run-$run.txt"
   timeout 600s adb shell am instrument -w -r -e panel_token "$panel_token" -e probe switching-continuity \
     com.headswap.desk.test/com.headswap.desk.qa.CompatibilityProbe 2>&1 | tr -d '\r' | tee "$log"
@@ -38,4 +39,7 @@ for run in $(seq 1 "$runs"); do
   grep -q 'mediaContinuedEverySwitch=true' "$log"
   grep -q 'steadyTaskKeptEverySwitch=true' "$log"
   adb shell am force-stop com.headswap.desk.test || true
+  kill "$helper_pid" 2>/dev/null || true
+  wait "$helper_pid" 2>/dev/null || true
+  helper_pid=''
 done
