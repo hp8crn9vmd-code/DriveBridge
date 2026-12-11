@@ -1841,3 +1841,19 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1504, 0 failu
 - These are ceilings, not delivered rates. Delivered frame rate comes from `VIDEO_WRITE_INTERVAL`.
 - The receiver's own limits appear only as they lower the ceiling.
 - No measured values yet.
+
+## EV-201 — DB-P06: interim acceptance review (2026-12-11)
+
+Branch `docs/db-p06-interim-review` from main d96ec6d (PR 60 merged, EV-200). Documentation only.
+
+The review is in `DB-P06_VIDEO_PERFORMANCE_PREFLIGHT.md`. It maps each issue #8 criterion and each video engine item to evidence:
+- **Instrumented:** frame age and its stages, stale frames, applied ceilings and thermal level (EV-198 to EV-200).
+- **Met so far:** quality and compatibility are preserved, because the changes add measurement only.
+- **Not run:** repeated matched static and dynamic scenarios.
+
+Open plan items:
+- composition is not separated from encoding;
+- there is no receiver-side measurement;
+- the idle FPS targets are not measured; the rate is controlled by congestion, not by content.
+
+No code change and no build. The phase stays IN_PROGRESS.

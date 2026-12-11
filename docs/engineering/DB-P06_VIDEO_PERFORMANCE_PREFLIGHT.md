@@ -53,4 +53,29 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
      - `THERMAL_LEVEL`: 0 normal, 1 warm, 2 hot.
    - Latency can then be read against the settings in force.
 4. **Matched static and dynamic scenarios.** B06 (continuous motion) and a static home scenario, repeated, in the release-candidate batch.
-5. **Acceptance review** against issue #8.
+5. **Acceptance review** against issue #8: interim review below (EV-201).
+
+## Interim acceptance review (2026-12-11, EV-201)
+
+This is not a completion claim. The phase stays IN_PROGRESS, and no performance value has been measured in this phase.
+
+| Issue #8 criterion | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Reviewed against the canonical plan | Partial | Scope section above; plan items mapped below | Owner review |
+| Repeated identical dynamic and static scenarios | Not run | Measurement sources exist (EV-198 to EV-200) | B06 continuous motion and a static home scenario, repeated, in the release-candidate batch |
+| p50, p95 and max; dropped and stale frames; thermal | Instrumented, not measured | Frame age and its capture, queue and write stages with p50, p95 and max (EV-198, EV-199); dropped frames (DB-P02) and stale frames (EV-198); applied ceilings and thermal level (EV-200) | Values from runs |
+| Preserve quality and compatibility | Met so far | The changes add measurement only; no encoder, pacing or transport behaviour changed. Telemetry is off by default | Recheck if a later step changes the pipeline |
+| Commits, runs, results and limitations recorded | Met so far | EV-198 to EV-201 | Launcher tracker at the next sync |
+
+Plan items for the video engine (section 04):
+
+| Plan item | State |
+| --- | --- |
+| One final hardware encode where supported | One Surface encoder per desktop projection, checked against declared capabilities. The Android Auto path decodes and re-encodes only when transcoding is on |
+| Adaptive FPS and bitrate | Frame rate steps down on transport backlog and back up after 8 s clear (`DesktopFrameRatePolicy`). Bitrate falls on oversize access units and drain. Thermal and memory caps apply (DB-P04) |
+| Frame pacing, low-latency queues, bounded backpressure | Age-budgeted timeline that retires stale frames to the next reference frame; bounded queues |
+| Frame integrity, no stale frames | Stale frames are never written and are now counted (EV-198) |
+| Separate capture, composition, encoding, queue, transport and receiver measurements | Capture to encoded (composition and encoding together), queue and write are separate (EV-199). Composition is not split from encoding. No receiver-side measurement |
+| Idle FPS targets (static home 4–10, reading 10–15, motion 25–30) | Not measured. The rate is controlled by congestion, not by content. A virtual display produces frames on change, and idle redraws are repeated, so the delivered idle rate is unknown until measured |
+
+Not measured anywhere yet: any latency or rate value for this build, receiver decode or display time, and energy.
