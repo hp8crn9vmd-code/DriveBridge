@@ -281,7 +281,8 @@
     <string name="desktop_how_to_turn_off_the_screen">"Screen-off method"</string>
     <string name="desktop_hsd_certificate">"HSD Certificate"</string>
     <string name="desktop_hsd_creates_a_certificate_the_first_time_it_connects">Automatic uses a verified certificate included with HSD. Android Auto does not need to be installed. A newer valid certificate from installed Android Auto can also be used. Verified certificates can also be updated automatically over the Internet. A manual selection uses the certificate you selected.</string>
-    <string name="aa_auto_identity_unavailable">No valid automatic Android Auto certificate is available. Connect to the Internet, check certificates for updates and check the phone date. You can also select a certificate under Android Auto certificates.</string>
+    <string name="aa_auto_identity_unavailable">No Android Auto phone certificate is available. Select your own certificate from Android storage under Phone certificate, or place a PKCS#12 file at files/projection/phone.p12, then check the phone date.</string>
+    <string name="aa_identity_update_description">Android Auto head units require a phone certificate. Select your own key from Android storage, or import a PKCS#12 identity file. DriveBridge does not download keys or read them from other apps.</string>
     <string name="aa_installed_identity_unavailable">Could not obtain a valid certificate from installed Android Auto. Update Android Auto on this phone and reconnect. You can choose a different certificate under Android Auto certificates.</string>
     <string name="desktop_hsd_sends_the_next_street_name_with_the_turn">"HSD sends the next street name with the turn arrow and distance when the navigation app provides it."</string>
     <string name="desktop_i_m_checking_the_saved_connection_turn_on_wi">"Checking the saved connection. Turn on Wi-Fi and Wireless debugging."</string>

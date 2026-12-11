@@ -139,25 +139,19 @@ internal class ProjectionIdentity(private val context: Context, private val cloc
         }
         if (alias == null) {
             val now = clock.instant()
-            val providers = listOf(
-                "HSD bundled Android Auto" to {
+            // Local, user-provided sources only. No network download and no reading another app's key.
+            val imported = File(context.noBackupFilesDir, "projection/phone.p12")
+            val providers = buildList<Pair<String, () -> PhoneIdentity>> {
+                if (imported.exists()) add("Imported Android Auto identity" to {
+                    imported.inputStream().use { AutomaticAaIdentity.readStore(it, references, now) }
+                })
+                add("Bundled Android Auto identity" to {
                     context.assets.open("projection/phone.p12").use { AutomaticAaIdentity.readStore(it, references, now) }
-                },
-                "Downloaded Android Auto" to { AaIdentityUpdates.load(context, references, now) },
-                "Installed Android Auto" to { InstalledAaIdentity(context, references).load(now) },
-            )
-            fun choose() = AutomaticAaIdentity.choose(providers) { source, error ->
+                })
+            }
+            val available = AutomaticAaIdentity.choose(providers) { source, error ->
                 AppLog.i("AA phone identity unavailable · source=$source · ${error.javaClass.simpleName}", false)
-            }
-            var selected = choose()
-            // This is already a connection worker. A valid offline identity never waits for HTTP.
-            if (selected == null && AaIdentityUpdates.enabled(context)) {
-                AaIdentityUpdates.refresh(context, force = AaIdentityUpdates.lastSucceeded(context), waitForRunning = true)
-                selected = choose()
-            }
-            val available = selected
-                ?: throw IllegalStateException(context.getString(R.string.aa_auto_identity_unavailable))
-            AaIdentityUpdates.maybeCheck(context)
+            } ?: throw IllegalStateException(context.getString(R.string.aa_auto_identity_unavailable))
             automaticSource = available.source
             return available.identity
         }
