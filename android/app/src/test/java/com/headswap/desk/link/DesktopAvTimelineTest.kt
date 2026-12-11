@@ -19,41 +19,48 @@ class DesktopAvTimelineTest {
         written(400_000, true)
         now += 40_000; written(405_000, false)
     }
-    @Test fun everyJudgedFrameIsObservedWithItsCaptureToWireAgeOrAsStale() {
+    @Test fun everyJudgedFrameIsObservedWithItsStageTimesOrAsStale() {
         var now = 1_000_000L
-        val seen = mutableListOf<Pair<Long?, Boolean>>()
-        val t = DesktopAvTimeline({ now }, observe = { age, stale -> seen += age to stale }) { _, _, _ -> }
+        val seen = mutableListOf<FrameTiming?>()
+        val t = DesktopAvTimeline({ now }, observe = { seen += it }) { _, _, _ -> }
         t.reset(true)
-        // Written within budget: the age from capture to the end of the write.
+        // Written within budget: capture -> encoded (handed over) -> write start -> write end.
         val idr = t.frame(now - 20_000, true, 30)!!
-        assertTrue(idr.begin()); now += 5_000; idr.written()
-        assertEquals(listOf<Pair<Long?, Boolean>>(25_000L to false), seen)
-        // A fragmented access unit is judged once.
+        now += 3_000; assertTrue(idr.begin())
+        now += 5_000; idr.written()
+        assertEquals(listOf<FrameTiming?>(FrameTiming(20_000, 3_000, 5_000)), seen)
+        assertEquals(28_000L, seen.last()!!.ageUs)
+        // A fragmented access unit is judged once; its queue wait ends at the first fragment.
         val p = t.frame(now - 10_000, false, 30)!!
-        assertTrue(p.begin()); assertTrue(p.begin()); p.written()
-        assertEquals(10_000L to false, seen.last())
-        // Too old at admission: stale, no age.
+        assertTrue(p.begin()); now += 4_000; assertTrue(p.begin()); p.written()
+        assertEquals(FrameTiming(10_000, 0, 4_000), seen.last())
+        // A presentation time ahead of the clock gives zero stages, never negative ones.
+        val future = t.frame(now + 2_000, false, 30)!!
+        assertTrue(future.begin()); future.written()
+        assertEquals(FrameTiming(0, 0, 0), seen.last())
+        // Too old at admission: stale.
         assertNull(t.frame(now - 600_000, true, 30))
-        assertEquals(null to true, seen.last())
+        assertNull(seen.last())
         // Behind a broken reference chain: stale.
         assertNull(t.frame(now, false, 30))
-        assertEquals(null to true, seen.last())
+        assertNull(seen.last())
         // Too old by the end of a blocked write: stale.
         val slow = t.frame(now, true, 30)!!
         assertTrue(slow.begin()); now += 600_000; slow.written()
-        assertEquals(null to true, seen.last())
+        assertNull(seen.last())
         // Too old at write start: stale.
         val late = t.frame(now, true, 30)!!
         now += 600_000
         assertFalse(late.begin())
-        assertEquals(null to true, seen.last())
-        assertEquals(6, seen.size)
+        assertNull(seen.last())
+        assertEquals(7, seen.size)
         // Frames discarded by a reset are not judged.
         val dropped = t.frame(now, true, 30)!!
         t.reset(true)
         assertFalse(dropped.begin())
         dropped.written()
-        assertEquals(6, seen.size)
+        assertEquals(7, seen.size)
+        assertThrows(IllegalArgumentException::class.java) { FrameTiming(-1, 0, 0) }
     }
     @Test fun stalledVideoCannotReplayAnOldGopOrLetPcmRunAhead() {
         var now = 1_000_000L

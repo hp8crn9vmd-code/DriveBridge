@@ -167,8 +167,11 @@ class CarLifeSession(
     private val mediaClock = com.headswap.desk.aa.DesktopMediaClock(System.currentTimeMillis(), System.nanoTime() / 1000)
     private val desktopAv = com.headswap.desk.link.DesktopAvTimeline({ System.nanoTime() / 1000 },
         { cfg.receiverAudio?.milliseconds() ?: 0 },
-        observe = { ageUs, stale ->
-            TelemetryRuntime.collector.desktopFrame(this, SystemClock.elapsedRealtimeNanos(), ageUs?.times(1000), stale)
+        observe = { timing ->
+            val now = SystemClock.elapsedRealtimeNanos()
+            if (timing == null) TelemetryRuntime.collector.desktopFrameStale(this, now)
+            else TelemetryRuntime.collector.desktopFrameWritten(this, now,
+                timing.encodedUs * 1000, timing.queuedUs * 1000, timing.writeUs * 1000)
         },
         emit = transport::sendTimed)
     private var videoInited = false

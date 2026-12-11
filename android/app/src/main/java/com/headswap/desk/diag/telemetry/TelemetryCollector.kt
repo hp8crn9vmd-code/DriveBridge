@@ -133,18 +133,33 @@ class TelemetryCollector(
     }
 
     /**
-     * DB-P06: one desktop frame judged by the A/V timeline. A frame written within budget records
-     * its capture-to-write age ([Metric.FRAME_AGE_AT_WRITE]); every judged frame records whether
-     * it was stale ([Metric.VIDEO_FRAMES_STALE]).
+     * DB-P06: one desktop frame written within its age budget, with its stage times
+     * ([Metric.CAPTURE_TO_ENCODED], [Metric.VIDEO_QUEUE_WAIT], [Metric.VIDEO_WRITE_TIME]) and their
+     * sum, the capture-to-write age ([Metric.FRAME_AGE_AT_WRITE]). Counts as fresh in
+     * [Metric.VIDEO_FRAMES_STALE].
      */
-    fun desktopFrame(sessionOwner: Any, nowNs: Long, ageNs: Long?, stale: Boolean) {
-        require(stale || ageNs != null) { "age" }
+    fun desktopFrameWritten(sessionOwner: Any, nowNs: Long, encodedNs: Long, queuedNs: Long, writeNs: Long) {
+        require(encodedNs >= 0 && queuedNs >= 0 && writeNs >= 0) { "stage" }
         if (!enabled) return
         synchronized(lock) {
             if (!enabled || owner !== sessionOwner) return
             val session = recorder.current ?: return
-            session.record(Metric.VIDEO_FRAMES_STALE, null, nowNs, if (stale) 1L else 0L)
-            if (!stale && ageNs != null) session.record(Metric.FRAME_AGE_AT_WRITE, null, nowNs, ageNs)
+            session.record(Metric.VIDEO_FRAMES_STALE, null, nowNs, 0L)
+            session.record(Metric.FRAME_AGE_AT_WRITE, null, nowNs, encodedNs + queuedNs + writeNs)
+            session.record(Metric.CAPTURE_TO_ENCODED, null, nowNs, encodedNs)
+            session.record(Metric.VIDEO_QUEUE_WAIT, null, nowNs, queuedNs)
+            session.record(Metric.VIDEO_WRITE_TIME, null, nowNs, writeNs)
+            publish(session.drain())
+        }
+    }
+
+    /** DB-P06: one desktop frame retired as stale by the A/V timeline ([Metric.VIDEO_FRAMES_STALE]). */
+    fun desktopFrameStale(sessionOwner: Any, nowNs: Long) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner) return
+            val session = recorder.current ?: return
+            session.record(Metric.VIDEO_FRAMES_STALE, null, nowNs, 1L)
             publish(session.drain())
         }
     }

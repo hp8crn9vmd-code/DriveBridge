@@ -41,7 +41,12 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
 1. **Frame age and stale frames in telemetry (EV-198).**
    - Gap found: `FRAME_AGE_AT_WRITE` was in the schema with no recording site. The timeline's stale-frame retirements were counted only in a log line.
    - Each desktop frame the A/V timeline judges now reports either its capture-to-write age or that it went stale. Telemetry records `FRAME_AGE_AT_WRITE` (p50, p95, max) and a new `VIDEO_FRAMES_STALE` share.
-2. **Encoder and queue stage split.** Separate capture, encode, queue and transport time, as the plan's "separate measurements" asks. Not started.
+2. **Encoder and queue stage split (EV-199).**
+   - Each fresh desktop frame's age is split into three stages that sum to it:
+     - `CAPTURE_TO_ENCODED`: capture to the encoded frame reaching the timeline;
+     - `VIDEO_QUEUE_WAIT`: from there to the start of the first write;
+     - `VIDEO_WRITE_TIME`: write start to the end of the last fragment.
+   - Composition and encoding are one stage, because the encoder's input time is not observed.
 3. **Applied rate and thermal state in telemetry.** Record the applied FPS and bitrate ceilings and the thermal level next to the latency metrics. Not started.
 4. **Matched static and dynamic scenarios.** B06 (continuous motion) and a static home scenario, repeated, in the release-candidate batch.
 5. **Acceptance review** against issue #8.

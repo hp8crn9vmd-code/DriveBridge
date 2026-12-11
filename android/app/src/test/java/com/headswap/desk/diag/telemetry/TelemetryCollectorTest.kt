@@ -231,24 +231,33 @@ class TelemetryCollectorTest {
         assertEquals(3L, failed.count); assertEquals(1L, failed.sum)
     }
 
-    @Test fun desktopFramesRecordAgeForFreshFramesAndAStaleShareForAll() {
+    @Test fun desktopFramesRecordStagesAndAgeForFreshFramesAndAStaleShareForAll() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)
         val owner = Any()
-        c.desktopFrame(owner, 5, 1_000, false) // No session: ignored.
+        c.desktopFrameWritten(owner, 5, 1, 1, 1) // No session: ignored.
         c.sessionStarted(owner, 10)
-        c.desktopFrame(owner, 20, 18_000_000, false)
-        c.desktopFrame(owner, 30, 30_000_000, false)
-        c.desktopFrame(owner, 40, null, true)
-        c.desktopFrame(Any(), 45, 1, false) // Another owner: ignored.
+        c.desktopFrameWritten(owner, 20, 12_000_000, 4_000_000, 2_000_000)
+        c.desktopFrameWritten(owner, 30, 20_000_000, 7_000_000, 3_000_000)
+        c.desktopFrameStale(owner, 40)
+        c.desktopFrameWritten(Any(), 45, 1, 1, 1) // Another owner: ignored.
+        c.desktopFrameStale(Any(), 46)
         c.sessionEnded(owner, 50)
         val age = of(Metric.FRAME_AGE_AT_WRITE).single()
         assertEquals(2L, age.count); assertEquals(18_000_000L, age.min); assertEquals(30_000_000L, age.max)
+        assertEquals(32_000_000L, of(Metric.CAPTURE_TO_ENCODED).single().sum)
+        assertEquals(11_000_000L, of(Metric.VIDEO_QUEUE_WAIT).single().sum)
+        assertEquals(5_000_000L, of(Metric.VIDEO_WRITE_TIME).single().sum)
+        // The stages sum to the age.
+        assertEquals(age.sum, listOf(Metric.CAPTURE_TO_ENCODED, Metric.VIDEO_QUEUE_WAIT, Metric.VIDEO_WRITE_TIME)
+            .sumOf { of(it).single().sum!! })
         val stale = of(Metric.VIDEO_FRAMES_STALE).single()
         assertEquals(3L, stale.count); assertEquals(1L, stale.sum)
-        assertEquals(Stage.TRANSPORT, Metric.VIDEO_FRAMES_STALE.stage)
+        assertEquals(Stage.ENCODER, Metric.CAPTURE_TO_ENCODED.stage)
+        assertEquals(Stage.TRANSPORT, Metric.VIDEO_QUEUE_WAIT.stage)
+        assertEquals(Stage.TRANSPORT, Metric.VIDEO_WRITE_TIME.stage)
         assertEquals(MetricUnit.COUNT, Metric.VIDEO_FRAMES_STALE.unit)
-        assertThrows(IllegalArgumentException::class.java) { c.desktopFrame(owner, 60, null, false) }
+        assertThrows(IllegalArgumentException::class.java) { c.desktopFrameWritten(owner, 60, -1, 0, 0) }
     }
 
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {

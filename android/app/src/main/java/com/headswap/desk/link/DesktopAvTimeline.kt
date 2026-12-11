@@ -1,5 +1,16 @@
 package com.headswap.desk.link
 
+/**
+ * DB-P06: stage times of one desktop frame written within its age budget, in microseconds on the
+ * capture clock. [encodedUs]: capture to the encoded frame reaching the timeline (composition and
+ * encoding together); [queuedUs]: to the start of its first write; [writeUs]: to the end of its
+ * last fragment's write. [ageUs] is their sum, capture to the end of the write.
+ */
+data class FrameTiming(val encodedUs: Long, val queuedUs: Long, val writeUs: Long) {
+    init { require(encodedUs >= 0 && queuedUs >= 0 && writeUs >= 0) { "stage" } }
+    val ageUs: Long get() = encodedUs + queuedUs + writeUs
+}
+
 /** One access unit can span multiple writes. Once it begins, finish every fragment. */
 interface VideoWrite {
     fun begin(): Boolean
@@ -14,12 +25,12 @@ interface VideoWrite {
 internal class DesktopAvTimeline(private val nowUs: () -> Long,
                                  private val adjustmentMs: () -> Int = { 0 },
                                  /**
-                                  * DB-P06: the judgement of each video frame, called outside this lock. ageUs is
-                                  * capture to completed write of the frame's last fragment, for a frame written
-                                  * within budget; stale is true, with a null age, for a frame retired as too old
-                                  * or behind a broken reference chain. Frames discarded by a reset are not judged.
+                                  * DB-P06: the judgement of each video frame, called outside this lock: its
+                                  * [FrameTiming] for a frame written within budget, or null for a frame retired as
+                                  * stale (too old, or behind a broken reference chain). Frames discarded by a
+                                  * reset are not judged.
                                   */
-                                 private val observe: (ageUs: Long?, stale: Boolean) -> Unit = { _, _ -> },
+                                 private val observe: (FrameTiming?) -> Unit = {},
                                  private val emit: (Int, ByteArray, Long) -> Unit) {
     private data class Pcm(val pts: Long, val chan: Int, val bytes: ByteArray)
     private val audio = ArrayDeque<Pcm>()
@@ -54,36 +65,41 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
     fun frame(pts: Long, key: Boolean, fps: Int): VideoWrite? {
         var stale = false
         val write = synchronized(this) { admit(pts, key, fps) { stale = true } }
-        if (stale) observe(null, true)
+        if (stale) observe(null)
         return write
     }
 
     private fun admit(pts: Long, key: Boolean, fps: Int, rejected: () -> Unit): VideoWrite? {
         if (closed || !projecting) return null
         period = 1_000_000L / fps.coerceIn(1, 60)
-        val age = nowUs() - pts
+        val handedUs = nowUs()
+        val age = handedUs - pts
         if (age > admissionBudget(key) || (needKey && !key)) { needKey = true; expiredVideo++; rejected(); return null }
         val generation = epoch
         val number = ++seq
         if (key) needKey = false
         return object : VideoWrite {
             private var accepted: Boolean? = null
+            private var beganUs = 0L
             override fun begin(): Boolean {
                 var stale = false
                 val ok = synchronized(this@DesktopAvTimeline) {
                     accepted?.let { return@synchronized it }
                     if (generation != epoch || closed) false else {
-                        val valid = nowUs() - pts <= admissionBudget(key) && (key || decoding)
+                        val now = nowUs()
+                        beganUs = now
+                        val valid = now - pts <= admissionBudget(key) && (key || decoding)
                         if (!valid) { decoding = false; needKey = true; retired = number; expiredVideo++; stale = true }
                         else if (key) { decoding = true; needKey = false }
                         valid
                     }.also { accepted = it }
                 }
-                if (stale) observe(null, true)
+                if (stale) observe(null)
                 return ok
             }
             override fun written() {
-                var judged: Pair<Long?, Boolean>? = null
+                var judged = false
+                var timing: FrameTiming? = null
                 synchronized(this@DesktopAvTimeline) {
                     if (generation == epoch && !closed && accepted == true) {
                         retired = number
@@ -91,17 +107,21 @@ internal class DesktopAvTimeline(private val nowUs: () -> Long,
                         // A blocked, already-started write cannot be cancelled. Do not use a multi-
                         // second outlier as a new playback delay; recover at a fresh reference frame.
                         if (now - pts > admissionBudget(key)) {
-                            decoding = false; needKey = true; expiredVideo++; judged = null to true
+                            decoding = false; needKey = true; expiredVideo++; judged = true
                         } else {
                             val sample = (now - pts).coerceAtLeast(0)
                             lag = if (lastPicture == null || sample > lag) sample else (7 * lag + sample) / 8
                             lastPicture = pts
-                            judged = sample to false
+                            // Monotonic points, each clamped to the one before, so the stages sum to the age.
+                            val encoded = handedUs.coerceIn(pts, maxOf(pts, now))
+                            val began = beganUs.coerceIn(encoded, maxOf(encoded, now))
+                            timing = FrameTiming(encoded - pts, began - encoded, maxOf(began, now) - began)
+                            judged = true
                         }
                         flush(now)
                     }
                 }
-                judged?.let { (age, stale) -> observe(age, stale) }
+                if (judged) observe(timing)
             }
         }
     }
