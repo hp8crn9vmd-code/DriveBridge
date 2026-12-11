@@ -1740,3 +1740,14 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1501, 0 failu
 - Transcoder and SPS-crop behaviour on real portrait streams.
 
 All three need a device, and are recorded for the release-candidate batch.
+
+## EV-197 — DB-P05: interim acceptance review (2026-12-11)
+
+Branch `docs/db-p05-interim-review` from main 4e51cf3 (PR 56 merged, EV-196). Documentation only.
+
+The review is in `DB-P05_DISPLAY_COMPATIBILITY_PREFLIGHT.md`. It maps each issue #7 criterion and each plan item to evidence EV-192 to EV-196.
+- Met in unit tests: the geometry and touch matrix on both paths in every orientation.
+- Met so far: explicit fit and fallback states, and no false fullscreen claims.
+- Not run: receiver area evidence, the Honda allocation, and any on-device check of portrait or the fit labels.
+
+The preflight inventory is corrected: desktop density now follows the short side, and the PORTRAIT reason was removed. No code change and no build. The phase stays IN_PROGRESS.
