@@ -773,6 +773,50 @@ object AnnexB {
         return out.toByteArray()
     }
 
+    /**
+     * One NAL unit's payload span (after its start code). [start] is the first payload byte,
+     * [end] is one past the last (the next start code, or the end of the buffer).
+     */
+    class UnitRange(val start: Int, val end: Int) {
+        val size get() = end - start
+
+        /** nal_unit_type: H.264 reads the low 5 bits; HEVC reads bits 1..6 of the first payload byte. */
+        fun type(d: ByteArray, hevc: Boolean = false): Int =
+            if (hevc) (d[start].toInt() shr 1) and 0x3F else d[start].toInt() and 0x1F
+
+        /** This NAL with a four-byte start code, as a standalone Annex B buffer. */
+        fun withStartCode(d: ByteArray): ByteArray {
+            val out = ByteArray(4 + size)
+            out[3] = 1
+            System.arraycopy(d, start, out, 4, size)
+            return out
+        }
+    }
+
+    /** Payload ranges of each NAL unit in an Annex B buffer, in order. */
+    fun units(d: ByteArray): List<UnitRange> {
+        val codes = startCodes(d)
+        val res = ArrayList<UnitRange>(codes.size)
+        for ((idx, s) in codes.withIndex()) {
+            val start = s[0] + s[1]
+            val end = if (idx + 1 < codes.size) codes[idx + 1][0] else d.size
+            if (start < end) res.add(UnitRange(start, end))
+        }
+        return res
+    }
+
+    /** Rebuild an Annex B buffer from already-parsed units, each with a four-byte start code. */
+    fun normalize(d: ByteArray, units: List<UnitRange>): ByteArray {
+        val out = ByteArray(units.sumOf { 4 + it.size })
+        var pos = 0
+        for (u in units) {
+            out[pos + 3] = 1
+            System.arraycopy(d, u.start, out, pos + 4, u.size)
+            pos += 4 + u.size
+        }
+        return out
+    }
+
     /** NAL types (nal_unit_type) in order. */
     fun nalTypes(d: ByteArray): List<Int> {
         val res = ArrayList<Int>()

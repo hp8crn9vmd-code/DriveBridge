@@ -216,5 +216,11 @@
             android:name=".dex.DelegatedDesktopService"
             android:exported="false"
             android:process=":delegated" />
+        <!-- Protocol integration: Android Auto / CarPlay universal projection (additive). -->
+        <activity android:name=".ProjectionSettingsActivity" android:exported="false" />
+        <service
+            android:name=".AutoService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
     </application>
 </manifest>

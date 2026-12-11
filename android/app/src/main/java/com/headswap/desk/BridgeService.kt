@@ -84,7 +84,7 @@ import java.util.concurrent.ScheduledExecutorService
  * the CarLife session, while AA stays alive for BridgeHost.GRACE_MS and is adopted by the next USB session.
  * All service state (session, host, stopRequested) is accessed only by the main thread.
  */
-class BridgeService : Service() {
+open class BridgeService : Service() {
     override fun attachBaseContext(base: Context) {
         super.attachBaseContext(AppLocale.wrap(base))
     }
@@ -235,8 +235,21 @@ class BridgeService : Service() {
         return true
     }
 
+    /**
+     * Protocol integration seam (PI-1). The base service always returns null and runs native CarLife.
+     * A subclass may return an endpoint for a non-CarLife route; it then replaces the CarLife lifecycle.
+     */
+    internal open fun endpoint(route: ProjectionRoute): ProjectionEndpoint? = null
+
+    private var projectionEndpoint: ProjectionEndpoint? = null
+
     override fun onCreate() {
         super.onCreate()
+        projectionEndpoint = endpoint(ProjectionRoute.selected(this))
+        if (projectionEndpoint != null) {
+            AppLog.init(this)
+            return
+        }
         alive = true
         AppLog.init(this)
         val nm = getSystemService(NotificationManager::class.java)
@@ -256,6 +269,7 @@ class BridgeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        projectionEndpoint?.let { return it.start(intent, startId) }
         serviceStarts.delivered(startId)
         if (intent?.action == ACTION_DESKTOP_HOME) {
             val accepted = !stopRequested && session != null && host?.showDesktop() == true
@@ -1397,6 +1411,12 @@ class BridgeService : Service() {
     }
 
     override fun onDestroy() {
+        projectionEndpoint?.let {
+            projectionEndpoint = null
+            it.close()
+            super.onDestroy()
+            return
+        }
         unobserveWirelessEnabled?.invoke()
         unobserveWirelessEnabled = null
         try {
@@ -1432,6 +1452,9 @@ class BridgeService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.headswap.desk.STOP"
+        /** Protocol integration: true when the user stopped the session (vs. an automatic/transport stop).
+         *  Consumed by the universal projection services (AutoService); the CarLife stop path may read it later. */
+        const val EXTRA_USER_STOP = "com.headswap.desk.USER_STOP"
         const val ACTION_PHONE_SCREEN_OFF = "com.headswap.desk.PHONE_SCREEN_OFF"
         const val ACTION_PHONE_SCREEN_ON = "com.headswap.desk.PHONE_SCREEN_ON"
         const val ACTION_DESKTOP_HOME = "com.headswap.desk.DESKTOP_HOME"
