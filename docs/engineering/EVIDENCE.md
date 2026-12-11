@@ -1067,3 +1067,32 @@ Limits:
 
 Next: the same probe on a physical device; matched HSD scenarios.
 
+## EV-174 — DB-P02 matched-scenario specification and transport/process metrics (2026-12-11)
+
+Branch `feat/db-p02-matched-scenarios` from main c498697 (PR 32 merged, EV-173).
+
+Specification:
+- [DB-P02_MATCHED_SCENARIOS.md](DB-P02_MATCHED_SCENARIOS.md) pairs each HSD reference figure in master plan section 12 with a DriveBridge metric, says whether the definitions match, and fixes the B01/B06/B07/B10 procedure and pinned configuration.
+- Competitor versions stay as the plan pins them: HSD 0.8.5 (238), DriveDeck 0.7.5 (392). The hsd-ref analysis covers 0.8.2 and 0.7.0/0.7.8 and is not the comparison build.
+- Not comparable until the owner defines them: first video "from link start" and "frame age".
+
+Code, all DriveBridge's own instrumentation, wired behind the same off-by-default switch as EV-172:
+- `TOUCH_TO_NEXT_WRITE`: `CarLifeSession.onTouch`, paired with the next completed non-empty VIDEO_DATA write.
+- `VIDEO_FRAMES_DROPPED`: the three existing drop sites, and frames handed to the transport in `sendVideoData`.
+- `PROCESS_PSS` and `PROCESS_RSS`: `Debug.getPss()` and `/proc/self/statm`, every 5 s on the writer thread while a session is open.
+
+`TelemetryCollectorTest` now has 14 tests (+4):
+- touch pairing;
+- the pending-touch bound, with no carry-over between sessions;
+- drop counting with exposure and stale-owner rejection;
+- memory samples, which need an open session, with unsupported values reported as unavailable.
+
+A local mutation check (pending touches not cleared after a write) made a test fail; the source was restored byte-identical.
+
+Local strict build with the CI task list: SUCCESS. App unit tests: 1478, 0 failures, 28 skipped.
+
+Not done:
+- No emulator, device or paired run.
+- The EV-173 overhead probe exercises only the video-write and input hooks; the new hooks have not been measured.
+- The paired HSD runs need the owner items listed in the specification.
+
