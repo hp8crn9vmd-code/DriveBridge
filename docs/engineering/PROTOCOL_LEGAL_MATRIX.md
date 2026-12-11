@@ -4,7 +4,7 @@
 
 | Family | HSD 0.8.5 routes | Licensed open-source base | Authentication / secret material | Trademark and terms questions | Engineering status | Decision |
 |---|---|---|---|---|---|---|
-| CarLife | USB, Wi-Fi | DriveBridge's own GPL-3.0 engine (HeadSwap Desktop lineage) | Existing supported path | Baidu trademark in UI text | Shipping | — (existing) |
+| CarLife | USB, Wi-Fi | DriveBridge's own GPL-3.0 engine (HeadSwap Desktop lineage) | Inherited engine embeds authentication material attributed in its comments to Baidu CarLife 8.6.7 | Baidu trademark in UI text | Shipping under provisional rule 3 exception (2026-12-11) | Counsel review OPEN |
 | Android Auto | USB, wireless, LAN ×2 | AARE (GPL-3.0), aasdk protocol definitions (GPL-3.0) | Head units expect a phone identity certificate chain. The port's way of obtaining one was removed (audit finding 1). No lawful source identified yet | Google trademark; Android Auto terms | **BLOCKED pending PX-04 feasibility** | OPEN |
 | CarPlay | Wireless, USB | CarDeck (MIT); Apple public trust fixtures (APSL-2.0) | Phone role verifies the accessory; whether any Apple-only secret is required on the phone side is to be confirmed in PX-05 | Apple trademarks; presenting a non-Apple device as an iPhone | OPEN — legal sign-off needed before PX-05 | OPEN |
 | HiCar | Wireless, USB | None known | HSD depends on a native authentication library (`libhsd_hicar_auth`) | Huawei trademark and terms | **BLOCKED** unless a method without proprietary material is found | OPEN |
