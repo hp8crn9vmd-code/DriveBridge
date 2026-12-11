@@ -21,4 +21,6 @@ Active joint program DB-P01–DB-P14. The [canonical master plan](https://github
 
 Read [Governance](GOVERNANCE.md), [canonical evidence ledger](https://github.com/hp8crn9vmd-code/DriveBridge/blob/main/docs/engineering/EVIDENCE.md), and the issue for the next task. This table is a dated snapshot; issues hold live status. No phase is accepted yet. Complete DB-P01 provenance and approval; DB-P02 runtime evidence remains scoped to the tested fixtures; no operational integration or comparative performance acceptance.
 
+Approved 2026-12-11 (master plan rev 1.6): [Protocol and Competitive Parity Program PX-01–PX-10](PARITY_PROGRAM.md), mapped onto the phases above. PX-01 IN_PROGRESS — [provenance audit](PX-01_PROVENANCE_AUDIT.md).
+
 Host owns connection, protocol, display, video, input, audio, application placement, resources, power and recovery.

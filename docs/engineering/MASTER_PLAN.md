@@ -1,12 +1,14 @@
 # DriveBridge & DriveBridge Launcher — Master Engineering Plan
 
-**Program:** DB-P01–DB-P14 | **Revision:** 1.5 | **Established:** 2026-12-07 | **Status:** Active
+**Program:** DB-P01–DB-P14 | **Revision:** 1.6 | **Established:** 2026-12-07 | **Status:** Active
 
 [Host master tracker](https://github.com/hp8crn9vmd-code/DriveBridge/issues/2) · [Launcher master tracker](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/2)
 
 ## 01 — Mission and evidence baseline
 
 Build an independent, interoperable Android projection host and car launcher that outperform HSD and DriveDeck in real user experience, responsiveness, resource efficiency, stability, recovery and verified compatibility. Superiority is a measured outcome, not a marketing assumption. Preserve the working transport and authentication architecture, the original author credits, licenses, package identities and signing continuity.
+
+**Revision 1.6 (owner-approved 2026-12-11):** protocol scope extends from USB CarLife to every HSD 0.8.5 projection family (Android Auto, CarPlay, HiCar, CarLife, Carbit/Car-Link, WeLink, Erya, ICCOA) under the [Protocol and Competitive Parity Program PX-01–PX-10](PARITY_PROGRAM.md), with clean-room, licensing, no-extracted-secret and paired-evidence gates. Protocols that cannot meet those gates are reported BLOCKED, not shipped.
 
 Scope: DriveBridge Core and DriveBridge Launcher remain separate applications with an exact shared versioned SDK. Initial target is USB CarLife; optional supported wireless paths remain compatible. Honda e:NS1 receiver allocation is a separate investigation. No claim of OEM full-screen, physical vehicle compatibility, or driving safety certification is made by emulator success. Current work excludes mandatory Android 12 compatibility and physical vehicle trials at this stage; any later road release requires appropriate vehicle/OEM validation.
 
