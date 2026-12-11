@@ -1209,3 +1209,40 @@ Regression on an emulator:
 
 Not measured: no recorded launch timing values yet, because the probes do not turn on the switch; device timings are part of the owner's test.
 
+
+## EV-179 — DB-P03 five-app switching continuity on an emulator (2026-12-11)
+
+Branch `feat/db-p03-switching-continuity` from main cfb273a (PR 37 merged, EV-178). Step 4 of [DB-P03_APPLICATION_MANAGER_PREFLIGHT.md](DB-P03_APPLICATION_MANAGER_PREFLIGHT.md), emulator part of the B03 scope.
+
+Probe and script:
+- `SwitchingContinuityProbe` (androidTest), driven by `tools/qa/switching-continuity.sh` and `.github/workflows/db-p03-switching-continuity.yml` (API 36 emulator):
+  - one parent desktop display and two owned 640x720 child displays: a steady child and a switching child;
+  - a silent local media session (`SilentPlayerActivity`, now with an optional bounded duration) plays on the phone display;
+  - installed launcher apps are taken in package order; the first that can be placed stays on the steady child, the next five are opened one after another on the switching child and then each opened again;
+  - after every switch: the media session is still playing with zero pauses, and the steady app keeps the same task id on its display.
+- Placement means the app's task is in front of the switching child. An app that shows another package's activity inside its own task still counts, and these are counted (`placementsWithForeignTopActivity`).
+- A return switch may repeat its request once. Each repeat is counted, its cause is recorded and the full time including the repeat is reported.
+- Each run starts its own read-only owner helper with a new ephemeral token. The token is masked and never stored.
+- Local split scenes on API 36 now verify child ownership (gateway registration and helper confirmation) instead of group independence, the same as the parent. Group isolation stays with the dedicated isolation probes and is reported as not certified here.
+
+Result, [run 48803363644](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48803363644) (commit b1d8991, run again after a Maven Central download failure in the build step), three runs, all RESULT_OK:
+
+| Run | First open, ms (n=5) | Return, ms (n=5) | Return repeats | Media continued | Steady task kept |
+|---|---|---|---|---|---|
+| 1 | p50 220, max 471 | p50 739, max 20801 | 1 | yes, 10/10 | yes, 10/10 |
+| 2 | p50 592, max 1002 | p50 556, max 20262 | 1 | yes, 10/10 | yes, 10/10 |
+| 3 | p50 436, max 484 | p50 609, max 20138 | 2 | yes, 10/10 | yes, 10/10 |
+
+Findings:
+- Return switches did not always reach the app on the first request: 4 of 15 needed a second request, and each cost about 20 s (the probe's wait before repeating). Two causes were seen:
+  - the previous app stayed in front after a request to return to the system settings app;
+  - another app's task came forward with a sign-in page from a system service while the request was pending.
+- Earlier runs on this branch, before the repeat was allowed, failed for these reasons. Those runs are 48795433699, 48798448071 and 48799997746.
+- The product pane does not repeat a return request today. This is a follow-up for DB-P03, not a closed item.
+
+Not covered by this evidence:
+- navigation guidance (no route runs on the emulator);
+- calls (`callContinuity=UNAVAILABLE_ON_EMULATOR`);
+- first frames and CarLife projection (placement only);
+- the B04 case with two apps that both produce output;
+- any device.
