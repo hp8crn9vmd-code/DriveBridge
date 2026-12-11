@@ -39,7 +39,9 @@ public final class SilentPlayerActivity extends Activity {
         }, new Handler(Looper.getMainLooper()));
         session.setActive(true);
         update(true);
-        new Handler(Looper.getMainLooper()).postDelayed(this::finish, 30_000);
+        // Optional bounded duration for longer continuity probes; the original 30 s stays the default.
+        long duration = Math.max(1_000L, Math.min(900_000L, getIntent().getLongExtra("durationMs", 30_000L)));
+        new Handler(Looper.getMainLooper()).postDelayed(this::finish, duration);
     }
 
     private void update(boolean playing) {
