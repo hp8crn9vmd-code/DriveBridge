@@ -1,0 +1,98 @@
+package com.headswap.desk.diag.telemetry
+
+/**
+ * DB-P02 version-1 measurement contract (docs/engineering/DB-P02_DIAGNOSTICS_PREFLIGHT.md).
+ *
+ * Privacy by construction: no type in this schema carries a String. Apps are identified only by
+ * a session-local slot number, sessions only by an ephemeral ordinal, and all values are numbers
+ * with a fixed unit. Package names, coordinates, payloads, route names, network or device
+ * identifiers and exception text cannot be represented.
+ */
+object TelemetrySchema {
+    const val VERSION = 1
+
+    /** Session-local app slots 0 until MAX_SLOTS; there is no mapping back to a package here. */
+    const val MAX_SLOTS = 8
+
+    /** Exact percentiles are kept only up to this many samples per window. */
+    const val DEFAULT_WINDOW_CAPACITY = 1024
+
+    /** Master plan: p95 is reported only with at least 20 observations. */
+    const val P95_MIN_SAMPLES = 20
+
+    const val DEFAULT_WINDOW_NS = 5_000_000_000L
+}
+
+/** Benchmark Suite scenario IDs from master plan section 13. */
+enum class Scenario {
+    B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18
+}
+
+enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES }
+
+/**
+ * Each metric has exactly one unit and one stage, so values of different definitions cannot be
+ * pooled (for example touch-to-wire is never touch-to-photon).
+ */
+enum class Metric(val unit: MetricUnit, val stage: Stage) {
+    /** Link start to the first completed video write on the wire; not a decoded picture. */
+    FIRST_VIDEO_WRITE_FROM_LINK(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /** Interval between consecutive completed video writes. */
+    VIDEO_WRITE_INTERVAL(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /** Capture timestamp to completed video write. */
+    FRAME_AGE_AT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    /** Input received from the receiver to the next completed video write. */
+    TOUCH_TO_NEXT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
+    INPUT_QUEUE_WAIT(MetricUnit.NANOSECONDS, Stage.INPUT),
+    INPUT_INJECTION(MetricUnit.NANOSECONDS, Stage.INPUT),
+    INPUT_ERRORS(MetricUnit.COUNT, Stage.INPUT),
+    VIDEO_FRAMES_DROPPED(MetricUnit.COUNT, Stage.ENCODER),
+    PROCESS_PSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
+    PROCESS_RSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
+    PROCESS_CPU_TIME(MetricUnit.NANOSECONDS, Stage.PROCESS),
+    APP_FIRST_FRAME(MetricUnit.NANOSECONDS, Stage.APP),
+}
+
+enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP }
+
+enum class SummaryStatus { MEASURED, UNAVAILABLE }
+
+/** Typed reasons. Zero is a measured value only; "not measured" is always one of these. */
+enum class UnavailableReason {
+    NOT_SUPPORTED,
+    PERMISSION_DENIED,
+    NOT_OBSERVED,
+    INSUFFICIENT_SAMPLES,
+    OVER_CAPACITY,
+}
+
+/** Why a window ended. A replaced session reports its partial window instead of dropping it. */
+enum class WindowEnd { ELAPSED, SESSION_CLOSED, SESSION_REPLACED }
+
+/**
+ * One aggregated window for one metric and slot. Percentile fields are null when status of that
+ * statistic is unavailable; [p50Unavailable] and [p95Unavailable] then give the reason.
+ */
+data class MetricSummary(
+    val schemaVersion: Int,
+    val scenario: Scenario,
+    val sessionOrdinal: Int,
+    val slot: Int?,
+    val metric: Metric,
+    val status: SummaryStatus,
+    val unavailable: UnavailableReason?,
+    val windowStartNs: Long?,
+    val windowEndNs: Long?,
+    val windowEnd: WindowEnd,
+    val count: Long,
+    val rejectedOutOfOrder: Long,
+    val rejectedNegative: Long,
+    val retainedSamples: Int,
+    val sum: Long?,
+    val min: Long?,
+    val max: Long?,
+    val p50: Long?,
+    val p50Unavailable: UnavailableReason?,
+    val p95: Long?,
+    val p95Unavailable: UnavailableReason?,
+)

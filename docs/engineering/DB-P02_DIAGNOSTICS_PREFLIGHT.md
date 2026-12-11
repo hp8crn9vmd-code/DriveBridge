@@ -16,10 +16,18 @@ Status: PREPARATION ONLY. Reviewed host candidate 85691bd2561162abb8bb7123cadcb9
 | diag/LogDiag.kt | Existing rule-based diagnosis and shared fixture strategy | Probable causes are not measurements; do not reclassify inferred failures as observed facts |
 | ui/LogShare.kt | User-invoked Android share flow; existing bounded export constants | No automated upload introduced; raw logs remain separate from structured telemetry; inspect provider/export paths before expanding scope |
 
-## Proposed version-1 measurement contract (not implemented)
+## Version-1 measurement contract
 
 Use monotonic elapsed nanoseconds within a single session; explicit schema version, scenario ID, event enum, ephemeral session ordinal, stage, status, sample count, numeric value and unit. A metric with no permitted observation uses UNAVAILABLE and a typed reason; zero is a measured value only. Do not send package names, raw input coordinates, payloads, route names, SSIDs, addresses, pairing secrets, personal app content, free-form exception strings or stable device identifiers. Per-app measurements use session-local slots. Keep raw troubleshooting logs distinct. No automatic remote export without a separately reviewed user-controlled mechanism.
 
 First deliverable after DB-P01: typed schema and pure aggregation tests (missing vs zero, session replacement, bounded memory, percentile definition, partial-window flush, invalid time order and privacy rejection). Follow with an opt-in local export fixture; then integrate at observed event boundaries and measure overhead against unchanged baseline. Preserve HSD comparison context and units in MASTER_PLAN; do not compare touch-to-wire against touch-to-photon, or idle FPS against active motion. B01–B15 remain acceptance scenarios, not completed tests. Physical vehicle and Android 12 scope deferred per plan.
 
-DB-P01 is not closed by this work. Strict run and source/license obligations remain pending.
+## Implementation status (2026-12-11, EV-170)
+
+Step 1 is implemented as pure code in `android/app/src/main/java/com/headswap/desk/diag/telemetry/`, not yet called from any runtime path:
+
+- `TelemetrySchema.kt`: schema version 1, scenarios B01–B18, metrics with one fixed unit and stage each, typed unavailable reasons, and `MetricSummary`, which has no text-typed field.
+- `TelemetrySession.kt`: per-session windows keyed by metric and session-local slot (0–7); monotonic nanosecond time; out-of-order and negative samples rejected and counted; partial windows reported on close and on session replacement (`TelemetryRecorder`), never inherited; at most 1,024 retained samples per window, with exact count/sum/min/max beyond that and percentiles reported as `OVER_CAPACITY`; nearest-rank percentiles (rank = ceil(q·n/100)); p95 only with at least 20 samples.
+- `TelemetryCodec.kt`: one JSON object per summary with fixed keys, enum names and numbers only. No file, network or upload path.
+
+Remaining steps, unchanged: opt-in local export fixture; integration at observed event boundaries; overhead measurement against the unchanged baseline; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
