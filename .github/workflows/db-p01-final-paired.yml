@@ -57,10 +57,32 @@ jobs:
         run: bash -n tools/qa/launcher-integration.sh && bash -n tools/qa/catalog-integration.sh
       - name: Build host and instrumentation APK
         working-directory: android
-        run: ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease
+        shell: bash
+        run: |
+          set -uo pipefail
+          logs="$GITHUB_WORKSPACE/baseline-evidence/build-logs"; mkdir -p "$logs"
+          for attempt in 1 2 3; do
+            log="$logs/host-attempt-$attempt.log"
+            if ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :launcher-qa-fixture:assembleDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease 2>&1 | tee "$log"; then exit 0; fi
+            # Retry only Maven Central dependency-transfer throttling; sources, versions and verification are unchanged.
+            if ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" || test "$attempt" = 3; then exit 1; fi
+            echo "Maven Central HTTP 429: retaining downloaded dependencies and retrying"
+            sleep "$((60 * attempt))"
+          done
       - name: Build independent Launcher
         working-directory: independent-launcher
-        run: ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+        shell: bash
+        run: |
+          set -uo pipefail
+          logs="$GITHUB_WORKSPACE/baseline-evidence/build-logs"; mkdir -p "$logs"
+          for attempt in 1 2 3; do
+            log="$logs/launcher-attempt-$attempt.log"
+            if ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease 2>&1 | tee "$log"; then exit 0; fi
+            # Retry only Maven Central dependency-transfer throttling; sources, versions and verification are unchanged.
+            if ! grep -Fq 'Received status code 429 from server: Too Many Requests' "$log" || test "$attempt" = 3; then exit 1; fi
+            echo "Maven Central HTTP 429: retaining downloaded dependencies and retrying"
+            sleep "$((60 * attempt))"
+          done
       - name: Inspect host packaged notices in the release APK
         run: |
           set -euo pipefail
