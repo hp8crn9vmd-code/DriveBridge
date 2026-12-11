@@ -26,6 +26,11 @@ class TelemetryCollector(
     private var owner: Any? = null
     private var startNs = 0L
     private var lastWriteNs = NONE
+    private val pendingTouchNs = LongArray(MAX_PENDING_TOUCHES)
+    private var pendingTouches = 0
+
+    /** True while a measured session is open; used by periodic samplers to skip work. */
+    val active: Boolean get() = enabled && synchronized(lock) { owner != null }
 
     /** Turns collection on or off. Turning it off discards the open session without reporting it. */
     fun setEnabled(on: Boolean, nowNs: Long) {
@@ -36,6 +41,7 @@ class TelemetryCollector(
                 recorder.stop(nowNs)
                 owner = null
                 lastWriteNs = NONE
+                pendingTouches = 0
             }
         }
     }
@@ -48,6 +54,7 @@ class TelemetryCollector(
             owner = sessionOwner
             startNs = nowNs
             lastWriteNs = NONE
+            pendingTouches = 0
             publish(recorder.start(scenario, nowNs))
         }
     }
@@ -63,6 +70,7 @@ class TelemetryCollector(
             }
             owner = null
             lastWriteNs = NONE
+            pendingTouches = 0
             publish(recorder.stop(nowNs))
         }
     }
@@ -79,6 +87,10 @@ class TelemetryCollector(
                 session.record(Metric.VIDEO_WRITE_INTERVAL, null, nowNs, nowNs - lastWriteNs)
             }
             if (lastWriteNs == NONE || nowNs >= lastWriteNs) lastWriteNs = nowNs
+            for (i in 0 until pendingTouches) {
+                session.record(Metric.TOUCH_TO_NEXT_WRITE, null, nowNs, nowNs - pendingTouchNs[i])
+            }
+            pendingTouches = 0
             publish(session.drain())
         }
     }
@@ -96,10 +108,51 @@ class TelemetryCollector(
         }
     }
 
+    /**
+     * A touch message arrived from the receiver. Each touch is paired with the next completed
+     * non-empty video write ([Metric.TOUCH_TO_NEXT_WRITE]). At most [MAX_PENDING_TOUCHES] touches
+     * wait for one write; further touches before that write are not measured.
+     */
+    fun touch(sessionOwner: Any, nowNs: Long) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner || pendingTouches == MAX_PENDING_TOUCHES) return
+            pendingTouchNs[pendingTouches++] = nowNs
+        }
+    }
+
+    /** Outcome of one encoded frame: sent to the transport (0) or dropped before sending (1). */
+    fun videoFrame(sessionOwner: Any, nowNs: Long, dropped: Boolean) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner !== sessionOwner) return
+            val session = recorder.current ?: return
+            session.record(Metric.VIDEO_FRAMES_DROPPED, null, nowNs, if (dropped) 1L else 0L)
+            publish(session.drain())
+        }
+    }
+
+    /** One process memory sample in KiB; a null value is not available on this device. */
+    fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            if (pssKiB != null) session.record(Metric.PROCESS_PSS, null, nowNs, pssKiB)
+            else session.markUnavailable(Metric.PROCESS_PSS, null, UnavailableReason.NOT_SUPPORTED)
+            if (rssKiB != null) session.record(Metric.PROCESS_RSS, null, nowNs, rssKiB)
+            else session.markUnavailable(Metric.PROCESS_RSS, null, UnavailableReason.NOT_SUPPORTED)
+            publish(session.drain())
+        }
+    }
+
     /** Called with [lock] held, so batches reach [emit] in recording order. */
     private fun publish(out: List<MetricSummary>) {
         if (out.isNotEmpty()) emit(out)
     }
 
-    private companion object { const val NONE = Long.MIN_VALUE }
+    private companion object {
+        const val NONE = Long.MIN_VALUE
+        const val MAX_PENDING_TOUCHES = 64
+    }
 }

@@ -38,7 +38,11 @@ Step 3, integration (EV-172), off by default: Settings → Help → "Local perfo
 - `FIRST_VIDEO_WRITE_FROM_SESSION_START` (renamed from `FIRST_VIDEO_WRITE_FROM_LINK`, which no runtime path ever used): `CarLifeSession.start()` (the transport is already connected) to the first completed write of non-empty VIDEO_DATA. It is not USB link start and not a decoded or displayed picture. A session without such a write reports it as `UNAVAILABLE`/`NOT_OBSERVED`.
 - `VIDEO_WRITE_INTERVAL`: between consecutive completed non-empty VIDEO_DATA writes. On receivers whose frames are split into several packets (Mazda 20622111), each packet counts as a write, so intervals there are per packet, not per frame.
 - `INPUT_QUEUE_WAIT`, `INPUT_INJECTION`, `INPUT_ERRORS` (0/1 per event): from the timestamps `DesktopInputDiagnostics` already receives for the delegated, Shizuku and child-pane input paths; recorded at the finish time, so events completing out of order across workers are rejected and counted.
-- Not wired yet, reported nowhere rather than estimated: frame age, touch-to-next-write, dropped frames, process memory/CPU and app first frame.
+- Added in EV-174:
+  - `TOUCH_TO_NEXT_WRITE` pairs each receiver touch (hard keys excluded) with the next completed non-empty VIDEO_DATA write; at most 64 touches wait for one write.
+  - `VIDEO_FRAMES_DROPPED` records one 0/1 observation per encoded frame at the existing drop sites and when a frame is handed to the transport.
+  - `PROCESS_PSS`/`PROCESS_RSS` are sampled for the whole process every 5 s on the writer thread while a session is open; nothing is scheduled while the switch is off.
+- Not wired yet, reported nowhere rather than estimated: frame age, the link-start origin (both need the definitions in [DB-P02_MATCHED_SCENARIOS.md](DB-P02_MATCHED_SCENARIOS.md)), CPU time and app first frame.
 
 Overhead (EV-173):
 - Measured on an API 36 emulator by the `telemetry-overhead` probe, over 3 runs.

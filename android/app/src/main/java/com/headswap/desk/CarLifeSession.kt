@@ -937,6 +937,7 @@ class CarLifeSession(
             AppLog.i("DESKTOP VIDEO: access unit ${payload.size} exceeds compatibility budget; bitrate=${bitratePolicy.current}", false)
         }
         vDropped++
+        TelemetryRuntime.collector.videoFrame(this, SystemClock.elapsedRealtimeNanos(), dropped = true)
         return false // The bridge retires dependent P-frames and requests a fresh IDR at the lower rate.
     }
 
@@ -959,6 +960,8 @@ class CarLifeSession(
     private fun sendVideoData(data: ByteArray, presentationUs: Long? = null): Boolean {
         val frame = if (cfg.desktopVideo != null && presentationUs != null)
             desktopAv.frame(presentationUs, 5 in AnnexB.nalTypes(data), effectiveEncoderFps()) ?: return false else null
+        // Handed to the transport; rejections by the desktop A/V timeline above are not counted, as in the video log.
+        TelemetryRuntime.collector.videoFrame(this, SystemClock.elapsedRealtimeNanos(), dropped = false)
         fun fragment(bytes: ByteArray, last: Boolean) {
             if (frame != null) transport.sendVideoFragment(bytes, frame, last) else send(Ch.VIDEO, bytes)
         }
@@ -1390,6 +1393,7 @@ class CarLifeSession(
             if (code != null) bridge.onCarlifeHardKey(code)
             return
         }
+        TelemetryRuntime.collector.touch(this, SystemClock.elapsedRealtimeNanos())
         val t = CarlifeTouch.parse(m.type, m.body) ?: return
         setTouchMode(
             if (m.type == Msg.TOUCH_ACTION) "TOUCH_ACTION (transparent, TRANSPARENT_SEND_TOUCH_EVENT=true)"
@@ -1500,11 +1504,13 @@ class CarLifeSession(
         if (key && bridge.huMobisNx4c) mobisKeyFrame(data.size, mobisStubCeiling, "placeholder") { source?.setBitrate(it) }
         if (!key && csdPending) {
             vDropped++
+            TelemetryRuntime.collector.videoFrame(this, SystemClock.elapsedRealtimeNanos(), dropped = true)
             return // Send nothing before first IDR (first packet must start with SPS).
         }
         if (videoOverflow()) {
             // Frame lost: cannot send subsequent P frames; wait for IDR again (csdPending), request IDR at most once per 1.5 s.
             vDropped++
+            TelemetryRuntime.collector.videoFrame(this, SystemClock.elapsedRealtimeNanos(), dropped = true)
             csdPending = true
             if (placeholderIdr.tryRequest(SystemClock.elapsedRealtime())) source?.requestKeyFrame()
             return

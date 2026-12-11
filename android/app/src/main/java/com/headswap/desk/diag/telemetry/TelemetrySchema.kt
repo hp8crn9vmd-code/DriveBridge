@@ -47,12 +47,17 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     VIDEO_WRITE_INTERVAL(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     /** Capture timestamp to completed video write. */
     FRAME_AGE_AT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
-    /** Input received from the receiver to the next completed video write. */
+    /**
+     * Receiver touch message received (hard keys excluded) to the next completed non-empty video
+     * data write. Write completion, not a displayed picture (never touch-to-photon).
+     */
     TOUCH_TO_NEXT_WRITE(MetricUnit.NANOSECONDS, Stage.TRANSPORT),
     INPUT_QUEUE_WAIT(MetricUnit.NANOSECONDS, Stage.INPUT),
     INPUT_INJECTION(MetricUnit.NANOSECONDS, Stage.INPUT),
     INPUT_ERRORS(MetricUnit.COUNT, Stage.INPUT),
+    /** One observation per encoded frame: 0 sent to the transport, 1 dropped before sending. */
     VIDEO_FRAMES_DROPPED(MetricUnit.COUNT, Stage.ENCODER),
+    /** In-session samples, every [TelemetrySchema.DEFAULT_WINDOW_NS]; not an exit-only value. */
     PROCESS_PSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
     PROCESS_RSS(MetricUnit.KIBIBYTES, Stage.PROCESS),
     PROCESS_CPU_TIME(MetricUnit.NANOSECONDS, Stage.PROCESS),

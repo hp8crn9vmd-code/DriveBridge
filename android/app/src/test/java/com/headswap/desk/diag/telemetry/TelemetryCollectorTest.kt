@@ -145,4 +145,71 @@ class TelemetryCollectorTest {
         c.sessionEnded(owner, 2)
         assertEquals(2_000L, of(Metric.INPUT_ERRORS).single().count)
     }
+
+    @Test fun eachPendingTouchIsPairedWithTheNextWrite() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.sessionStarted(owner, 0)
+        c.touch(owner, 100)
+        c.touch(owner, 130)
+        c.videoWrite(owner, 200) // Pairs both touches: 100 and 70.
+        c.videoWrite(owner, 230) // No touch pending: nothing paired.
+        c.touch(owner, 240)
+        c.videoWrite(owner, 300) // 60.
+        c.sessionEnded(owner, 400)
+        val s = of(Metric.TOUCH_TO_NEXT_WRITE).single()
+        assertEquals(3L, s.count); assertEquals(60L, s.min); assertEquals(100L, s.max); assertEquals(230L, s.sum)
+    }
+
+    @Test fun pendingTouchesAreBoundedAndNotCarriedAcrossSessions() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.sessionStarted(owner, 0)
+        for (t in 1L..100L) c.touch(owner, t)
+        c.videoWrite(owner, 200)
+        c.touch(owner, 300) // Never followed by a write in this session.
+        c.sessionEnded(owner, 400)
+        assertEquals(64L, of(Metric.TOUCH_TO_NEXT_WRITE).single().count)
+        out.clear()
+        val next = Any()
+        c.sessionStarted(next, 500)
+        c.videoWrite(next, 600)
+        c.sessionEnded(next, 700)
+        assertTrue(of(Metric.TOUCH_TO_NEXT_WRITE).isEmpty())
+    }
+
+    @Test fun frameOutcomesCountDropsWithExposure() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.sessionStarted(owner, 0)
+        c.videoFrame(owner, 10, dropped = false)
+        c.videoFrame(owner, 20, dropped = true)
+        c.videoFrame(owner, 30, dropped = false)
+        c.videoFrame(Any(), 40, dropped = true) // Stale owner: ignored.
+        c.sessionEnded(owner, 50)
+        val s = of(Metric.VIDEO_FRAMES_DROPPED).single()
+        assertEquals(3L, s.count); assertEquals(1L, s.sum)
+    }
+
+    @Test fun memorySamplesNeedAnOpenSessionAndReportUnsupportedValues() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        c.processMemory(5, 1000, 2000) // No session: ignored.
+        assertFalse(c.active)
+        val owner = Any()
+        c.sessionStarted(owner, 10)
+        assertTrue(c.active)
+        c.processMemory(20, 1000, null)
+        c.processMemory(30, 1200, null)
+        c.sessionEnded(owner, 40)
+        assertFalse(c.active)
+        val pss = of(Metric.PROCESS_PSS).single()
+        assertEquals(2L, pss.count); assertEquals(1200L, pss.max)
+        val rss = of(Metric.PROCESS_RSS).single()
+        assertEquals(SummaryStatus.UNAVAILABLE, rss.status)
+        assertEquals(UnavailableReason.NOT_SUPPORTED, rss.unavailable)
+    }
 }
