@@ -88,7 +88,7 @@ internal object AvPlayoutProbe {
             }
         }
         val wire = StreamTransport(input, output, TransportCaps.TCP_DEBUG, "av-fixture", { keepOpen.close() })
-        val timeline = DesktopAvTimeline(::us, { trimMs }, wire::sendTimed)
+        val timeline = DesktopAvTimeline(::us, { trimMs }, emit = wire::sendTimed)
         val scheduler = Executors.newSingleThreadScheduledExecutor()
         val csd = AtomicReference<ByteArray>()
         // Inspect decoded luma in a CPU-readable image. Guest goldfish host-accelerated

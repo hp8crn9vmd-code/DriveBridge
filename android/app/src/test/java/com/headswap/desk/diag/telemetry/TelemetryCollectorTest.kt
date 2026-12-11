@@ -231,6 +231,26 @@ class TelemetryCollectorTest {
         assertEquals(3L, failed.count); assertEquals(1L, failed.sum)
     }
 
+    @Test fun desktopFramesRecordAgeForFreshFramesAndAStaleShareForAll() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        val owner = Any()
+        c.desktopFrame(owner, 5, 1_000, false) // No session: ignored.
+        c.sessionStarted(owner, 10)
+        c.desktopFrame(owner, 20, 18_000_000, false)
+        c.desktopFrame(owner, 30, 30_000_000, false)
+        c.desktopFrame(owner, 40, null, true)
+        c.desktopFrame(Any(), 45, 1, false) // Another owner: ignored.
+        c.sessionEnded(owner, 50)
+        val age = of(Metric.FRAME_AGE_AT_WRITE).single()
+        assertEquals(2L, age.count); assertEquals(18_000_000L, age.min); assertEquals(30_000_000L, age.max)
+        val stale = of(Metric.VIDEO_FRAMES_STALE).single()
+        assertEquals(3L, stale.count); assertEquals(1L, stale.sum)
+        assertEquals(Stage.TRANSPORT, Metric.VIDEO_FRAMES_STALE.stage)
+        assertEquals(MetricUnit.COUNT, Metric.VIDEO_FRAMES_STALE.unit)
+        assertThrows(IllegalArgumentException::class.java) { c.desktopFrame(owner, 60, null, false) }
+    }
+
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)
