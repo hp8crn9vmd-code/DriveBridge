@@ -5,7 +5,7 @@ Active joint program DB-P01–DB-P14. The [canonical master plan](https://github
 | ID | Phase | Tracking issue | Status snapshot (2026-12-08) |
 |---|---|---|---|
 | DB-P01 | Verified Baseline | [DriveBridge #3](https://github.com/hp8crn9vmd-code/DriveBridge/issues/3) | IN_PROGRESS — emulator/strict build evidence passed; final review branches prepared; provenance and approval open |
-| DB-P02 | Diagnostics & Benchmark | [DriveBridge #4](https://github.com/hp8crn9vmd-code/DriveBridge/issues/4) | IN_PROGRESS — isolated preparation; local tests, Android verification pending |
+| DB-P02 | Diagnostics & Benchmark | [DriveBridge #4](https://github.com/hp8crn9vmd-code/DriveBridge/issues/4) | IN_PROGRESS — signed 0.6.22 draft/API36 upgrade and API37 raw input stress verified; candidate API37 native-owner IME/audio passed (EV-098); API33–36 matrix 24/28 passed, offline IME unavailable on all four (EV-101); activated functional text entry verified API33–37 (EV-108), local helper reconnect 4/4 (EV-105), repeated API34 audio 17/20 with isolated repeat pending (EV-109); 50 local TCP reconnects verified, physical USB/state recovery, matched HSD benchmark and acceptance review remain open |
 | DB-P03 | Application Manager | [DriveBridge #5](https://github.com/hp8crn9vmd-code/DriveBridge/issues/5) | Planned |
 | DB-P04 | Memory & Resources | [DriveBridge #6](https://github.com/hp8crn9vmd-code/DriveBridge/issues/6) | Planned |
 | DB-P05 | Display & Compatibility | [DriveBridge #7](https://github.com/hp8crn9vmd-code/DriveBridge/issues/7) | Partial historical evidence; new scope planned |
@@ -19,6 +19,6 @@ Active joint program DB-P01–DB-P14. The [canonical master plan](https://github
 | DB-P13 | Competitive Testing | [DriveBridge #12](https://github.com/hp8crn9vmd-code/DriveBridge/issues/12) | Planned |
 | DB-P14 | Stable Release | [DriveBridge #13](https://github.com/hp8crn9vmd-code/DriveBridge/issues/13) | Planned |
 
-Read [Governance](GOVERNANCE.md), [canonical evidence ledger](https://github.com/hp8crn9vmd-code/DriveBridge/blob/main/docs/engineering/EVIDENCE.md), and the issue for the next task. This table is a dated snapshot; issues hold live status. No phase is accepted yet. Complete DB-P01 provenance and approval; DB-P02 preparation remains isolated.
+Read [Governance](GOVERNANCE.md), [canonical evidence ledger](https://github.com/hp8crn9vmd-code/DriveBridge/blob/main/docs/engineering/EVIDENCE.md), and the issue for the next task. This table is a dated snapshot; issues hold live status. No phase is accepted yet. Complete DB-P01 provenance and approval; DB-P02 runtime evidence remains scoped to the tested fixtures; no operational integration or comparative performance acceptance.
 
 Host owns connection, protocol, display, video, input, audio, application placement, resources, power and recovery.

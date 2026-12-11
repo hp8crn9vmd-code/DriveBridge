@@ -1,0 +1,376 @@
+path	upstream	upstream_path	similarity	classification
+android/aap-transport/build.gradle.kts	AARE	xposed/build.gradle.kts	0.348	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/AndroidManifest.xml	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/main/assets/licenses/AARE-GPL-3.0.txt	NO-UPSTREAM-MATCH		0.000	NOTICE
+android/aap-transport/src/main/assets/licenses/AARE-NOTICE.txt	NO-UPSTREAM-MATCH		0.000	NOTICE
+android/aap-transport/src/main/java/net/prototux/aare/aap/AapAuthorization.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/main/java/net/prototux/aare/aap/AapSession.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/AapSession.kt	0.861	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/Cryptor.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/Cryptor.kt	0.895	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/Frame.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/Frame.kt	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/src/main/java/net/prototux/aare/aap/FrameIo.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/FrameIo.kt	0.776	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/MessageIds.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/MessageIds.kt	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/src/main/java/net/prototux/aare/aap/PhoneDescription.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/main/java/net/prototux/aare/aap/PinStore.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/PinStore.kt	0.842	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/Transport.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/Transport.kt	0.960	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/cert/SelfSignedCertificate.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/cert/SelfSignedCertificate.kt	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/src/main/java/net/prototux/aare/aap/channels/CarChannels.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/channels/CarChannels.kt	0.967	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/channels/MediaChannels.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/channels/MediaChannels.kt	0.694	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/channels/PendingVideoFrames.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/main/java/net/prototux/aare/aap/channels/PhoneChannels.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/channels/PhoneChannels.kt	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/src/main/java/net/prototux/aare/aap/wireless/WirelessBootstrap.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/wireless/WirelessBootstrap.kt	0.960	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/main/java/net/prototux/aare/aap/wireless/Wpp.kt	AARE	aap/src/main/kotlin/net/prototux/aare/aap/wireless/Wpp.kt	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/src/main/java/net/prototux/aare/transport/UsbAccessoryTransport.kt	AARE	app/src/main/java/net/prototux/aare/transport/UsbAccessoryTransport.kt	0.185	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/src/test/java/net/prototux/aare/aap/AapAuthorizationTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/test/java/net/prototux/aare/aap/CryptorFragmentTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/test/java/net/prototux/aare/aap/FrameReadProgressTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/test/java/net/prototux/aare/aap/UsbVersionTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/test/java/net/prototux/aare/aap/channels/PendingVideoFramesTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/aap-transport/src/test/java/net/prototux/aare/aap/wireless/WirelessBootstrapTest.kt	AARE	aap/src/test/kotlin/net/prototux/aare/aap/wireless/WirelessBootstrapTest.kt	0.975	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/wire/build.gradle.kts	AARE	aap/build.gradle.kts	0.323	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/wire/src/main/proto/NOTICE.md	AARE	aap/src/main/proto/NOTICE.md	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/MessageId.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/MessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/Status.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/Status.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiConnectionRejection.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiConnectionRejection.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiConnectionStatus.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiConnectionStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiInfoRequest.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiInfoRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiInfoResponse.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiInfoResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiPing.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiPing.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiStartRequest.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiStartRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiStartResponse.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiStartResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiVersionRequest.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiVersionRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/aaw/WifiVersionResponse.proto	AARE	aap/src/main/proto/aap_protobuf/aaw/WifiVersionResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalConstants.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalConstants.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationAudioFocus.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationAudioFocus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationBugReportRequest.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationBugReportRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationBugReportResponse.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationBugReportResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationDisplayInformationRequest.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationDisplayInformationRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationDisplayInformationResponse.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationDisplayInformationResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationInjectInput.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationInjectInput.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationMediaSinkStatus.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationMediaSinkStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationScreenCaptureRequest.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationScreenCaptureRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationScreenCaptureResponse.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationScreenCaptureResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationSetSensor.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationSetSensor.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationVendorExtensionMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationVendorExtensionMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GalVerificationVideoFocus.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GalVerificationVideoFocus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsBugReportRequest.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsBugReportRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsBugReportResponse.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsBugReportResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsVendorExtensionMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/GoogleDiagnosticsVendorExtensionMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/InstrumentClusterInput.proto	AARE	aap/src/main/proto/aap_protobuf/shared/InstrumentClusterInput.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/LocationCharacterization.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/LocationCharacterization.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/channel/control/SessionConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/channel/control/SessionConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/Service.proto	AARE	aap/src/main/proto/aap_protobuf/service/Service.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/BluetoothMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/BluetoothMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/BluetoothService.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/BluetoothService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothAuthenticationData.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothAuthenticationData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothAuthenticationResult.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothAuthenticationResult.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingMethod.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingMethod.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/bluetooth/message/BluetoothPairingResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/ControlMessageType.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/ControlMessageType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AudioFocusNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AudioFocusNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequestNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequestNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequestType.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AudioFocusRequestType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AudioFocusStateType.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AudioFocusStateType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/AuthResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/AuthResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/BatteryStatusNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/BatteryStatusNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ByeByeReason.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ByeByeReason.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ByeByeRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ByeByeRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ByeByeResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ByeByeResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/CallAvailabilityStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/CallAvailabilityStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/CarConnectedDevices.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/CarConnectedDevices.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/CarConnectedDevicesRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/CarConnectedDevicesRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ChannelCloseNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ChannelCloseNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ChannelOpenRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ChannelOpenRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ChannelOpenResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ChannelOpenResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ConnectedDevice.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ConnectedDevice.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ConnectionConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ConnectionConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/DriverPosition.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/DriverPosition.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/FragInfo.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/FragInfo.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/HeadUnitInfo.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/HeadUnitInfo.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/NavFocusNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/NavFocusNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/NavFocusRequestNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/NavFocusRequestNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/NavFocusType.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/NavFocusType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/PingConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/PingConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/PingRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/PingRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/PingResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/PingResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryUpdate.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/ServiceDiscoveryUpdate.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/UpdateUiConfigReply.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/UpdateUiConfigReply.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/UpdateUiConfigRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/UpdateUiConfigRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/UserSwitchRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/UserSwitchRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/UserSwitchResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/UserSwitchResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/UserSwitchStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/UserSwitchStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/VersionRequestOptions.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/VersionRequestOptions.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/VersionResponseOptions.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/VersionResponseOptions.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/VoiceSessionNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/VoiceSessionNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/VoiceSessionStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/VoiceSessionStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/control/message/WirelessTcpConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/service/control/message/WirelessTcpConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/GenericNotificationMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/GenericNotificationMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/GenericNotificationService.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/GenericNotificationService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationAck.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationAck.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationMessage.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationMessage.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationSubscribe.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationSubscribe.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationUnsubscribe.proto	AARE	aap/src/main/proto/aap_protobuf/service/genericnotification/message/GenericNotificationUnsubscribe.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/InputMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/InputMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/InputSourceService.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/InputSourceService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/AbsoluteEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/AbsoluteEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/FeedbackEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/FeedbackEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/InputFeedback.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/InputFeedback.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/InputReport.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/InputReport.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/KeyEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/KeyEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/PointerAction.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/PointerAction.proto	0.842	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/RelativeEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/RelativeEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/TouchEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/TouchEvent.proto	0.870	UPSTREAM-ADAPTED-BY-HSD
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/inputsource/message/TouchScreenType.proto	AARE	aap/src/main/proto/aap_protobuf/service/inputsource/message/TouchScreenType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/AudioConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/AudioConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/Config.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/Config.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/Insets.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/Insets.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/MediaCodecType.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/MediaCodecType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/Setup.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/Setup.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/Start.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/Start.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/Stop.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/Stop.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/UiConfig.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/UiConfig.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/shared/message/UiTheme.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/shared/message/UiTheme.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/MediaMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/MediaMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/MediaSinkService.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/MediaSinkService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/AudioStreamType.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/AudioStreamType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/AudioUnderflowNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/AudioUnderflowNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/DisplayType.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/DisplayType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/KeyBindingRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/KeyBindingRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/KeyBindingResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/KeyBindingResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/KeyCode.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/KeyCode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/VideoCodecResolutionType.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/VideoCodecResolutionType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/VideoConfiguration.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/VideoConfiguration.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/sink/message/VideoFrameRateType.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/sink/message/VideoFrameRateType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/source/MediaSourceService.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/source/MediaSourceService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/source/message/Ack.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/source/message/Ack.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/source/message/MicrophoneRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/source/message/MicrophoneRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/source/message/MicrophoneResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/source/message/MicrophoneResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusMode.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusMode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusReason.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusReason.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusRequestNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/media/video/message/VideoFocusRequestNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/MediaBrowserMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/MediaBrowserMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/MediaBrowserService.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/MediaBrowserService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaBrowserInput.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaBrowserInput.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaGetNode.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaGetNode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaList.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaList.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaListNode.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaListNode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaRootNode.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaRootNode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSong.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSong.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSongNode.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSongNode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSource.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSource.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSourceNode.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediabrowser/message/MediaSourceNode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediaplayback/MediaPlaybackStatusMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediaplayback/MediaPlaybackStatusMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediaplayback/MediaPlaybackStatusService.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediaplayback/MediaPlaybackStatusService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediaplayback/message/MediaPlaybackMetadata.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediaplayback/message/MediaPlaybackMetadata.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/mediaplayback/message/MediaPlaybackStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/mediaplayback/message/MediaPlaybackStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/NavigationStatusMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/NavigationStatusMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/NavigationStatusService.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/NavigationStatusService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationCue.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationCue.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationCurrentPosition.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationCurrentPosition.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDestination.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDestination.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDestinationDistance.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDestinationDistance.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDistance.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationDistance.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationLane.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationLane.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationManeuver.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationManeuver.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationNextTurnDistanceEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationNextTurnDistanceEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationNextTurnEvent.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationNextTurnEvent.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationRoad.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationRoad.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationState.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationState.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatusStart.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatusStart.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatusStop.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStatusStop.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStep.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStep.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStepDistance.proto	AARE	aap/src/main/proto/aap_protobuf/service/navigationstatus/message/NavigationStepDistance.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/phonestatus/PhoneStatusMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/phonestatus/PhoneStatusMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/phonestatus/PhoneStatusService.proto	AARE	aap/src/main/proto/aap_protobuf/service/phonestatus/PhoneStatusService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/phonestatus/message/PhoneStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/phonestatus/message/PhoneStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/phonestatus/message/PhoneStatusInput.proto	AARE	aap/src/main/proto/aap_protobuf/service/phonestatus/message/PhoneStatusInput.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/RadioMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/RadioMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/RadioService.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/RadioService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ActiveRadioNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ActiveRadioNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/CancelRadioOperationsRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/CancelRadioOperationsRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/CancelRadioOperationsResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/CancelRadioOperationsResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ConfigureChannelSpacingRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ConfigureChannelSpacingRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ConfigureChannelSpacingResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ConfigureChannelSpacingResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/GetProgramListRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/GetProgramListRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/GetProgramListResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/GetProgramListResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/GetTrafficUpdateRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/GetTrafficUpdateRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/GetTrafficUpdateResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/GetTrafficUpdateResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdAcquisionState.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdAcquisionState.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioArtistExperience.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioArtistExperience.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioComment.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioComment.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioCommercial.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioCommercial.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioPsdData.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioPsdData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioSisData.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioSisData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/HdRadioStationInfo.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/HdRadioStationInfo.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ItuRegion.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ItuRegion.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/Location.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/Location.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/MuteRadioRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/MuteRadioRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/MuteRadioResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/MuteRadioResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioProperties.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioProperties.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioSourceRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioSourceRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioSourceResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioSourceResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioStateNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioStateNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioStationInfo.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioStationInfo.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioStationInfoNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioStationInfoNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioStationMetaData.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioStationMetaData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RadioType.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RadioType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/Range.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/Range.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RdsData.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RdsData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/RdsType.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/RdsType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ScanStationsRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ScanStationsRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/ScanStationsResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/ScanStationsResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/SeekStationRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/SeekStationRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/SeekStationResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/SeekStationResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/SelectActiveRadioRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/SelectActiveRadioRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/StationPreset.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/StationPreset.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/StationPresetList.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/StationPresetList.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/StationPresetsNotification.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/StationPresetsNotification.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/StepChannelRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/StepChannelRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/StepChannelResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/StepChannelResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/TrafficIncident.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/TrafficIncident.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/TrafficServiceType.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/TrafficServiceType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/TuneToStationRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/TuneToStationRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/radio/message/TuneToStationResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/radio/message/TuneToStationResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/SensorMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/SensorMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/SensorSourceService.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/SensorSourceService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/AccelerometerData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/AccelerometerData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/CompassData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/CompassData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/DeadReckoningData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/DeadReckoningData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/DiagnosticsData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/DiagnosticsData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/DoorData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/DoorData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/DrivingStatus.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/DrivingStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/DrivingStatusData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/DrivingStatusData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/EnvironmentData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/EnvironmentData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/EvConnectorType.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/EvConnectorType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/FuelData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/FuelData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/FuelType.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/FuelType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/Gear.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/Gear.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/GearData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/GearData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/GpsSatellite.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/GpsSatellite.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/GyroscopeData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/GyroscopeData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/HeadLightState.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/HeadLightState.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/HvacData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/HvacData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/LightData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/LightData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/LocationData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/LocationData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/NightModeData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/NightModeData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/OdometerData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/OdometerData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/ParkingBrakeData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/ParkingBrakeData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/PassengerData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/PassengerData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/RpmData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/RpmData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/Sensor.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/Sensor.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorBatch.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorBatch.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorError.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorError.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorErrorType.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorErrorType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorStartResponseMessage.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorStartResponseMessage.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SensorType.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SensorType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/SpeedData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/SpeedData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/TirePressureData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/TirePressureData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/TollCardData.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/TollCardData.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/sensorsource/message/TurnIndicatorState.proto	AARE	aap/src/main/proto/aap_protobuf/service/sensorsource/message/TurnIndicatorState.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/vendorextension/VendorExtensionService.proto	AARE	aap/src/main/proto/aap_protobuf/service/vendorextension/VendorExtensionService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/WifiProjectionMessageId.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/WifiProjectionMessageId.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/WifiProjectionService.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/WifiProjectionService.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/message/AccessPointType.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/message/AccessPointType.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiCredentialsRequest.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiCredentialsRequest.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiCredentialsResponse.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiCredentialsResponse.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiSecurityMode.proto	AARE	aap/src/main/proto/aap_protobuf/service/wifiprojection/message/WifiSecurityMode.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/shared/InstrumentClusterInput.proto	AARE	aap/src/main/proto/aap_protobuf/shared/InstrumentClusterInput.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/shared/MessageStatus.proto	AARE	aap/src/main/proto/aap_protobuf/shared/MessageStatus.proto	1.000	UPSTREAM-IDENTICAL
+android/aap-transport/wire/src/main/proto/aap_protobuf/shared/PhoneInfo.proto	AARE	aap/src/main/proto/aap_protobuf/shared/PhoneInfo.proto	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/assets/licenses/Apple-APSL-2.0.txt	NO-UPSTREAM-MATCH		0.000	NOTICE
+android/app/src/main/assets/licenses/CarDeck-MIT.txt	NO-UPSTREAM-MATCH		0.000	NOTICE
+android/app/src/main/assets/licenses/Projection-sources.txt	NO-UPSTREAM-MATCH		0.000	NOTICE
+android/app/src/main/java/com/headswap/desk/AaApkIdentity.kt	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/java/com/headswap/desk/AaCertificateReference.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AaIdentityFeed.kt	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/java/com/headswap/desk/AaIdentityUpdates.kt	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/java/com/headswap/desk/AaVideoLayout.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AaVideoNegotiation.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/Activate.java	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AsyncLogWriter.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutoAudioEncoder.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutoCluster.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutoPcmQueue.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutoProjection.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutoService.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/AutomaticAaIdentity.kt	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/java/com/headswap/desk/CarPlayProjection.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/DesktopProjectionSource.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/DesktopTransport.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/DiagnosticNames.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/HeadUnitListener.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/InstalledAaIdentity.kt	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/java/com/headswap/desk/PcmGain.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionDescription.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionEndpoint.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionIdentity.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionRoute.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionSession.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionSettingsActivity.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/ProjectionWifi.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/aa/CodecImageInput.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/aa/EncoderAccessUnits.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/aa/ProjectionTouchStream.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/aa/VideoViewport.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/AccessoryAuthExchange.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/AccessoryAuthentication.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/AirPlayWire.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/BluetoothIdentity.java	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayAirSession.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayAudioProfile.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayBluetoothService.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayBootstrap.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayDeviceInformation.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayDiscovery.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayIapChannel.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayLinkLoss.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayMedia.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayRfcomm.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayTouchLayout.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/CarPlayWirelessSetup.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/carplay/LocalBluetoothIdentity.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/compat/BoundedRead.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/compat/PublishedDesktop.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/com/headswap/desk/compat/WindowSupport.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/AirPlayCrypto.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/AirPlayCrypto.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/BinaryPlist.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/BinaryPlist.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/ControlCipher.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/ControlCipher.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/PairingClients.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/PairingClients.kt	0.988	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/Srp6aClient.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/Srp6aClient.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/StreamFrameCipher.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/StreamFrameCipher.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/TimingServer.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/TimingServer.kt	0.904	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/java/io/github/shaonialife/cardeck/airplay/Tlv8.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/airplay/Tlv8.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/audio/AudioSyncPacket.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/audio/AudioSyncPacket.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2Csm.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2Csm.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2LinkEngine.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2LinkEngine.kt	0.996	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2LinkPacket.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/iap2/Iap2LinkPacket.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/input/ConsumerKeys.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/input/ConsumerKeys.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/input/TouchReports.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/input/TouchReports.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/transport/DuplexStream.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/transport/DuplexStream.kt	1.000	UPSTREAM-IDENTICAL
+android/app/src/main/java/io/github/shaonialife/cardeck/transport/Iap2LinkChannel.kt	CarDeck	app/src/main/java/io/github/shaonialife/cardeck/transport/Iap2LinkChannel.kt	0.989	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt	AARE	app/src/main/java/net/prototux/aare/transport/wireless/HeadUnitNetwork.kt	0.677	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/java/net/prototux/aare/transport/wireless/ProjectionNetworkAccess.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/java/net/prototux/aare/transport/wireless/WirelessConnector.kt	AARE	app/src/main/java/net/prototux/aare/transport/wireless/WirelessConnector.kt	0.963	UPSTREAM-ADAPTED-BY-HSD
+android/app/src/main/res/raw/aa_car_service.der	NO-UPSTREAM-MATCH		0.000	PUBLIC-CERTIFICATE
+android/app/src/main/res/raw/aa_google_automotive_link.der	NO-UPSTREAM-MATCH		0.000	PUBLIC-CERTIFICATE
+android/app/src/main/res/values/strings_desktop.xml	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/res/values/strings_identity_updates.xml	DELETED-LATER		0.000	REMOVED (rule 3)
+android/app/src/main/res/values/strings_projection_controls.xml	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/main/res/values/strings_projection_volume.xml	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/AccessoryAuthenticationTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/AirPlayWireTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayDataStreamTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayDeviceCapabilitiesTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayRfcommTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayServiceTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayVideoTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/com/headswap/desk/carplay/CarPlayWirelessSetupTest.kt	NO-UPSTREAM-MATCH		0.000	HSD-ORIGINAL-UNLICENSED
+android/app/src/test/java/io/github/shaonialife/cardeck/airplay/AirPlayPairingTest.kt	CarDeck	app/src/test/java/io/github/shaonialife/cardeck/airplay/AirPlayPairingTest.kt	0.287	UPSTREAM-ADAPTED-BY-HSD
+docs/engineering/PROTOCOL_INTEGRATION_RECONCILIATION.md	NO-UPSTREAM-MATCH		0.000	DRIVEBRIDGE-AUTHORED
