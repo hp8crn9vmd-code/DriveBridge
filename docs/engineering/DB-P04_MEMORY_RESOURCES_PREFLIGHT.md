@@ -51,3 +51,31 @@ Runtime acceptance runs (resize, switching, reconnect and the 2 h soak) are defe
    - Leases of an ended producer that nobody confirmed are counted stale and reclaimed when the next session starts.
    - Encoder and buffer teardown in the producer process, and the 2 h soak, stay in the deferred runtime batch.
 4. **Acceptance review** against issue #6.
+
+## Interim acceptance review (2026-12-11, EV-191)
+
+This is not a completion claim. The phase stays IN_PROGRESS.
+
+| Issue #6 criterion | Status | Evidence | Open |
+| --- | --- | --- | --- |
+| Reviewed against the canonical plan | Partial | Scope section above; section 06 components mapped below | Owner review |
+| Repeated resizing, switching and reconnect | Not run | Lease geometry follows create, resize and release in unit tests (EV-187); stale leases are reclaimed by the next session (EV-189) | Runtime runs, deferred to the release-candidate batch |
+| 2 h resource soak | Not run | Resource metrics, including stale leases, are sampled every 5 s behind the telemetry switch, so a soak can record them (EV-187, EV-189) | Deferred to the release-candidate batch |
+| No unexplained growth or leaks | Partial | Leases return to zero after a confirmed stop; a teardown leak found by review is fixed (EV-189) | Growth over time on a device; encoder and buffer teardown in the producer process |
+| No unrelated app termination | Met so far | No code path stops another app's process. Under pressure only owned caches are released, and the encoder is capped (EV-188, EV-190) | Recheck at completion |
+| Commits, runs, results and limitations recorded | Met so far | EV-187 to EV-191 | Launcher tracker at the next sync |
+
+Section 06 components:
+
+| Component | State |
+| --- | --- |
+| Memory Monitor | Process PSS and RSS (EV-174), and system available memory and pressure level (EV-187) |
+| Memory Pressure Manager | Releases owned caches; critical pressure caps the encoder (EV-188, EV-190) |
+| Resource Registry | Owned child displays, requested pixels and stale leases (EV-187, EV-189) |
+| Leak Detection | Stale lease count and reclaim (EV-189) |
+| Thermal Governor | Existing thermal throttle, now also fed by memory pressure (EV-190) |
+| Surface Pool, Bitmap Cache, Buffer Pool | Not built. The only owned bitmap is one bounded brand image. Pooling child displays would keep apps' tasks alive longer, so it needs runtime evidence before any design |
+| CPU Monitor | Process CPU time only (DB-P02). No CPU or GPU load reading |
+| Resource Budget | The existing lease limit (`EmbeddedGatewayPolicy.MAX_LEASES`). No memory-based budget |
+
+Not measured anywhere yet: Java, native and graphics allocations; GPU load; the memory that a release or cap saves on a device.
