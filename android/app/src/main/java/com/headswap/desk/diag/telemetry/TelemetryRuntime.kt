@@ -99,7 +99,8 @@ object TelemetryRuntime {
         val level = MemoryPressure.tracker.current(SystemClock.elapsedRealtime(), system)
         val owned = EmbeddedSessionRegistry.ownedResources()
         collector.resources(now, info?.availMem?.takeIf { it > 0 }?.div(1024),
-            if (level == MemoryPressure.Level.UNKNOWN) null else level.ordinal - 1, owned.childDisplays, owned.requestedPixels)
+            if (level == MemoryPressure.Level.UNKNOWN) null else level.ordinal - 1, owned.childDisplays, owned.requestedPixels,
+            owned.staleLeases)
     }
 
     /** Resident set from the second field of /proc/self/statm, in KiB. */

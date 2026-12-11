@@ -150,9 +150,10 @@ class TelemetryCollector(
      * One resource sample (DB-P04), taken with the process memory sample. A null available memory
      * or pressure level was not readable on this device.
      */
-    fun resources(nowNs: Long, availableKiB: Long?, pressure: Int?, childDisplays: Int, displayPixels: Long) {
+    fun resources(nowNs: Long, availableKiB: Long?, pressure: Int?, childDisplays: Int, displayPixels: Long,
+        staleLeases: Int = 0) {
         require(pressure == null || pressure in 0..3) { "pressure" }
-        require(childDisplays >= 0 && displayPixels >= 0) { "resources" }
+        require(childDisplays >= 0 && displayPixels >= 0 && staleLeases >= 0) { "resources" }
         if (!enabled) return
         synchronized(lock) {
             if (!enabled || owner == null) return
@@ -163,6 +164,7 @@ class TelemetryCollector(
             else session.markUnavailable(Metric.MEMORY_PRESSURE, null, UnavailableReason.NOT_SUPPORTED)
             session.record(Metric.OWNED_CHILD_DISPLAYS, null, nowNs, childDisplays.toLong())
             session.record(Metric.OWNED_DISPLAY_PIXELS, null, nowNs, displayPixels)
+            session.record(Metric.OWNED_STALE_LEASES, null, nowNs, staleLeases.toLong())
             publish(session.drain())
         }
     }

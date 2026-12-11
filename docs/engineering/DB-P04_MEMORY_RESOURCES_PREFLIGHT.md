@@ -46,5 +46,8 @@ Runtime acceptance runs (resize, switching, reconnect and the 2 h soak) are defe
    - Registered now: the shared brand bitmap.
    - Idle child displays are not registered: releasing one would move the app's task, which needs runtime evidence first.
    - Reducing nonessential work, such as encoder load, is still open.
-3. **Leak detection and teardown checks.** Owned leases, encoders and buffers must return to zero after a session ends. This is checked in unit tests now and in the deferred runtime batch.
+3. **Leak detection and teardown checks (EV-189).**
+   - Owned leases return to zero after a confirmed stop (unit test).
+   - Leases of an ended producer that nobody confirmed are counted stale and reclaimed when the next session starts.
+   - Encoder and buffer teardown in the producer process, and the 2 h soak, stay in the deferred runtime batch.
 4. **Acceptance review** against issue #6.

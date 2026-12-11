@@ -69,5 +69,7 @@ class MemoryPressureTest {
         assertThrows(IllegalArgumentException::class.java) { OwnedResources.of(listOf(Triple(0, 480, false))) }
         assertThrows(IllegalArgumentException::class.java) { OwnedResources(1, 2, 0) }
         assertThrows(IllegalArgumentException::class.java) { OwnedResources(-1, 0, 0) }
+        assertThrows(IllegalArgumentException::class.java) { OwnedResources(0, 0, 0, -1) }
+        assertEquals(3, OwnedResources.of(emptyList(), staleLeases = 3).staleLeases)
     }
 }
