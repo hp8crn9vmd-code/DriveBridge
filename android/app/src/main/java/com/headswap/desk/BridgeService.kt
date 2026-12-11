@@ -239,6 +239,7 @@ class BridgeService : Service() {
         super.onCreate()
         alive = true
         AppLog.init(this)
+        com.headswap.desk.diag.telemetry.TelemetryRuntime.init(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel_bridge), NotificationManager.IMPORTANCE_LOW))
         registerReceiver(detachReceiver, IntentFilter().apply {

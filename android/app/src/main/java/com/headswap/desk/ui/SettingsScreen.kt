@@ -29,6 +29,7 @@ import com.headswap.desk.AppLocale
 import com.headswap.desk.AppLog
 import com.headswap.desk.AppTheme
 import com.headswap.desk.BridgeService
+import com.headswap.desk.diag.telemetry.TelemetryRuntime
 import com.headswap.desk.BuildConfig
 import com.headswap.desk.CarLifeState
 import com.headswap.desk.MainActivity
@@ -170,6 +171,9 @@ class SettingsScreen(host: MainActivity) : Screen(host) {
             addView(link(R.drawable.ic_refresh_btn, c.getString(R.string.set_rerun_setup), null, false) { host.showOnboarding(rerun = true) })
             addView(c.divider())
             addView(link(R.drawable.ic_check, c.getString(R.string.set_check_ready), null, false) { host.showOnboarding(checklist = true) })
+            addView(c.divider())
+            addView(ToggleRow(c, c.getString(R.string.set_telemetry_title), c.getString(R.string.set_telemetry_sub),
+                TelemetryRuntime.isEnabled(c), 72, false, 17f, 14f) { TelemetryRuntime.setEnabled(c, it) }.view)
             addView(c.divider())
             addView(link(R.drawable.ic_terminal, c.getString(R.string.set_for_devs), null, true) { host.showDev() })
         }

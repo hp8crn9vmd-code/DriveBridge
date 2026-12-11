@@ -41,6 +41,7 @@ import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import com.headswap.desk.dex.DesktopAudioOutputLease
 import com.headswap.desk.dex.DesktopConnectionState
+import com.headswap.desk.diag.telemetry.TelemetryRuntime
 import com.headswap.desk.dex.DesktopVideoDelivery
 import java.util.concurrent.atomic.AtomicBoolean
 import com.headswap.desk.link.CarTransport
@@ -224,6 +225,7 @@ class CarLifeSession(
     private val vrReassembler = DataReassembler()  // h425: Delphi splits VR MIC_DATA into 256-byte frames
 
     fun start() {
+        TelemetryRuntime.collector.sessionStarted(this, SystemClock.elapsedRealtimeNanos())
         DesktopConnectionState.attach(desktopVideoDelivery)
         bridge.attach(this)
         bridge.onNavigationStreetNames(this, cfg.metaNaviStreetNames)
@@ -391,6 +393,7 @@ class CarLifeSession(
         desktopAv.close()
         desktopVideoDelivery.close()
         DesktopConnectionState.detach(desktopVideoDelivery)
+        TelemetryRuntime.collector.sessionEnded(this, SystemClock.elapsedRealtimeNanos())
         desktopAudioOutputLease.close()
         AppLog.i("session: closing, reason: $reason")
         bridge.onCarlifeClosed(this)
@@ -1442,6 +1445,9 @@ class CarLifeSession(
         } else {
             val m = Wire.parseData(inner) ?: return
             desktopVideoDelivery.writeCompleted(chan, m.type, m.data.size, SystemClock.elapsedRealtime())
+            if (chan == Ch.VIDEO && m.type == Msg.VIDEO_DATA && m.data.isNotEmpty()) {
+                TelemetryRuntime.collector.videoWrite(this, SystemClock.elapsedRealtimeNanos())
+            }
             if (chan != Ch.VIDEO) { // Bridge audio: always INIT/STOP, first DATA packets and every 200th.
                 audioTx++
                 if (m.type == CarlifeAudio.TTS_INIT) ttsTxSinceInit = 0

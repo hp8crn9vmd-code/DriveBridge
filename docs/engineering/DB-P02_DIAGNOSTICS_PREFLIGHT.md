@@ -32,4 +32,12 @@ Step 1 is implemented as pure code in `android/app/src/main/java/com/headswap/de
 
 Step 2 (EV-171): `TelemetryFileSink.kt` writes codec lines as JSON lines only when the caller enables it, re-checks every line against a fixed format, rotates at 256 KiB with at most two files by default, offers `clear()`, and stores files under `noBackupFilesDir/telemetry`, excluded from cloud backup and device transfer. It has no network, upload or automatic share path and no caller yet; a user-facing switch belongs to the integration step.
 
-Remaining steps, unchanged: integration at observed event boundaries; overhead measurement against the unchanged baseline; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).
+Step 3, integration (EV-172), off by default: Settings → Help → "Local performance measurements" stores the choice in app-private preferences; turning it off discards the open session and deletes the files. `TelemetryCollector.kt` is thread-safe; while off, each hook returns after one volatile read. `TelemetryRuntime.kt` appends completed windows on one background daemon thread and drops a batch on an I/O error. Hooks and their exact definitions:
+
+- `CarLifeSession.start()` and `close()` open and close a session with scenario `FIELD` (an ordinary user session, never a benchmark result). A stale session object cannot feed or end a newer one. Turning the switch on mid-session starts measuring at the next session start.
+- `FIRST_VIDEO_WRITE_FROM_SESSION_START` (renamed from `FIRST_VIDEO_WRITE_FROM_LINK`, which no runtime path ever used): `CarLifeSession.start()` (the transport is already connected) to the first completed write of non-empty VIDEO_DATA. It is not USB link start and not a decoded or displayed picture. A session without such a write reports it as `UNAVAILABLE`/`NOT_OBSERVED`.
+- `VIDEO_WRITE_INTERVAL`: between consecutive completed non-empty VIDEO_DATA writes. On receivers whose frames are split into several packets (Mazda 20622111), each packet counts as a write, so intervals there are per packet, not per frame.
+- `INPUT_QUEUE_WAIT`, `INPUT_INJECTION`, `INPUT_ERRORS` (0/1 per event): from the timestamps `DesktopInputDiagnostics` already receives for the delegated, Shizuku and child-pane input paths; recorded at the finish time, so events completing out of order across workers are rejected and counted.
+- Not wired yet, reported nowhere rather than estimated: frame age, touch-to-next-write, dropped frames, process memory/CPU and app first frame.
+
+Remaining steps: overhead measurement against the unchanged baseline (switch off vs. on, on an emulator and then a device); matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).

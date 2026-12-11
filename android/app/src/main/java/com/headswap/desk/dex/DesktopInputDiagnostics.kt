@@ -1,5 +1,6 @@
 package com.headswap.desk.dex
 
+import com.headswap.desk.diag.telemetry.TelemetryRuntime
 import java.util.Locale
 
 /** Called on the existing input worker. Only bounded numeric aggregates; no event payloads. */
@@ -17,6 +18,7 @@ internal class DesktopInputDiagnostics(private val backend: String) {
     /** The existing task already captures these primitive timestamps; no per-event sample object. */
     fun completed(token: Long, arrivedNs: Long, startedNs: Long, finishedNs: Long,
         observedDepth: Int, succeeded: Boolean): String? {
+        TelemetryRuntime.collector.input(arrivedNs, startedNs, finishedNs, succeeded) // One volatile read when off.
         if (generation != token) {
             reset()
             generation = token
