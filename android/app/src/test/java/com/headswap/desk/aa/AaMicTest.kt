@@ -197,6 +197,7 @@ class AaMicTest {
             nowUs = { nowUs },
             huSkipPackets = skip,
             huVoiceUnsupported = { AaMicRouter.huVoiceUnsupported(voiceMic) },
+            huPrefersPhone = { AaMicRouter.huPrefersPhone(voiceMic) },
         )
 
         fun fire() {
@@ -254,6 +255,35 @@ class AaMicTest {
             assertEquals(listOf(true), r.record)
         }
         assertTrue(AaMicRouter.huVoiceUnsupported(2))
+    }
+
+    @Test
+    fun voiceMicZeroKeepsTheHeadUnitMicrophone() {
+        for (mode in listOf(MicMode.CAR, MicMode.AUTO)) {
+            val r = Rig(mode, voiceMic = 0)
+            assertTrue(r.router.open())
+            assertEquals("VOICE_MIC=0 is the head unit microphone (default)", listOf(true), r.record)
+            assertEquals(AaMicRouter.State.HU_WAIT, r.router.current)
+            assertEquals(0, r.phoneMic!!.starts)
+        }
+    }
+
+    @Test
+    fun voiceMicOneUsesThePhoneMicrophoneAtOnceInAutoMode() {
+        val auto = Rig(MicMode.AUTO, voiceMic = 1)
+        assertTrue(auto.router.open())
+        assertTrue("no head unit request and no 2 s wait", auto.record.isEmpty() && auto.timers.isEmpty())
+        assertEquals(AaMicRouter.State.PHONE, auto.router.current)
+        assertEquals(1, auto.phoneMic!!.starts)
+        assertTrue(auto.logs.any { it.contains("asks for the phone microphone") })
+
+        val car = Rig(MicMode.CAR, voiceMic = 1)
+        assertTrue(car.router.open())
+        assertEquals("car mode keeps the explicit head unit choice", listOf(true), car.record)
+        assertEquals(0, car.phoneMic!!.starts)
+
+        for (value in listOf(null, 0, 2, 3)) assertFalse("VOICE_MIC=$value", AaMicRouter.huPrefersPhone(value))
+        assertTrue(AaMicRouter.huPrefersPhone(1))
     }
 
     @Test

@@ -56,6 +56,19 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - `2`: no voice support.
 
    So `0` is not treated as "no microphone" without the owner's decision and receiver evidence.
+
+   **Owner decision (2026-12-12, EV-233).** The owner asked for the best and strongest option. Decided:
+   - The Baidu reference governs. The plan's "VOICE_MIC=0" names the no-voice case, which is `2` on the wire.
+   - `0` (and an absent key) keeps the head unit microphone, the default.
+   - `1` (phone microphone): auto mode opens the phone microphone at once instead of waiting 2 s for head unit audio. Car mode keeps the user's explicit head unit choice.
+   - `2`: unchanged from EV-207.
+
+   Why this is the strongest choice:
+   - Reading `0` as "no microphone" would turn off the head unit microphone on every receiver that uses the default value.
+   - Honoring `1` removes a 2 s delay on receivers that ask for the phone microphone.
+   - Auto mode still falls back to the phone microphone when head unit audio does not arrive.
+
+   Evidence: `AaMicTest` (31 tests, 2 new); host unit tests 1,539/0. No receiver that advertises `1` or `2` has been observed.
 3a. **Desktop navigation voice separation (EV-209).** An opt-in setting, off by default, captures navigation guidance in its own 16 kHz mono loopback and sends it on the receiver's TTS channel through the existing speech path. Media and assistant stay on MEDIA.
    - A speech gate sends only prompt bursts: it starts on sound and stops after 800 ms of silence. The receiver is therefore not held in guidance (and music is not ducked) while nothing is spoken.
    - The setting stays off until receivers are validated.
@@ -85,7 +98,7 @@ This is not a completion claim. The phase stays IN_PROGRESS. No audio value has 
 | Non-silent audio | Instrumented, not measured | Non-silent share per captured buffer (EV-205). Isolated route playback on API34, 20/20 (EV-112), was an earlier build | B08/B09 non-silent scenarios in the release-candidate batch; receiver playback needs a head unit |
 | A/V sync | Instrumented, not measured | PCM held to the video timeline: age at hand-off and stale share (EV-205); receiver trim (`ReceiverAudioCalibration`) | Values from runs; lip sync at the receiver needs a head unit |
 | Interruptions and recovery | Instrumented, not measured | Outage count and recovery time (EV-206). Delphi call pause and resume are unit-tested (`AaBridgeTest`) | Values from runs; call interruption on other receivers |
-| Permissions and unsupported paths | Partial | Capture needs every opt-in and the delegated permissions (`DesktopAudioPolicyTest`). A Bluetooth audio request stops USB audio. A receiver with `VOICE_MIC=2` is not asked to record (EV-207). Call state needs READ_PHONE_STATE | `VOICE_MIC=0` semantics (owner question, step 3) |
+| Permissions and unsupported paths | Partial | Capture needs every opt-in and the delegated permissions (`DesktopAudioPolicyTest`). A Bluetooth audio request stops USB audio. A receiver with `VOICE_MIC=2` is not asked to record (EV-207). Call state needs READ_PHONE_STATE | `VOICE_MIC` semantics decided (EV-233); receiver evidence open |
 | OEM audio and safety priority | Partial | Delphi call handling; the Bluetooth route request is honoured | No other receiver's call or priority behaviour is verified |
 | Commits, runs, results and limitations recorded | Met so far | EV-205 to EV-208 | Launcher tracker at the next sync |
 
@@ -105,7 +118,7 @@ Plan items for the audio and call engines (section 07):
 Not measured anywhere yet: audio age, stale share, non-silent share, outage recovery time and receiver playback for this build.
 
 Open items, in order:
-1. Owner decision on `VOICE_MIC=0`.
+1. ~~Owner decision on `VOICE_MIC=0`~~ decided (EV-233).
 2. Desktop media and navigation separation, if the receiver's TTS channel is to be used.
 3. Call overlay and controls.
 4. Focus and ducking.
@@ -120,7 +133,7 @@ This review updates EV-208 and does not replace it. It is not a completion claim
 | Non-silent audio | None | B08/B09 in the release-candidate batch |
 | A/V sync | None | Values from runs |
 | Interruptions and recovery | **Call state is now actually monitored.** Two defects are fixed (EV-210, EV-211): the permission was undeclared, and the call source was always `NONE`. The Delphi call pause and resume can now run in the app | Device run of call interruptions |
-| Permissions and unsupported paths | Call permissions are declared and opt-in, with a manifest guard test (EV-210). The call overlay needs overlay consent (EV-211) | `VOICE_MIC=0` owner decision |
+| Permissions and unsupported paths | Call permissions are declared and opt-in, with a manifest guard test (EV-210). The call overlay needs overlay consent (EV-211) | `VOICE_MIC` decided (EV-233) |
 | OEM audio and safety priority | "Report calls to head unit" now really reports calls, which was never exercised before (EV-211) | Receiver behaviour on Delphi and others |
 | Records | EV-209 to EV-213 | Launcher tracker at the next sync |
 
@@ -142,6 +155,6 @@ Not run anywhere yet:
 - every audio metric for this build.
 
 Open items, in order:
-1. Owner decision on `VOICE_MIC=0`.
+1. ~~Owner decision on `VOICE_MIC=0`~~ decided (EV-233).
 2. Release-candidate emulator batch: B08 and B09, separated guidance, the call overlay and Telecom actions, and audio telemetry values.
 3. Receiver validation before the separation is turned on by default.
