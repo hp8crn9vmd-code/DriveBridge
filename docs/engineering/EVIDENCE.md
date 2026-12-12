@@ -2292,3 +2292,29 @@ Recorded here as the canonical ledger; no host code changes.
 - Owner definitions.
 - The paired runtime in the release-candidate batch.
 - Acceptance review.
+
+## EV-216 — DB-P09: interim acceptance review (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #22](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/22) (EV-215) was merged as `45c93b7`. [Launcher PR #23](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/23) (branch `docs/db-p09-interim-review`, commit `2505d46`, open) adds an interim acceptance review to the launcher's DB-P09 preflight.
+
+**Findings against issue #3**
+- Paired runtime for resize and touches is not met on this main. Earlier paired API36 runs covered the split, reconnect and catalog gates only.
+- 100 resizes and all edge and orientation transitions are met at geometry level only (PR #20).
+- Task continuity and reconnect are partial, with earlier-build evidence. Continuity is not measured.
+- Records are met so far (EV-214 to EV-216).
+
+**Plan section 10**
+- Five of the six modes can be presented. Custom Workspace is not implemented.
+- The split divider has no direct drag; only the catalog divider applies on release.
+- Relaunch count and catalog accessibility under scaling are not measured or reviewed.
+
+**Open items, in order**
+1. Owner definitions of the modes.
+2. A decision on split divider drag.
+3. A catalog accessibility review.
+4. The paired runtime in the release-candidate batch.
+5. The final review.
+
+**Status.** Not a completion claim. DB-P09 stays IN_PROGRESS.
