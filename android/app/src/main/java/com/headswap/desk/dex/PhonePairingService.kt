@@ -23,6 +23,7 @@ import com.headswap.desk.R
 import kotlinx.coroutines.runBlocking
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.Executors
 
 /** The code is transient. A notification reply never carries an address, command or requested permission. */
@@ -59,6 +60,7 @@ class PhonePairingService : Service() {
     private var discovery: DexDiscovery? = null
     private val discoveryGeneration = AtomicLong()
     private val savedRetry = SavedAdbRetryGate()
+    private val manualConnect = AtomicReference<DexEndpoint?>()
     @Volatile private var pairing: DexEndpoint? = null
     @Volatile private var connection: DexEndpoint? = null
     @Volatile private var cancelled = false
@@ -246,10 +248,11 @@ class PhonePairingService : Service() {
             while (true) {
                 checkActive()
                 codeGate?.takeCode()?.let { pairWithNotification(initialCode = it) }
+                val manualEndpoint = manualConnect.getAndSet(null)
                 savedRetry.markTried(knownConnectEndpoints(), PhoneAdbEndpointRequest.environment(this))
                 try {
                     val result = DesktopActivationCoordinator.request(applicationContext, needs, explicit = true,
-                        allowAcquireGrants = !resumingCommitted) {
+                        allowAcquireGrants = !resumingCommitted, manualEndpoint = manualEndpoint) {
                         !cancelled && !destroyed && !finished && codeGate?.hasCode() != true
                     }.use { request ->
                         coordinator = request
@@ -313,6 +316,7 @@ class PhonePairingService : Service() {
                     checkActive()
                     // Closing the current request only interrupts its probe. The same worker then pairs.
                     if (!dispatched && codeGate?.hasCode() == true) continue
+                    AppLog.i("PHONE activation verification failed: type=${error.javaClass.simpleName} reason=${(error as? DexAccessException)?.reason} wifiState=${PhoneAdbEndpointRequest.environment(this)} discoveredConnect=${connection != null} manualConnect=${manualEndpoint != null}", false)
                     when {
                         error is DesktopActivationCoordinator.PairingRequired -> pairWithNotification()
                         error is DexAccessException && !dispatched && PhonePairingPromptPolicy.canRetryWithCode(error.reason) ->
@@ -391,7 +395,7 @@ class PhonePairingService : Service() {
         refreshPairingDiscovery()
         while (SystemClock.elapsedRealtime() < deadline) {
             checkActive()
-            if (codeGate?.hasCode() == true) return
+            if (codeGate?.hasCode() == true || manualConnect.get() != null) return
             ensureDiscovery()
             val environment = PhoneAdbEndpointRequest.environment(this)
             if (PhoneAdbEndpointRequest.discoveryAllowed(this)) {
@@ -402,7 +406,7 @@ class PhonePairingService : Service() {
             } else savedRetry.markTried(emptyList(), environment)
             Thread.sleep(100)
         }
-        throw DesktopPreparationException("Wireless debugging did not become available. Enable it and retry activation; saved pairing is preserved.")
+        throw DesktopPreparationException("Wireless debugging connection port was not verified. Keep Wireless debugging enabled and retry activation using the main debugging screen port; saved pairing is preserved.")
     }
 
     private fun pairWithNotification(initialProblem: String? = null, initialCode: String? = null) {
@@ -440,6 +444,10 @@ class PhonePairingService : Service() {
                         checkActive()
                     } finally { pairingRequest = null }
                 }
+                // The pairing advertisement is ephemeral. Start a fresh discovery session
+                // for the operational TLS listener after the successful handshake.
+                refreshPairingDiscovery()
+                AppLog.i("PHONE pairing complete; rediscovering operational debugging listener", false)
                 postAttempt { notifications.cancel(CODE_ID) }
                 return
             } catch (e: DexAccessException) {
@@ -489,7 +497,7 @@ class PhonePairingService : Service() {
         val blocked = notificationBlock(this, needsCode = true) != null
         if (blocked) inAppOnly = true
         val prompt = if (savedRetryAllowed)
-            "Saved pairing is preserved. Enable Wi-Fi and Wireless debugging; verification continues automatically. A new code is optional; enter it only if you opened a new Android pairing window."
+            "Saved pairing is preserved. Keep Wi-Fi and Wireless debugging enabled. If automatic discovery fails, enter the port from the main Wireless debugging screen in DriveBridge. Do not use the pairing-code port."
         else if (inAppOnly)
             "Open the pairing window in wireless debugging. Enter 6 digits in DriveBridge."
         else "Open the pairing window in wireless debugging. Enter 6 digits here or in the DriveBridge notification."
@@ -611,6 +619,24 @@ class PhonePairingService : Service() {
         internal fun submitCode(context: Context, attempt: String, value: String): Boolean {
             val code = PairingReplyPolicy.code(value) ?: return false
             return currentInstance?.acceptCode(attempt, code) == true
+        }
+
+        internal fun canSubmitConnectPort(): Boolean = currentInstance?.let {
+            !it.cancelled && !it.destroyed && !it.finished && !it.dispatched &&
+                DexPrefs(it).hasPaired && snapshot.phase in setOf(Phase.CHECKING, Phase.WAITING_CODE)
+        } == true
+
+        internal fun submitConnectPort(portText: String): Boolean {
+            val service = currentInstance ?: return false
+            if (!canSubmitConnectPort()) return false
+            val prefs = DexPrefs(service)
+            val endpoint = PhonePairingPromptPolicy.manualConnectEndpoint(portText, prefs.pairingPort,
+                prefs.host, DexAccess::acceptsHost) ?: return false
+            // One explicit user-requested retry, with the existing identity. The ordinary
+            // endpoint resolver still verifies the local shell and installation ownership.
+            service.manualConnect.set(endpoint)
+            AppLog.i("PHONE manual operational endpoint requested", false)
+            return true
         }
 
         internal fun cancel(context: Context, attempt: String): Boolean =

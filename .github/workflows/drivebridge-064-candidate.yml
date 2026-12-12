@@ -1,0 +1,163 @@
+name: DriveBridge 0.6.24 signed candidate verification
+on:
+  push:
+    branches: [release-candidate/0.6.24]
+    paths: ['.github/workflows/drivebridge-064-candidate.yml', 'android/app/build.gradle.kts', 'docs/CHANGES-0.6.24.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: drivebridge-0.6.24-candidate
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact source and Launcher SDK parity
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=3707935a5391b6ea35064e21de39da6cdb6a535b
+          git merge-base --is-ancestor "$base" HEAD
+          git merge-base --is-ancestor 7378f4b9076d46e66aab8dbb7646f63773ce5532 HEAD
+          git diff --quiet "$base" HEAD -- . ':(exclude).github/workflows/drivebridge-064-candidate.yml' ':(exclude)android/app/build.gradle.kts' ':(exclude)docs/CHANGES-0.6.24.md' ':(exclude).github/workflows/drivebridge-063-candidate.yml' ':(exclude)docs/CHANGES-0.6.23.md'
+          git show "$base:android/app/build.gradle.kts" | sed 's/versionCode = 63/versionCode = 67/;s/versionName = "0.6.20"/versionName = "0.6.24"/' | diff - android/app/build.gradle.kts
+          git clone --no-checkout https://github.com/hp8crn9vmd-code/DriveBridge-Launcher.git "$RUNNER_TEMP/launcher"
+          git -C "$RUNNER_TEMP/launcher" checkout --detach 254201d4df56ab2e9a901cafc80f95283441016e
+          diff -qr sdk/desktop-panel-v1/src/main "$RUNNER_TEMP/launcher/profile-sdk/src/main"
+          printf '%s\n' "Launcher v0.2.3 254201d4df56ab2e9a901cafc80f95283441016e: exact SDK main source parity; no paired runtime claim" > SDK-PARITY.txt
+      - name: Check production signing configuration
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$KEYSTORE" || -z "$STORE_PASSWORD" || -z "$KEY_ALIAS" || -z "$KEY_PASSWORD" ]]; then
+            echo "::error::Production signing secrets are missing. Configure DRIVEBRIDGE_KEYSTORE_BASE64, DRIVEBRIDGE_STORE_PASSWORD, DRIVEBRIDGE_KEY_ALIAS and DRIVEBRIDGE_KEY_PASSWORD."
+            exit 1
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install SDK 37
+        run: |
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          PLAT=$("$SDKM" --list 2>/dev/null | grep -o 'platforms;android-37[0-9A-Za-z.-]*' | sort -uV | head -1)
+          "$SDKM" --install "${PLAT:?no android-37 platform}"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify language inventory
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, subprocess, unicodedata
+          report=[]
+          for name in filter(None, subprocess.check_output(['git','ls-files','-z']).decode().split('\0')):
+              try:
+                  data=pathlib.Path(name).read_bytes()
+                  if b'\0' in data: continue
+                  lines=data.decode('utf-8').splitlines()
+              except UnicodeDecodeError:
+                  continue
+              # In engineering Markdown only, the SI microsecond prefix and delta
+              # notation are scientific symbols, not foreign-language prose.
+              allowed_symbols = {'\u00b5', '\u0394'} if name.startswith('docs/engineering/') and name.endswith('.md') else set()
+              hits=[i for i,line in enumerate(lines,1) if any(unicodedata.category(c).startswith('L') and ord(c)>=128 and 'LATIN' not in unicodedata.name(c,'') and c not in allowed_symbols for c in line)]
+              if hits: report.append({'path':name,'lines':hits})
+          pathlib.Path('language-inventory.json').write_text(json.dumps(report,indent=2))
+          assert not report, report
+          PY
+      - name: Build production APK and verify signature
+        env:
+          KEYSTORE: ${{ secrets.DRIVEBRIDGE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.DRIVEBRIDGE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.DRIVEBRIDGE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.DRIVEBRIDGE_KEY_PASSWORD }}
+        run: |
+          umask 077
+          KEY_DIR="$HOME/.android-keys"
+          mkdir -p "$KEY_DIR"
+          trap 'rm -f "$KEY_DIR/drivebridge-release.jks" "$KEY_DIR/headswap-release.properties"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$KEY_DIR/drivebridge-release.jks"
+          python3 - <<'PY'
+          import os, pathlib
+          p=pathlib.Path.home()/'.android-keys'
+          def esc(v):
+              return ''.join('\\u%04x'%ord(c) if ord(c)<65536 else ''.join('\\u%04x'%int.from_bytes(c.encode('utf-16-be')[i:i+2],'big') for i in (0,2)) for c in v)
+          props={'storeFile':str(p/'drivebridge-release.jks'),'storePassword':os.environ['STORE_PASSWORD'],'keyAlias':os.environ['KEY_ALIAS'],'keyPassword':os.environ['KEY_PASSWORD']}
+          (p/'headswap-release.properties').write_text(''.join(k+'='+esc(v)+'\n' for k,v in props.items()),encoding='ascii')
+          PY
+          keytool -list -keystore "$KEY_DIR/drivebridge-release.jks" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+          (cd android && ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest :desktop-panel-sdk:testDebugUnitTest :app:assembleRelease -Pdrivebridge.activationCompatibility=true)
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/release/app-release.apk release-assets/DriveBridge-0.6.24.apk
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          "$APKSIGNER" verify --verbose --print-certs release-assets/DriveBridge-0.6.24.apk > release-assets/APK-SIGNATURE.txt
+          if grep -qi 'CN=Android Debug' release-assets/APK-SIGNATURE.txt; then
+            echo "::error::Debug certificate rejected"
+            exit 1
+          fi
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -1)
+          "$AAPT" dump badging release-assets/DriveBridge-0.6.24.apk > release-assets/APK-METADATA.txt
+          grep -F "package: name='com.headswap.desk' versionCode='67' versionName='0.6.24'" release-assets/APK-METADATA.txt
+          if ! grep -q '^application-debuggable' release-assets/APK-METADATA.txt; then
+            echo "::error::Activation-compatible release must support Android run-as"
+            exit 1
+          fi
+          printf '%s\n' 'Production certificate; android:debuggable=true for authorized local activation. Trusted ADB hosts only.' > release-assets/ACTIVATION-BUILD-POLICY.txt
+          cp language-inventory.json INSTALL.md SDK-PARITY.txt LICENSE release-assets/
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/previous.apk" https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/v0.6.23/DriveBridge-0.6.23.apk
+          expected_sha256='268f9eccec8f8d9945b41e734999ca909e81cf29e9483343f402ae2f5882d13d'
+          [[ "$expected_sha256" =~ ^[0-9a-f]{64}$ ]]
+          actual_sha256="$(sha256sum "$RUNNER_TEMP/previous.apk")"
+          test "${actual_sha256%% *}" = "$expected_sha256"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-signature.txt"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          def certs(path):
+              values = re.findall(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$', Path(path).read_text(), re.M)
+              assert values, path
+              return sorted(set(v.lower() for v in values))
+          assert certs(Path(os.environ['RUNNER_TEMP'])/'previous-signature.txt') == certs('release-assets/APK-SIGNATURE.txt')
+          print('VERIFIED: prior and candidate signer certificates match')
+          PY
+          curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
+          mkdir -p "$RUNNER_TEMP/verified-companion"
+          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.24.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
+          cat release-assets/COMPANION-VERIFICATION.json
+          cp tools/drivedeck-companion/resign_verified.py release-assets/
+          cp docs/CHANGES-0.6.24.md release-assets/RELEASE_NOTES.md
+          cp docs/FUNCTIONAL-LOCALIZATION-REVIEW.md release-assets/
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET, json, os
+          modules={}
+          for name,rootdir in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
+              files=list(pathlib.Path(rootdir,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
+              assert files, 'Missing test report: '+name
+              totals=dict(tests=0,failures=0,errors=0,skipped=0)
+              for f in files:
+                  root=ET.parse(f).getroot()
+                  for k in totals: totals[k]+=int(root.get(k,'0'))
+              assert totals['tests']>0 and totals['failures']==0 and totals['errors']==0, (name,totals)
+              modules[name]=totals
+          totals=dict(modules=modules,commit=os.environ['GITHUB_SHA'],baseCommit='3707935a5391b6ea35064e21de39da6cdb6a535b',launcherCommit='254201d4df56ab2e9a901cafc80f95283441016e',runtime='DEFERRED_EV_234',signing='production release',activationCompatibility=True,debuggable=True,dependencyVerification='strict',status='REVIEW_CANDIDATE')
+          pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals,indent=2)+'\n')
+          print(json.dumps(totals))
+          PY
+          printf '%s\n' "$GITHUB_SHA" > release-assets/SOURCE-COMMIT.txt
+          printf '%s\n' 'CANDIDATE ONLY: runtime and paired integration deferred under EV-234; no automatic publication.' > release-assets/RELEASE-STATUS.txt
+          git archive --format=zip --prefix=DriveBridge-0.6.24/ -o release-assets/DriveBridge-0.6.24-source.zip "$GITHUB_SHA"
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DriveBridge-0.6.24-release
+          path: release-assets/
+          if-no-files-found: error

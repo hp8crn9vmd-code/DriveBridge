@@ -1,0 +1,52 @@
+name: Publish verified DriveBridge 0.6.24 field candidate
+on:
+  push:
+    branches: [release-candidate/0.6.24]
+    paths: ['.github/workflows/publish-064-field-candidate.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-drivebridge-v0.6.24
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_RUN: '48951906297'
+      SOURCE_SHA: b4adcc967a6f68c1c8889af2332aee2414e7be69
+      TAG: v0.6.24
+    steps:
+      - name: Verify completed candidate run and fetch immutable artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg sha "$SOURCE_SHA" '.status == "completed" and .conclusion == "success" and .head_sha == $sha and .name == "DriveBridge 0.6.24 signed candidate verification"' run.json
+          gh api "repos/$GH_REPO/actions/artifacts/16606788978" > artifact.json
+          jq -e --argjson run "$SOURCE_RUN" '.workflow_run.id == $run and .expired == false and .name == "DriveBridge-0.6.24-release" and .digest == "sha256:02b599c8058deec5517b945511063fdf37e2ba0e4309aef04c16a49d0b67d0e1"' artifact.json
+          gh run download "$SOURCE_RUN" -R "$GH_REPO" -n DriveBridge-0.6.24-release -D release-assets
+          cd release-assets
+          sha256sum -c SHA256SUMS.txt
+          test "$(cat SOURCE-COMMIT.txt)" = "$SOURCE_SHA"
+          grep -F "package: name='com.headswap.desk' versionCode='67' versionName='0.6.24'" APK-METADATA.txt
+          jq -e --arg sha "$SOURCE_SHA" '.commit == $sha and .status == "REVIEW_CANDIDATE" and .dependencyVerification == "strict" and .signing == "production release" and .runtime == "DEFERRED_EV_234" and (.modules | all(.[]; .failures == 0 and .errors == 0))' verification.json
+          test -s DriveBridge-0.6.24.apk
+      - name: Publish prerelease without replacing an existing tag or release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" -R "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag already exists; refusing to overwrite."
+            exit 1
+          fi
+          cp release-assets/RELEASE_NOTES.md notes.md
+          printf '\n## Verified build\n1,539 passed; 28 skipped; zero failures or errors. Signed APK; previous signer verified. Xiaomi activation and vehicle testing remain unverified. Field-test prerelease, not stable.\n' >> notes.md
+          gh release create "$TAG" release-assets/* -R "$GH_REPO" --target "$SOURCE_SHA" --title "DriveBridge 0.6.24 - ADB recovery field-test candidate" --notes-file notes.md --prerelease --latest=false

@@ -1,7 +1,7 @@
 name: English localization verification
 on:
   push:
-    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy, fix/ci-runtime-recovery, fix/official-launcher-integration, fix/launcher-split-foundation, fix/launcher-three-pane-capacity, fix/launcher-split-api, fix/launcher-live-split, fix/launcher-session-verification, fix/launcher-verified-sequencing, fix/launcher-update-verification]
+    branches: [localization/english-only, fix/functional-localization, fix/drivedeck-local-preparation, fix/runtime-evidence-and-wireless, fix/component-upgrade-policy, fix/ci-runtime-recovery, fix/official-launcher-integration, fix/launcher-split-foundation, fix/launcher-three-pane-capacity, fix/launcher-split-api, fix/launcher-live-split, fix/launcher-session-verification, fix/launcher-verified-sequencing, fix/launcher-update-verification, fix/adb-post-pair-connect]
   workflow_dispatch:
 permissions:
   contents: read

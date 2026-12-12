@@ -18,7 +18,7 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
     private val closed = AtomicBoolean()
 
     fun resolve(discovered: () -> DexEndpoint?, startDiscovery: () -> Unit,
-                obsolete: () -> Boolean): DexEndpoint? {
+                manualEndpoint: DexEndpoint? = null, obsolete: () -> Boolean): DexEndpoint? {
         val deadline = SystemClock.elapsedRealtime() + 20_000
         val expired = AtomicBoolean()
         val owned = AtomicReference<Kadb?>()
@@ -40,11 +40,14 @@ internal class PhoneAdbEndpointRequest(private val context: Context, private val
                 val saved = DexEndpoint(prefs.host, prefs.connectPort)
                 val candidates = buildList {
                     local?.let(::add)
+                    // Explicit local endpoint is independent of mDNS visibility. Prefer it over stale discovery.
+                    manualEndpoint?.takeIf { wifiEnabled(context) != false }?.let { add(it); add(DexEndpoint("127.0.0.1", it.port)) }
                     tlsEndpoint()?.let(::add)
                     if (allowed) discovered()?.let(::add)
                     addAll(VdmRecoveryEndpoints.candidates(saved, savedPairedPort = true, DexAccess::acceptsHost))
                 }.distinct().filter { it.port in 1..65535 && DexAccess.acceptsHost(it.host) &&
-                    VdmRecoveryPolicy.endpointAllowed(it, !allowed) && retry.accepts(it) }
+                    (VdmRecoveryPolicy.endpointAllowed(it, !allowed) ||
+                        (it == manualEndpoint && wifiEnabled(context) != false)) && retry.accepts(it) }
                 val endpoint = candidates.firstOrNull()
                 if (endpoint == null) {
                     if (!allowed) throw DesktopPreparationException(

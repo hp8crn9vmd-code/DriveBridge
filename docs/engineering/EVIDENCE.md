@@ -1048,7 +1048,7 @@ Method:
 - Reported: nanoseconds per event, as the median and p90 of the round means.
 - The probe uses its own collectors and the target package's cache, so the app's stored choice and files are not touched.
 
-| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) | Lines written |
+| Run | BASELINE median | OFF median (change) | ON_MEMORY median (change) | ON_FILE median (change) | Lines written |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 130.6 ns | 135.4 ns (+4.8) | 2546.7 ns (+2416.2) | 2495.6 ns (+2365.0) | 9 |
 | 2 | 69.9 ns | 90.0 ns (+20.1) | 1150.0 ns (+1080.1) | 1167.0 ns (+1097.1) | 9 |
@@ -1056,9 +1056,9 @@ Method:
 
 Reading:
 - Switched off (the default), the difference from the baseline is −10 to +20 ns per event pair. That is within the variation between runs, which is about 60 ns in the baseline itself.
-- Switched on, the hooks cost about 1.1–2.6 µs per event pair on this emulator.
+- Switched on, the hooks cost about 1.1–2.6 microseconds per event pair on this emulator.
 - ON_FILE and ON_MEMORY are not distinguishable, because file appends happen on the background thread and only when a window closes.
-- p90 values reach 9.3 µs in some rounds; this is scheduling noise on the emulator.
+- p90 values reach 9.3 microseconds in some rounds; this is scheduling noise on the emulator.
 
 Limits:
 - This is a micro-measurement of the hook cost on one emulator. It is not an end-to-end projection measurement and not a physical device.
@@ -1122,7 +1122,7 @@ Overhead, workflow run 48785637281: SUCCESS, including the summary self-check PA
 - Emulator: `sdk_gphone64_x86_64`, API 36, KVM.
 - The probe now covers four hooks per event: touch, frame outcome, video write and input. Each of the 3 runs returned RESULT_OK.
 
-| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) |
+| Run | BASELINE median | OFF median (change) | ON_MEMORY median (change) | ON_FILE median (change) |
 | --- | --- | --- | --- | --- |
 | 1 | 56.5 ns | 192.6 ns (+136.1) | 7337.6 ns (+7281.1) | 6357.9 ns (+6301.4) |
 | 2 | 56.4 ns | 72.9 ns (+16.5) | 1269.5 ns (+1213.1) | 1243.8 ns (+1187.4) |
@@ -1130,7 +1130,7 @@ Overhead, workflow run 48785637281: SUCCESS, including the summary self-check PA
 
 Reading:
 - Switched off (the default), the four hooks cost +16 to +136 ns per event.
-- Switched on, they cost +1.2 to +7.3 µs per event.
+- Switched on, they cost +1.2 to +7.3 microseconds per event.
 - Run 1 shows high p90 values in every variant (BASELINE p90 1022.7 ns), which points to emulator scheduling noise.
 - No budget is defined, so no pass or fail is claimed. Emulator only; not a device.
 ## EV-176 — DB-P03 started: generic default voice entry (2026-12-11)
@@ -2828,3 +2828,16 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 - [Signed artifact 16605752581](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48947441311/artifacts/16605752581), 15395183 bytes, archive SHA-256 ee9e937250f3ca32851f539ea429138d99eb89bd70c1464c15f4f8aa0e8866e6; contains APK, exact source archive, verification reports, notices/source license and SHA256SUMS.
 - Focused static review of manifest and SelfUpdate/SelfUpdatePolicy: HTTPS host allowlist, bounded reads/redirects, checksum/package/signer/version checks, user-confirmed installer, no backup. Existing activation-compatible debuggable policy requires trusted ADB hosts; not an independent security audit. Runtime and actual signed installation/upgrade not executed under EV-234. No receiver/full-screen, safety, performance or compatibility claim.
 - Distribution review remains open: exact third-party source correspondence and historical notices per DB-P01 license review, skipped-test justification and remaining security review. Official publication not yet authorized by completed review. v0.6.20 retained for rollback. No phase closed.
+
+## EV-243 — DB-P14: published releases reconciled with main (2026-12-12)
+
+- Published, all under owner exception EV-234 and not runtime-verified:
+  - DriveBridge [v0.6.23](https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/v0.6.23), stable, versionCode 66, source 7378f4b, APK SHA-256 268f9eccec8f8d9945b41e734999ca909e81cf29e9483343f402ae2f5882d13d, publish run [48948578539](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48948578539). Candidate evidence: EV-242 (PR #102).
+  - DriveBridge [v0.6.24](https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/v0.6.24), field-test prerelease, versionCode 67, post-pairing ADB recovery (PR #103), APK SHA-256 e3f28edd810b3ea10360038895f34924017abcbcf40e8cea793b78500d0e77e6, publish run [48952423465](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48952423465). The reported Xiaomi Android 16 activation problem stays open until an activation reaches READY on that device.
+  - Launcher [v0.2.3](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/releases/tag/v0.2.3), stable, versionCode 6, source 254201d, APK SHA-256 055b2ada45f1b4c64b7d5a7784eea8dbec2427c99363a86143f6a6a9e7dbdc2c, publish run [48946897516](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/48946897516).
+- Problem found: both main branches still declared the older versions (host versionCode 63, Launcher 5), so a build from main would be a downgrade, and the release branches were not part of main's history.
+- Fix: release-candidate/0.6.24 merged into host main and publish/0.2.3 into Launcher main, without changing the published artifacts. Their workflows trigger only on their own release branches.
+- Self-update compatibility: the v0.6.23 SHA256SUMS.txt uses the `<sha256>  <name>` format that SelfUpdatePolicy (EV-241) parses, and the APK name is DriveBridge-0.6.23.apk. Static check only; the in-app upgrade was not executed.
+- Local checks: host main a06cbd9 and the host sync branch (versionCode 67), app unit tests 1,549 recorded, 0 failures, 0 errors, 28 skipped. Launcher sync branch: 233 tests, 0 failures; assembleDebug OK.
+- My unpublished local Launcher 0.3.0 draft (versionCode 6) was discarded because v0.2.3 already uses versionCode 6. Nothing was pushed for it.
+- Next: owner field result for v0.6.24 activation on Xiaomi, the deferred runtime batch, distribution and security review. No phase closed.
