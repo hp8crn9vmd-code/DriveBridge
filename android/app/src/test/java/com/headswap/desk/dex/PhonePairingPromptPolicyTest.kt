@@ -6,6 +6,18 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 
 class PhonePairingPromptPolicyTest {
+    @Test fun manualOperationalPortNeverReusesPairingPortOrRemoteHost() {
+        val own = { host: String -> host == "192.168.1.111" }
+        val select = { port: String, host: String ->
+            PhonePairingPromptPolicy.manualConnectEndpoint(port, 41495, host, own)
+        }
+        assertEquals(DexEndpoint("192.168.1.111", 37001), select("37001", "192.168.1.111"))
+        assertEquals(DexEndpoint("127.0.0.1", 37001), select("37001", "192.168.1.222"))
+        for (port in listOf("41495", "0", "65536", "123456", "-1", "abc", "1:2", "")) {
+            assertNull(select(port, "192.168.1.111"))
+        }
+    }
+
     @Test fun codeEntryIsAvailableBeforeAnyPortDiscoveryOrWithAStaleSavedKey() {
         // Neither a discovered endpoint nor hasPaired is a prerequisite for showing this input.
         assertTrue(PhonePairingPromptPolicy.offer(ready = false, forcePair = false, reconfigurationRequired = false))
