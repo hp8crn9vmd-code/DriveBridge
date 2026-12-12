@@ -271,6 +271,14 @@ internal class DesktopAppPane(
         work.execute {
             if (output.retired || request != serial) return@execute
             lifecycle.requested(entry.packageName, roleOf(entry.packageName)) // A retry of the same launch is ignored by the model.
+            // Which start route was taken, for the field log when a start fails.
+            val route = when {
+                notificationTicket != null -> "notification"
+                provider != null -> "component"
+                dashboard != null -> "dashboard"
+                publicLaunch -> "panel"
+                else -> "shell"
+            }
             try {
                 if (notificationTicket != null) {
                     check(notificationTicket.current(activity))
@@ -355,6 +363,7 @@ internal class DesktopAppPane(
                     return@execute
                 }
                 if (!output.retired && request == serial) lifecycle.failed(AppLifecycle.Failure.START_REJECTED)
+                com.headswap.desk.AppLog.e("DESKTOP APP start failed: route=$route package=${entry.packageName} retry=$retry", error)
                 val message = failureText("Could not open “${entry.label}” on the desktop.")
                 if (notificationTicket != null) Log.w(TAG, "Notification launch failed: ${error.javaClass.simpleName}")
                 else Log.w(TAG, "Cannot open ${entry.key} on the owned desktop", error)
@@ -406,6 +415,7 @@ internal class DesktopAppPane(
                 if (!output.retired && current === output && request == serial) lifecycle.failed(AppLifecycle.Failure.PLACEMENT_TIMEOUT)
                 Log.i("DriveBridgeSplit", "pane-placement-timeout; state=$state")
                 if (!output.retired && current === output && request == serial) {
+                    com.headswap.desk.AppLog.i("DESKTOP APP start failed: not-placed package=${entry.packageName}", false)
                     val message = failureText("Application did not appear in its desktop window.")
                     closeApp()
                     onError(message)
@@ -441,6 +451,7 @@ internal class DesktopAppPane(
             Log.w(TAG, "Panel placement lost: package=${entry.packageName} state=$state confirmed=$confirmed")
             main.post {
                 if (!output.retired && request == serial) {
+                    com.headswap.desk.AppLog.i("DESKTOP APP start failed: component-not-placed package=${entry.packageName}", false)
                     val message = failureText("Component “${entry.label}” exited or did not appear in its window.")
                     home()
                     onError(message)
