@@ -2529,3 +2529,30 @@ Recorded here as the canonical ledger; no host code changes.
 **Evidence.** Launcher main `b22da8f`: 218 unit tests, 0 failures; `assembleDebug`.
 
 **Status.** Not a completion claim. DB-P10 is IN_PROGRESS.
+
+## EV-229 — DB-P11: premium UX preflight (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #36](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/36) (EV-228) was merged as `ff8120e`. [Launcher PR #37](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/37) (branch `docs/db-p11-preflight`, commit `7af888a`, open) adds the DB-P11 preflight. It covers the issue #5 and plan section 09 scope and an inventory against `ff8120e`.
+
+**Present.**
+- Glass-inspired dark palette.
+- Four-edge dock and six favorites.
+- 12-hour default and numeric date.
+- Navigation app on connect.
+- User-confirmed, verified updates.
+
+Palette contrast, computed locally: muted text 6.3:1 or more; body text 11.0:1 or more.
+
+**Gaps.**
+- Accessibility, states and duplicates audit.
+- Reduced motion; no driving-state source.
+- First-run setup.
+- Themes.
+- Periodic update check, which waits for owner confirmation.
+- Runtime visual tests.
+
+**Evidence.** Code inspection only.
+
+**Status.** DB-P11 is IN_PROGRESS.
