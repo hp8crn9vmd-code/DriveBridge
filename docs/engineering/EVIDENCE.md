@@ -2758,3 +2758,23 @@ Preflight step 1. [Launcher PR #43](https://github.com/hp8crn9vmd-code/DriveBrid
 - Not run on a device (EV-234).
 
 **Status.** DB-P12 is IN_PROGRESS.
+
+## EV-239 — DB-P12: screen-off and lock safety review (2026-12-12)
+
+Preflight step 2. Branch `feat/db-p12-session-wake`.
+
+**Checked, no defect.**
+- No keyguard dismissal or disabling.
+- `setShowWhenLocked(true)` is used only by desktop activities that finish unless they run on a registered secondary display (ID above 0). The phone's own lock screen is never covered.
+- Phone panel blanking refuses while the phone is locked.
+- Other wake locks have release paths or are timed.
+
+**Fixed.**
+- The session partial wake lock had a 4 h timeout and was never renewed. Sessions longer than 4 h, including the 8 h soak, ran without it. It is now non-reference-counted and renewed hourly while owned (`SessionWakePolicy`).
+- `onDestroy` did not release it. It now stops renewal and releases it.
+
+**Evidence.** `SessionWakePolicyTest` (2 tests); local host unit tests: 1,541 tests, 0 failures.
+
+**Limitations.** Not run on a device (EV-234).
+
+**Status.** DB-P12 is IN_PROGRESS.
