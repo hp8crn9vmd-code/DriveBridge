@@ -110,3 +110,38 @@ Open items, in order:
 3. Call overlay and controls.
 4. Focus and ducking.
 5. B08 and B09 runs in the release-candidate batch.
+
+## Interim review update (2026-12-12, EV-213)
+
+This review updates EV-208 and does not replace it. It is not a completion claim: DB-P08 stays IN_PROGRESS. No value has been measured, and no emulator, device or receiver run has been made for EV-209 to EV-212.
+
+| Issue #10 criterion | Change since EV-208 | Open |
+| --- | --- | --- |
+| Non-silent audio | None | B08/B09 in the release-candidate batch |
+| A/V sync | None | Values from runs |
+| Interruptions and recovery | **Call state is now actually monitored.** Two defects are fixed (EV-210, EV-211): the permission was undeclared, and the call source was always `NONE`. The Delphi call pause and resume can now run in the app | Device run of call interruptions |
+| Permissions and unsupported paths | Call permissions are declared and opt-in, with a manifest guard test (EV-210). The call overlay needs overlay consent (EV-211) | `VOICE_MIC=0` owner decision |
+| OEM audio and safety priority | "Report calls to head unit" now really reports calls, which was never exercised before (EV-211) | Receiver behaviour on Delphi and others |
+| Records | EV-209 to EV-213 | Launcher tracker at the next sync |
+
+Plan items (section 07), updated:
+
+| Plan item | State now |
+| --- | --- |
+| Media and navigation separation | Desktop: an opt-in, off-by-default TTS channel for guidance with a speech gate (EV-209). Not validated on a receiver |
+| Audio focus and ducking | Android's own focus and ducking apply, and DriveBridge adds none, by design (EV-212). With separated guidance, captured music attenuation per prompt is measured (EV-212) |
+| Accept/reject controls | Opt-in Telecom accept, reject and end, with both permissions (EV-210) |
+| Minimal call overlay without loss of workspace | A non-focusable bar on the owned CarLife display, with no caller detail (EV-211) |
+| Others | As in EV-208 |
+
+Not run anywhere yet:
+- the navigation voice route;
+- two concurrent loopbacks;
+- the call overlay window;
+- Telecom accept and end;
+- every audio metric for this build.
+
+Open items, in order:
+1. Owner decision on `VOICE_MIC=0`.
+2. Release-candidate emulator batch: B08 and B09, separated guidance, the call overlay and Telecom actions, and audio telemetry values.
+3. Receiver validation before the separation is turned on by default.
