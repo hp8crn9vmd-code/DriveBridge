@@ -2240,3 +2240,30 @@ Branch `docs/db-p08-interim-review-2` from main 697bc7b (PR 72 merged, EV-212). 
 - The `VOICE_MIC=0` owner decision.
 - The release-candidate batch.
 - Receiver validation.
+
+## EV-214 — DB-P09: launcher geometry matrix and saved app pairs (2026-12-12)
+
+Work is in [DriveBridge-Launcher](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher), tracked by [launcher issue #3](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/issues/3). This host repository records it as the canonical ledger and changes no code.
+
+**Preflight and geometry matrix.** [Launcher PR #20](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/20) was merged as `1e16e32`. It adds `DB-P09_SMART_WORKSPACE_PREFLIGHT.md` and `WorkspaceMatrixTest`, which covers:
+- 10 projections × 5 scales × 4 edges × 101 ratios (20,200 layouts): each must tile the screen, keep each pane at least 128 px and move the divider monotonically. The launcher accepts the exact host bounds.
+- Rejection of any one-pixel disagreement, other edge or other ratio.
+- 1,280 edge and orientation transitions.
+- App + catalog tiling on every edge.
+
+A rounding mutation in the host conversion is caught (it needs the 4/3 and 5/3 scales).
+
+**Saved app pairs.** [Launcher PR #21](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/21) (branch `feat/db-p09-saved-pairs`, commit `33e9a40`, open):
+- `SavedPairs` is a bounded (8), versioned list of ordered pairs with ratio, launched through the existing observed split path.
+- A pair is saved only after the host observes exactly the user-chosen apps and ratio.
+- Evidence: `SavedPairsTest` 8 tests; local launcher unit tests 175/0 and `assembleDebug`.
+
+**Earlier launcher L01 work in the same period.** [PR #18](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/18) (`77dfaf8`) and [PR #19](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/19) (`3e682de`, with review fixes for orphaned and overload-rejected icons).
+
+**Status.** Unit and build evidence only. The owner deferred emulator runs to the release-candidate batch, so no paired runtime result exists for these changes. Shared SDK geometry is unchanged. DB-P09 stays IN_PROGRESS.
+
+**Next actions.**
+- Merge launcher PR #21 after CI.
+- Step 3: the named mode model.
+- The paired runtime in the release-candidate batch.
+- Acceptance review.
