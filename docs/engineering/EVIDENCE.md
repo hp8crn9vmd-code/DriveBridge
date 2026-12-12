@@ -2478,3 +2478,20 @@ Recorded here as the canonical ledger; no host code changes.
 **Main risk.** Widget clicks starting activities on the owned display outside the host's pane placement. This needs a runtime check.
 
 **Status.** Nothing was run. DB-P10 is IN_PROGRESS. Next: an owner decision on whether to build the prototype.
+
+## EV-226 — DB-P10: native Android widget hosting prototype (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #33](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/33) (EV-225) was merged as `08cf019`. [Launcher PR #34](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/34) (branch `feat/db-p10-native-widgets`, commit `31e6b3e`, open) builds the prototype from the study:
+- Up to 4 bound widgets.
+- Binding happens on the phone, with the system consent and provider configuration shown there. An ID is stored only after success and freed otherwise.
+- Car-screen hosting below the built-in grid, listening only while the launcher is started.
+- A missing provider shows the system error view.
+- No private API, no new permission, no fake widgets.
+
+**Evidence.** `NativeWidgetsTest` 4 tests; local launcher unit tests 215/0 and `assembleDebug`.
+
+**Limitations.** Not run. Consent, rendering on the owned display and click placement are unverified.
+
+**Status.** DB-P10 is IN_PROGRESS.
