@@ -2819,3 +2819,12 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 **Limitations.** Not run on a device (EV-234).
 
 **Status.** DB-P12 code steps 1–4 are done. DB-P12 is IN_PROGRESS: the runtime items and the acceptance review remain.
+
+## EV-242 — DB-P14: DriveBridge 0.6.23 signed candidate (2026-12-12)
+
+- Latest-main baseline at candidate preparation: 2c1fd096fe09916bc9f08d1dec9f5be5c9edad1f; exact signed source 7378f4b9076d46e66aab8dbb7646f63773ce5532; Launcher 0.2.3 source 254201d4df56ab2e9a901cafc80f95283441016e. All seven SDK main files match byte-for-byte.
+- [CI run 48947441311](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48947441311): success; strict dependency verification, English inventory, package com.headswap.desk/versionCode 66/versionName 0.6.23, production signer continuity against published 0.6.20, companion verification. Gradle build 2m 59s.
+- App tests: 1548 recorded, 1520 passed, 28 skipped, zero failures/errors. SDK tests: 18 passed, zero skipped/failures/errors. Skipped-test identities/reasons were not emitted in the run summary; no claim that these passed.
+- [Signed artifact 16605752581](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48947441311/artifacts/16605752581), 15395183 bytes, archive SHA-256 ee9e937250f3ca32851f539ea429138d99eb89bd70c1464c15f4f8aa0e8866e6; contains APK, exact source archive, verification reports, notices/source license and SHA256SUMS.
+- Focused static review of manifest and SelfUpdate/SelfUpdatePolicy: HTTPS host allowlist, bounded reads/redirects, checksum/package/signer/version checks, user-confirmed installer, no backup. Existing activation-compatible debuggable policy requires trusted ADB hosts; not an independent security audit. Runtime and actual signed installation/upgrade not executed under EV-234. No receiver/full-screen, safety, performance or compatibility claim.
+- Distribution review remains open: exact third-party source correspondence and historical notices per DB-P01 license review, skipped-test justification and remaining security review. Official publication not yet authorized by completed review. v0.6.20 retained for rollback. No phase closed.
