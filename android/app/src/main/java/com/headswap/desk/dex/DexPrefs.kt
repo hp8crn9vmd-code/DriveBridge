@@ -58,6 +58,10 @@ class DexPrefs(context: Context) {
     var separateNavigationVoice: Boolean
         get() = prefs.getBoolean("desktop_separate_navigation_voice", false)
         set(value) { prefs.edit().putBoolean("desktop_separate_navigation_voice", value).apply() }
+    /** DB-P08: opt-in call controls; effective only while both call permissions are granted. */
+    var callControls: Boolean
+        get() = prefs.getBoolean("desktop_call_controls", false)
+        set(value) { prefs.edit().putBoolean("desktop_call_controls", value).apply() }
     /** Explicit consent selection only. The next activation applies the network debugging mode. */
     var independentRecoveryWithoutWifi: Boolean
         get() = prefs.getBoolean("independent_recovery_without_wifi", false)

@@ -167,6 +167,7 @@ open class DexSetupActivity : Activity() {
     private lateinit var fpsChoice: Button
     private var videoTuningHelp = ""
     private lateinit var usbAudioChoice: DesktopSetupViews.Toggle
+    private lateinit var callControlsChoice: DesktopSetupViews.Toggle
     private var usbAudioHelp = ""
     private lateinit var usbAudioStatus: TextView
     private lateinit var panelControlChoice: DesktopSetupViews.Toggle
@@ -223,6 +224,7 @@ open class DexSetupActivity : Activity() {
         const val EXTRA_RETURN_TO_SETUP = "com.headswap.desk.RETURN_TO_SETUP"
         private const val REQUEST_NETWORK = 2
         private const val REQUEST_PAIRING_NOTIFICATIONS = 21
+        private const val REQUEST_CALL_CONTROLS = 22
         private const val REQUEST_SHIZUKU = 1005
         private const val DISCOVERY_TIMEOUT_MS = 12_000L
         // Survives Activity recreation: returning to the app cannot start a second ADB worker.
@@ -826,6 +828,15 @@ open class DexSetupActivity : Activity() {
             "Experimental. Navigation prompts are sent as guidance, so the car can lower music while they play, instead of being mixed into music. Takes effect the next time audio starts. Not yet validated on head units; turn it off if prompts are missing."
         }
         ui.button(audioSettings, "Audio synchronization") { showReceiverAudioTiming() }
+        val callControls = com.headswap.desk.PhoneCallControls(this)
+        callControlsChoice = ui.toggle(audioSettings, "Call controls", prefs.callControls && callControls.permissionsGranted()) { checked ->
+            prefs.callControls = checked
+            if (checked && !callControls.permissionsGranted())
+                requestPermissions(com.headswap.desk.CallControlPolicy.PERMISSIONS, REQUEST_CALL_CONTROLS)
+        }
+        ui.help(callControlsChoice.row, "Call controls") {
+            "Lets DriveBridge accept, reject or end the current phone call when you ask it to. Android asks for phone-state and call-answering permissions. Your phone app stays the dialer; numbers and contacts are not read."
+        }
         autoMusicChoice = ui.toggle(audioSettings, "Automatically resume music on connection", prefs.autoMusicPlayback) {
             prefs.autoMusicPlayback = it
         }
@@ -2260,6 +2271,15 @@ open class DexSetupActivity : Activity() {
         if (requestCode == REQUEST_SETTINGS_NOTIFICATIONS) {
             refreshPermissionList()
             renderSettingsOverview()
+            return
+        }
+        if (requestCode == REQUEST_CALL_CONTROLS) {
+            if (!com.headswap.desk.PhoneCallControls(this).permissionsGranted()) {
+                com.headswap.desk.AppLog.i("calls: call control permissions denied; call controls off")
+                prefs.callControls = false
+                callControlsChoice.control.isChecked = false
+            }
+            refreshPermissionList()
             return
         }
         if (requestCode == REQUEST_PAIRING_NOTIFICATIONS) {
