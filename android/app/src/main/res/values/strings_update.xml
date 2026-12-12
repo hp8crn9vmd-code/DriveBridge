@@ -11,8 +11,11 @@
     <string name="upd_btn_update_now">View update</string>
     <string name="upd_banner_sub">Tap to view the DriveBridge download</string>
     <string name="upd_later">Later</string>
-    <string name="upd_download">Download APK</string>
-    <string name="upd_open_browser">Download %1$s from the DriveBridge GitHub release? Your browser will handle the download.</string>
+    <string name="upd_verify_install">Verify and install</string>
+    <string name="upd_view_release">View release</string>
+    <string name="upd_verify_message">DriveBridge will download %1$s, check it against the release checksum and the installed app\'s signer, then open Android\'s installer. Nothing installs without your confirmation.</string>
+    <string name="upd_verifying">Downloading and verifying the update…</string>
+    <string name="upd_err_verify">Update not installed: %1$s</string>
     <string name="upd_err_check">Could not check for updates: %1$s</string>
     <string name="upd_err_no_release">No published release with a DriveBridge APK was found</string>
     <string name="upd_no_browser">No app is available to open the download link</string>
