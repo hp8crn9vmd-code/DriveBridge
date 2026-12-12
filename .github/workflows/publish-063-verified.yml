@@ -1,0 +1,121 @@
+name: DB-P14 publish verified DriveBridge v0.6.23
+on:
+  push:
+    branches: [publish/0.6.23]
+    paths: ['.github/workflows/publish-063-verified.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: drivebridge-v0.6.23-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: '7378f4b9076d46e66aab8dbb7646f63773ce5532'
+      RUN_ID: '48947441311'
+      ARTIFACT_ID: '16605752581'
+      ARTIFACT_SHA256: 'ee9e937250f3ca32851f539ea429138d99eb89bd70c1464c15f4f8aa0e8866e6'
+      SIGNER_SHA256: '8868f62e6b5a9a6de7702a512c014fb9a0678773770d868f59f097346259db27'
+    steps:
+      - name: Verify pinned build and distribution archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e --arg sha "$SOURCE" '.head_sha == $sha and .head_branch == "release-candidate/0.6.23" and .status == "completed" and .conclusion == "success" and .event == "push"' run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" > artifact.json
+          jq -e --arg sha "$SOURCE" --arg run "$RUN_ID" --arg digest "sha256:$ARTIFACT_SHA256" '.name == "DriveBridge-0.6.23-release" and .expired == false and .workflow_run.head_sha == $sha and (.workflow_run.id|tostring) == $run and .digest == $digest' artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > artifact.zip
+          actual="$(sha256sum artifact.zip)"
+          test "${actual%% *}" = "$ARTIFACT_SHA256"
+          python3 - <<'PY'
+          import hashlib, json, os, re, zipfile
+          from pathlib import Path
+          expected = {'DriveBridge-0.6.23.apk','DriveBridge-0.6.23-source.zip','APK-SIGNATURE.txt','APK-METADATA.txt','ACTIVATION-BUILD-POLICY.txt','language-inventory.json','INSTALL.md','SDK-PARITY.txt','LICENSE','COMPANION-VERIFICATION.json','resign_verified.py','RELEASE_NOTES.md','FUNCTIONAL-LOCALIZATION-REVIEW.md','verification.json','SOURCE-COMMIT.txt','RELEASE-STATUS.txt','SHA256SUMS.txt'}
+          out = Path('assets')
+          out.mkdir()
+          with zipfile.ZipFile('artifact.zip') as z:
+              assert len(z.namelist()) == len(expected) and set(z.namelist()) == expected, z.namelist()
+              for n in expected:
+                  (out/n).write_bytes(z.read(n))
+          checks={}
+          for line in (out/'SHA256SUMS.txt').read_text().splitlines():
+              m=re.fullmatch(r'([0-9a-f]{64}) [ *]([A-Za-z0-9._-]+)',line)
+              assert m and m[2] not in checks, line
+              checks[m[2]]=m[1]
+          assert set(checks)==expected-{'SHA256SUMS.txt'}
+          for n,digest in checks.items():
+              assert hashlib.sha256((out/n).read_bytes()).hexdigest()==digest,n
+          assert (out/'SOURCE-COMMIT.txt').read_text().strip()==os.environ['SOURCE']
+          v=json.loads((out/'verification.json').read_text())
+          assert v['commit']==os.environ['SOURCE'] and v['baseCommit']=='2c1fd096fe09916bc9f08d1dec9f5be5c9edad1f'
+          assert v['launcherCommit']=='254201d4df56ab2e9a901cafc80f95283441016e'
+          assert v['modules']=={'app':{'tests':1548,'failures':0,'errors':0,'skipped':28},'desktop-panel-sdk':{'tests':18,'failures':0,'errors':0,'skipped':0}}
+          assert v['dependencyVerification']=='strict' and v['runtime']=='DEFERRED_EV_234'
+          assert json.loads((out/'language-inventory.json').read_text())==[]
+          sig=(out/'APK-SIGNATURE.txt').read_text()
+          assert set(re.findall(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$',sig,re.M))=={os.environ['SIGNER_SHA256']}
+          assert 'CN=Android Debug' not in sig
+          meta=(out/'APK-METADATA.txt').read_text()
+          assert "package: name='com.headswap.desk' versionCode='66' versionName='0.6.23'" in meta
+          assert 'application-debuggable' in meta
+          companion=json.loads((out/'COMPANION-VERIFICATION.json').read_text())
+          assert companion['host_certificate_sha256']==os.environ['SIGNER_SHA256'] and companion['payload_identical'] is True
+          prefix='DriveBridge-0.6.23/'
+          srcroot=prefix+'android/app/src/main/'
+          with zipfile.ZipFile(out/'DriveBridge-0.6.23-source.zip') as src, zipfile.ZipFile(out/'DriveBridge-0.6.23.apk') as apk:
+              assert src.testzip() is None and apk.testzip() is None
+              assert src.read(prefix+'LICENSE')==(out/'LICENSE').read_bytes()
+              required=[n for n in src.namelist() if n.startswith(srcroot+'assets/') and not n.endswith('/') and re.search(r'(LICENSE|NOTICE|OFL).*\.txt$',n)]
+              assert len(required)>=19, required
+              for n in required:
+                  assert src.read(n)==apk.read(n[len(srcroot):]), n
+              for n in ('android/app/build.gradle.kts','sdk/desktop-panel-v1/src/main/aidl/com/headswap/desk/component/api/IDesktopPanelSession.aidl','tools/logdiag_rules.json','android/gradle/verification-metadata.xml'):
+                  assert prefix+n in src.namelist(),n
+              print('Verified packaged license and notice files:',len(required))
+          print('VERIFIED: exact artifact, source archive, file hashes, original 28 skips, package and signer evidence')
+          PY
+          (cd assets && sha256sum --strict -c SHA256SUMS.txt)
+      - name: Create and publish exact signed release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0.6.23 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Existing release; refusing overwrite"
+            exit 1
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.6.23" >/dev/null 2>&1; then
+            echo "::error::Existing tag; refusing overwrite"
+            exit 1
+          fi
+          gh release view v0.6.20 --repo "$GITHUB_REPOSITORY" --json tagName,isDraft --jq 'select(.tagName == "v0.6.20" and .isDraft == false).tagName' | grep -Fx v0.6.20
+          cat > notes.md <<'NOTES'
+          # DriveBridge 0.6.23
+
+          Official signed APK from latest operational main at preparation (2c1fd096, PR #101), exact signed source 7378f4b9076d46e66aab8dbb7646f63773ce5532. Package com.headswap.desk, versionCode 66, Android 13+ (min SDK 33), target SDK 37. Shared SDK main files match Launcher v0.2.3 (7/7).
+
+          Includes diagnostics, application lifecycle, memory pressure and resource management, portrait/square display geometry, input/video/audio telemetry, call handling, session wake-lock lifecycle, reconnect model and verified self-update.
+
+          **Build evidence:** [CI 48947441311](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48947441311) passed strict dependency verification, English inventory, production build, package/version, prior published v0.6.20 digest and signer continuity, companion verification. 1,566 recorded unit cases: 1,538 passed, 28 skipped, zero failures/errors. The owner explicitly instructed that the original 28 remain skipped. No adjustment to those counts. Separate test-only [run 48948156516](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48948156516) passed 42 synthetic TLS/connection and 4 pinned companion reconstruction tests; these are separate scoped results, not production credential or runtime validation.
+
+          **NOT runtime-verified:** emulator, paired runtime, physical device/vehicle, endurance and competitive checks deferred under EV-234. No performance, compatibility, road approval or Honda full-screen claim. Actual signed installation/upgrade not verified for this APK. Existing activation-compatible debuggable policy retained; use trusted ADB hosts only. Package identity and signing certificate unchanged. Focused static security review is not an independent audit. The exact source ZIP and GPL license are attached; bundled license/notice bytes checked against source. Historical third-party source-to-binary correspondence and exhaustive notice/legal review remain open; no blanket compliance claim.
+
+          The previously verified artifact is reused without rebuilding. Its original reports retain candidate-only wording as historical build evidence; this release page records the later owner publication decision. Previous official v0.6.20 remains available for rollback; Android may require uninstall before downgrade, with possible local data loss. No changes to the older draft releases. No phase closed.
+          NOTES
+          gh release create v0.6.23 assets/* --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --title "DriveBridge v0.6.23" --notes-file notes.md --draft
+          gh release view v0.6.23 --repo "$GITHUB_REPOSITORY" --json assets,isDraft > draft.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          d=json.loads(Path('draft.json').read_text())
+          expected={p.name:p.stat().st_size for p in Path('assets').iterdir()}
+          actual={a['name']:a['size'] for a in d['assets']}
+          assert d['isDraft'] and expected==actual,(expected,actual)
+          PY
+          gh release edit v0.6.23 --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v0.6.23" --jq '.object.sha')" = "$SOURCE"
+          gh release view v0.6.23 --repo "$GITHUB_REPOSITORY" --json url,isDraft,tagName
