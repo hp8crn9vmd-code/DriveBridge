@@ -2691,3 +2691,21 @@ There is no free color choice. All drawn colors, gradients and window bars follo
 **Limitations.** Not run on a device (EV-234 exception). No automatic switch by time of day.
 
 **Status.** DB-P11 is IN_PROGRESS.
+
+## EV-236 — DB-P11: daily stable-update check (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #42](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/42) (branch `feat/db-p11-update-check`, commit `a86bb1c`, open, stacked on PR #41) implements preflight step 5, which the owner approved with DB-P11.
+
+**What it does.**
+- When the car screen starts, it checks the official stable release metadata at most once every 24 h.
+- A newer version is announced once per version.
+- Download, verification and installation stay user-started on the phone and confirmed in the Android installer. Nothing installs silently.
+- A phone setting, on by default, turns the daily check off.
+
+**Evidence.** `UpdateScheduleTest` (3 tests); local launcher unit tests 233 tests, 0 failures; `assembleDebug` passes.
+
+**Limitations.** Not run on a device (EV-234 exception).
+
+**Status.** DB-P11 code steps 1–5 are implemented. DB-P11 is IN_PROGRESS: runtime visual tests and the acceptance review remain.
