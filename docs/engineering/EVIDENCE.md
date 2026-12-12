@@ -2464,3 +2464,17 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** Validation is not a speed measurement. No runtime run.
 
 **Status.** DB-P10 is IN_PROGRESS. Next: the AppWidget hosting investigation.
+
+## EV-225 — DB-P10: native AppWidget hosting study (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #32](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/32) (EV-224) was merged as `ad788c7`. [Launcher PR #33](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/33) (branch `docs/db-p10-appwidget-study`, commit `44a903b`, open) adds a desk study of the public AppWidget API against the launcher.
+
+**Verdict.** Hosting is feasible as a bounded prototype:
+- no private API, no new dangerous permission and no fake widgets;
+- `BIND_APPWIDGET` consent and configuration on the phone only.
+
+**Main risk.** Widget clicks starting activities on the owned display outside the host's pane placement. This needs a runtime check.
+
+**Status.** Nothing was run. DB-P10 is IN_PROGRESS. Next: an owner decision on whether to build the prototype.
