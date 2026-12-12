@@ -2669,3 +2669,31 @@ The owner deferred the runtime test batch until after the first stable release a
 - Release evidence.
 
 **Status.** No phase status changes: DB-P02 to DB-P13 stay IN_PROGRESS.
+
+## EV-237 — DB-P12: power and recovery preflight (2026-12-12)
+
+Branch `docs/db-p12-preflight`. Adds [DB-P12_POWER_RECOVERY_PREFLIGHT.md](DB-P12_POWER_RECOVERY_PREFLIGHT.md), covering the issue #11 and plan section 08 scope and an inventory against main.
+
+**Present.**
+- Screen-idle handoff and power diagnostics.
+- The 8 s USB grace with session adoption.
+- Service start ownership, epochs and bounded VDM recovery.
+- Owned-resource teardown checks.
+- Launcher resume and workspace restore.
+- Audio outage telemetry.
+- Crash logging.
+- Host update check through Android's installer.
+
+**Earlier runtime evidence.** EV-093, EV-095, EV-105 and EV-129 were on older builds.
+
+**Gaps (steps 1–4).**
+- Continuity records review.
+- Screen-off and lock safety review.
+- A reconnect and recovery model with a 50-cycle unit test.
+- Host update checksum.
+
+Runtime gates are deferred under EV-234.
+
+**Evidence.** Code inspection only.
+
+**Status.** Not a completion claim. DB-P12 is IN_PROGRESS.

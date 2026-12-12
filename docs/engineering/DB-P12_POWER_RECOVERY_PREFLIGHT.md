@@ -1,0 +1,64 @@
+# DB-P12 Power & Recovery — preflight
+
+Status: IN_PROGRESS (2026-12-12). Tracking: [DriveBridge #11](https://github.com/hp8crn9vmd-code/DriveBridge/issues/11). Plan: [MASTER_PLAN](MASTER_PLAN.md) section 08 ("Power and continuity"). The owner approved DB-P12 on 2026-12-12.
+
+## Scope (issue #11, plan section 08)
+
+Power:
+- Keep projection with the phone display off or locked where supported, without defeating device security.
+
+Continuity:
+- Keep task and workspace records with ownership and freshness checks.
+- Resume compatible tasks after a USB disconnect and reconnect, or a phone or head unit restart, where possible.
+- Keep task restore separate from app-internal playback or route restore. Do not fabricate continuity.
+
+Recovery:
+- Recover audio and input.
+- Release resources.
+- Prevent duplicate sessions and stale callbacks.
+
+Updates:
+- Use verified update checks and Android's permitted installation flow.
+
+Acceptance (issue #11):
+- 50 reconnects, lock and unlock, interruption, restart, and 2 h and 8 h soaks.
+- App-internal state distinguished from restored tasks.
+- Exact commits, runs, measured results and limitations recorded.
+
+**Runtime.** Under the owner's scoped release exception (EV-234), the runtime items above (reconnect counts, lock and unlock, restarts and soaks) are deferred until after the first stable release. Steps here are code-level, with unit and build evidence.
+
+## Inventory on main (not completion)
+
+| Plan item | Present | Gap or open |
+| --- | --- | --- |
+| Projection with the phone screen off or locked | `PhoneScreenIdleController` hands phone-panel OFF requests to the existing panel lease. `DesktopPowerDiagnostics` observes power and lock state without changing policy. Three sleep and wake cycles passed on an earlier build (EV-129) | Not reviewed as a whole for keyguard safety (step 2). No locked-phone run on the current main |
+| Short USB disconnect | The desktop and Android Auto bridge keep an 8 s grace (`BridgeHost.GRACE_MS`) and are adopted by the next USB session | Grace adoption is not covered as a model with tests (step 3) |
+| Reconnects | 50 local reconnects and a helper reconnect passed on older builds (EV-093, EV-095, EV-105) | None on the current main (deferred) |
+| Duplicate sessions and stale callbacks | `ServiceStartOwnership` (main-looper service start ownership), notification action epochs, `VdmRecoverySchedule` bounded recovery, launcher `SessionEpoch` | No single list of guards and their tests (step 3) |
+| Resource release | `OwnedResources` with teardown check and stale lease reclaim (EV-189); memory pressure responder (DB-P04) | Soak behavior is not measured (deferred) |
+| Task and workspace records | Launcher: observed split resume record (`SplitResumePolicy`), saved workspaces and observed-step restore (`WorkspaceRestore`, EV-219) | Ownership and freshness are not reviewed across host and launcher together (step 1) |
+| Task restore separate from app state | The launcher restores windows only; it does not claim playback or route state | Not stated in the user interface (step 1) |
+| Audio and input recovery | Audio outages and recovery time in telemetry (EV-206); input ingress stage (EV-202) | Recovery after reconnect is not tested as a sequence (step 3) |
+| Crashes | `CrashLog` records uncaught exceptions locally | Restart-after-crash behavior is not reviewed (step 3) |
+| Verified updates | Host: daily check of the fixed repository's stable releases, browser download of the exact asset, and Android's installer with its signature check. Launcher: checksum and signing-identity verification before staging (DB-P11, EV-236) | Host does not check a checksum before the installer (step 4) |
+
+## Steps
+
+1. **Continuity records.** Review every stored task or workspace record in both repositories for an owner (session or package), a freshness bound, and a clear rule that restore reopens windows only. Add any missing bound with tests. Where the restore reaches the user, say plainly that app content such as playback position or route comes from the app itself.
+2. **Screen-off and lock safety review.** Code-level review of `PhoneScreenIdleController`, the panel lease and the delegated panel paths:
+   - no keyguard dismissal or disabling;
+   - no wake lock held beyond the session;
+   - the projected display stays independent of the phone panel state.
+
+   Record findings and fix defects with tests.
+3. **Reconnect and recovery model.** Extract or document, as pure logic with tests:
+   - grace adoption (reconnect within 8 s is adopted, after 8 s a fresh session starts);
+   - duplicate-session and stale-callback guards;
+   - audio and input recovery order after adoption.
+
+   Add a deterministic 50-cycle unit test over the model as the code-level stand-in for the deferred runtime reconnect gate.
+4. **Host update verification.** Match the launcher: verify the downloaded asset's checksum and signing identity before handing it to Android's installer, or document why the browser and installer path is kept. Nothing installs silently.
+5. **Runtime** (50 reconnects, lock and unlock, interruption, restarts, 2 h and 8 h soaks). Deferred after the first stable release (EV-234).
+6. **Acceptance review.**
+
+Order: 1 → 2 → 3 → 4, then 5 and 6.
