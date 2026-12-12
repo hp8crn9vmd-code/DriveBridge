@@ -2510,3 +2510,22 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** Not run on a receiver; deferred to the release-candidate batch.
 
 **Status.** DB-P10 is IN_PROGRESS.
+
+## EV-228 — DB-P10: interim acceptance review (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #35](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/35) (EV-227) was merged as `b22da8f`. [Launcher PR #36](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/36) (branch `docs/db-p10-interim-review`, commit `bbe130a`, open) adds an interim acceptance review to the DB-P10 preflight:
+- Real provider data and no fake widgets: met at code level.
+- Persistence and responsive layout: unit-tested. Gestures: runtime evidence only from an earlier standalone main.
+- Safe editing: met with the stated limitation that no verified driving-state source exists.
+- Recording: met so far (EV-220 to EV-227).
+
+**Open items, in order.**
+1. The release-candidate runtime batch, including native widget consent, rendering and click placement.
+2. Native widgets outside presets and the editor; possible leak of one allocated ID on activity recreation.
+3. The performance widget, deferred until measurements exist.
+
+**Evidence.** Launcher main `b22da8f`: 218 unit tests, 0 failures; `assembleDebug`.
+
+**Status.** Not a completion claim. DB-P10 is IN_PROGRESS.
