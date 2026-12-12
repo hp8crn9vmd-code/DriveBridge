@@ -59,6 +59,10 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
 3a. **Desktop navigation voice separation (EV-209).** An opt-in setting, off by default, captures navigation guidance in its own 16 kHz mono loopback and sends it on the receiver's TTS channel through the existing speech path. Media and assistant stay on MEDIA.
    - A speech gate sends only prompt bursts: it starts on sound and stops after 800 ms of silence. The receiver is therefore not held in guidance (and music is not ducked) while nothing is spoken.
    - The setting stays off until receivers are validated.
+3b. **Call controls, part 1 (EV-210).**
+   - **Defect fixed:** `READ_PHONE_STATE` was requested but never declared, so Android denied it without a prompt. With minSdk 33, telephony call state had never been available.
+   - Opt-in call controls (accept, reject, end) through Telecom with `ANSWER_PHONE_CALLS`. Offered only for the matching call state and with both permissions.
+   - The car-screen overlay that exposes them is part 2.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.
 

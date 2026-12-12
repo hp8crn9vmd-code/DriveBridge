@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Optional HU notification shade, enabled only after standard Android overlay consent. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Call state for the opt-in head unit call report and call controls. Phone numbers are never read. -->
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Opt-in call controls: accept, reject or end the current call through Telecom. -->
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-feature android:name="android.hardware.wifi.direct" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />

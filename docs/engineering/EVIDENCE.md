@@ -2105,3 +2105,40 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1524, 0 failu
 - Two concurrent loopback policies are not yet exercised on a device.
 - Guidance sent as TTS is not timed to the video timeline, as on the Android Auto path.
 - Ducking is the receiver's behaviour and is not measured.
+
+## EV-210 — DB-P08: call-state permission defect and opt-in call controls (2026-12-12)
+
+Branch `feat/db-p08-call-controls` from main ff7ca97 (PR 69 merged, EV-209).
+
+**Defect found.**
+- The settings screen requested `READ_PHONE_STATE` for "Report calls to head unit", and `PhoneCalls` requires it on API 31 and later.
+- The manifest never declared it. Android denies an undeclared runtime permission without showing a prompt.
+- With minSdk 33, telephony call state was therefore never available on any supported device. The VW CNS2 Delphi telephony path (EV-206 inventory) fell back to `AudioManager` mode.
+
+**Changes**
+- The manifest declares `READ_PHONE_STATE` and `ANSWER_PHONE_CALLS`, with comments. No call log, contacts or `CALL_PHONE` permission is added.
+- New `CallControlPolicy`:
+  - offers accept and reject while ringing, and end while off-hook;
+  - offers nothing when idle, for an unknown state, without the opt-in, or without either permission.
+- New `PhoneCallControls`:
+  - re-checks the policy before each action;
+  - calls `TelecomManager.acceptRingingCall` or `endCall`, the documented API for `ANSWER_PHONE_CALLS` holders. DriveBridge does not take the dialer role.
+  - Logs carry only the action and the result, never numbers.
+- New setting "Call controls" (Desktop setup > Audio), **off by default**:
+  - enabling it requests both permissions;
+  - a denial turns it back off.
+- Nothing invokes the actions yet. The car-screen overlay is the next step.
+
+**Tests**
+`CallControlPolicyTest` (3):
+- actions per state;
+- nothing without the opt-in or either permission;
+- the manifest declares every requested call permission and no call log, contacts or `CALL_PHONE` permission. This guards the defect class.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1527, 0 failures, 28 skipped. The merged release manifest contains both permissions. No emulator or device run.
+
+**Limitations**
+- Telecom behaviour on devices is not run.
+- On API 29 and later, `endCall` may be restricted by some OEMs.
+- No UI invokes the actions yet.
