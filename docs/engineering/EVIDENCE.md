@@ -2795,3 +2795,27 @@ Preflight step 3. Branch `feat/db-p12-reconnect-cycles`. Test only; no productio
 **Limitations.** Code-level stand-in only. The runtime 50-reconnect gate is deferred (EV-234).
 
 **Status.** DB-P12 is IN_PROGRESS.
+
+## EV-241 — DB-P12: verified DriveBridge self-update (2026-12-12)
+
+Preflight step 4. Branch `feat/db-p12-verified-self-update`.
+
+**Before.** The update dialog opened the browser on the APK. Only Android's installer signature check applied.
+
+**Now.** "Verify and install":
+- downloads the release's `SHA256SUMS.txt` (bounded, strict parsing) and the exact APK (GitHub hosts only, HTTPS only, bounded redirects, up to 96 MiB);
+- refuses unless all of these hold:
+  - the SHA-256 matches;
+  - the package is the same;
+  - the signer set equals the installed app's;
+  - the version code is higher;
+  - the version name matches the release;
+- then opens Android's system installer, which still asks the user.
+
+"View release" opens the release page. Nothing installs silently.
+
+**Evidence.** `SelfUpdatePolicyTest` (4 tests); local host unit tests 1,548 tests, 0 failures; `assembleDebug` passes.
+
+**Limitations.** Not run on a device (EV-234).
+
+**Status.** DB-P12 code steps 1–4 are done. DB-P12 is IN_PROGRESS: the runtime items and the acceptance review remain.

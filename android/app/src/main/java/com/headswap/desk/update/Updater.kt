@@ -98,21 +98,46 @@ object Updater {
         return best
     }
 
-    /** The browser downloads only this exact release asset; Android handles installation and signature checks. */
+    /**
+     * DB-P12: download the exact release APK, check it against the release's SHA256SUMS.txt and the
+     * installed app's package, version and signer, then hand it to Android's installer, which still asks
+     * the user. "View release" opens the release page instead.
+     */
     fun start(act: Activity) {
         val rel = available(act) ?: return
         AlertDialog.Builder(act)
             .setTitle(act.getString(R.string.upd_status_available, rel.version))
-            .setMessage(act.getString(R.string.upd_open_browser, rel.apkName))
-            .setPositiveButton(R.string.upd_download) { _, _ ->
+            .setMessage(act.getString(R.string.upd_verify_message, rel.apkName))
+            .setPositiveButton(R.string.upd_verify_install) { _, _ -> verifyAndInstall(act, rel) }
+            .setNeutralButton(R.string.upd_view_release) { _, _ ->
                 try {
-                    act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.apkUrl)).addCategory(Intent.CATEGORY_BROWSABLE))
+                    act.startActivity(Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://github.com/${UpdateLogic.REPO}/releases/tag/${rel.tag}")).addCategory(Intent.CATEGORY_BROWSABLE))
                 } catch (e: android.content.ActivityNotFoundException) {
                     toast(act, UiText.res(R.string.upd_no_browser))
                 }
             }
             .setNegativeButton(R.string.act_cancel, null)
             .show()
+    }
+
+    private fun verifyAndInstall(act: Activity, rel: UpdateLogic.Release) {
+        val app = act.applicationContext
+        toast(app, UiText.res(R.string.upd_verifying))
+        Thread({
+            try {
+                val apk = SelfUpdate.prepare(app, rel)
+                AppLog.i("DriveBridge updates: ${rel.tag} verified (checksum, package, version, signer)")
+                main.post {
+                    if (act.isFinishing || act.isDestroyed) return@post
+                    try { act.startActivity(ComponentPackages.installerIntent(act, apk)) }
+                    catch (e: Exception) { toast(app, UiText.res(R.string.upd_err_verify, UiText.raw(e.message ?: e.javaClass.simpleName))) }
+                }
+            } catch (e: Exception) {
+                AppLog.e("DriveBridge updates: verification failed", e)
+                toast(app, UiText.res(R.string.upd_err_verify, UiText.raw(e.message ?: e.javaClass.simpleName)))
+            }
+        }, "desktop-update-verify").start()
     }
 
     private fun toast(ctx: Context, text: UiText) {

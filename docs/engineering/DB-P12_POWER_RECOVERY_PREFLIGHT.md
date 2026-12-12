@@ -124,6 +124,23 @@ Acceptance (issue #11):
 
    Limitation: real USB, head unit timing and audio/input recovery on a device are not exercised (EV-234).
 4. **Host update verification.** Match the launcher: verify the downloaded asset's checksum and signing identity before handing it to Android's installer, or document why the browser and installer path is kept. Nothing installs silently.
+
+   **Done (EV-241).** "Download APK" opened the browser on the asset; only Android's installer signature check stood between the download and the install. Now "Verify and install":
+   - downloads the release's `SHA256SUMS.txt`, bounded to 16 KiB and parsed strictly; a duplicate, malformed or missing entry is refused;
+   - downloads the exact APK from the fixed repository, with GitHub hosts only, HTTPS only and bounded redirects, up to 96 MiB, hashing while streaming;
+   - refuses unless:
+     - the SHA-256 matches;
+     - the APK is the same package;
+     - its signer set equals the installed app's;
+     - its version code is higher;
+     - its version name matches the release.
+   - stages it in the existing verified cache and opens Android's system installer, which still asks the user.
+
+   "View release" opens the release page instead. Nothing installs silently. New `SelfUpdatePolicy` and `SelfUpdate`; the component install path (`ComponentPackages.installerIntent`) is reused.
+
+   Evidence: `SelfUpdatePolicyTest` (4 tests); host unit tests 1,548/0 and `assembleDebug`.
+
+   Limitation: the network path and the installer hand-off are not run on a device (EV-234). Releases without `SHA256SUMS.txt` can no longer be installed from the app; every published release since 0.6.18 has one.
 5. **Runtime** (50 reconnects, lock and unlock, interruption, restarts, 2 h and 8 h soaks). Deferred after the first stable release (EV-234).
 6. **Acceptance review.**
 
