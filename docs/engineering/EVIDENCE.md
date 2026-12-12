@@ -2862,3 +2862,13 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 - Open: interruption and restart on the current build; 2 h and 8 h soak (owner-deferred; B13 cancelled, B14 not started).
 - Met: app-internal state distinguished from restored tasks.
 - DB-P12 stays IN_PROGRESS.
+
+## EV-246 — DB-P14: distribution and corresponding-source review (2026-12-12)
+
+[DB-P14_DISTRIBUTION_REVIEW.md](DB-P14_DISTRIBUTION_REVIEW.md). Covers the two gates transferred from DB-P01 to issue #13.
+
+- Corresponding source: published source ZIPs of DriveBridge v0.6.23 (901 files), v0.6.24 (903) and Launcher v0.2.3 (223) are identical to `git archive` of their recorded source commits; all downloaded assets match SHA256SUMS.txt. No independent byte-for-byte rebuild.
+- Notices: every resolved runtime dependency project of both apps has a bundled license file and attribution.
+- Open, need owner decisions: SPAKE2-Java (GPL-3.0) source availability beyond the upstream link; a release-level host NOTICE file; exact Kotlin stdlib version in the host notice; licensing of the DriveDeck companion re-signing flow.
+- Checked: no AA head-unit certificates in the host APK, by design of this fork; no key or companion payload in release assets.
+- Engineering review, not legal advice. DB-P14 stays IN_PROGRESS.
