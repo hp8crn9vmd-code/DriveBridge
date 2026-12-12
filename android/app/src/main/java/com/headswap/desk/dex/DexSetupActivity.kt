@@ -835,7 +835,7 @@ open class DexSetupActivity : Activity() {
                 requestPermissions(com.headswap.desk.CallControlPolicy.PERMISSIONS, REQUEST_CALL_CONTROLS)
         }
         ui.help(callControlsChoice.row, "Call controls") {
-            "Lets DriveBridge accept, reject or end the current phone call when you ask it to. Android asks for phone-state and call-answering permissions. Your phone app stays the dialer; numbers and contacts are not read."
+            "Lets DriveBridge accept, reject or end the current phone call when you ask it to. Android asks for phone-state and call-answering permissions. Your phone app stays the dialer; numbers and contacts are not read. The controls appear on the car screen during a call and need the display-over-other-apps permission."
         }
         autoMusicChoice = ui.toggle(audioSettings, "Automatically resume music on connection", prefs.autoMusicPlayback) {
             prefs.autoMusicPlayback = it

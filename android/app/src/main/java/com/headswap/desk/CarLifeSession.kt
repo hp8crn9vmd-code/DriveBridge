@@ -83,6 +83,8 @@ class CarLifeSession(
     private val thermal: ThermalSource = ThermalSource.NONE,
     /** Phone call state: report it to HU as Baidu does (h428). */
     private val calls: CallStateSource = CallStateSource.NONE,
+    /** "Report calls to head unit": call state reaches the bridge and the HU only with this opt-in (call controls alone do not report). */
+    private val reportCallsToHu: Boolean = true,
     /** Frame dimensions from HU VIDEO_ENCODER_INIT (for the HU-requested hint in Developer settings). */
     private val onHuSize: (Int, Int) -> Unit = { _, _ -> },
     private val onNavigationInterestChanged: () -> Unit = {},
@@ -268,7 +270,9 @@ class CarLifeSession(
             } catch (_: java.util.concurrent.RejectedExecutionException) {   // Session already closing
             }
         }
-        AppLog.i("calls: ${if (callsOn) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)" else "not monitoring (disabled or READ_PHONE_STATE missing)"}")
+        AppLog.i("calls: ${if (!callsOn) "not monitoring (disabled or READ_PHONE_STATE missing)"
+            else if (reportCallsToHu) "monitoring (VW CNS2 Delphi: reporting MODULE_STATUS PHONE + TELE_STATE to HU)"
+            else "monitoring for call controls only"}")
     }
 
     /** Only the active link may update the shared core (it survives a short USB reconnect). */
@@ -362,6 +366,8 @@ class CarLifeSession(
      */
     private fun onCallState(state: Int) {
         if (closed.get()) return
+        com.headswap.desk.dex.DesktopCallState.update(state)   // Call controls overlay (DB-P08).
+        if (!reportCallsToHu) return
         // h425: bridge learns call state first, independently of handshake and dedup below: on VW CNS2 Delphi, queued music
         // must be cleared before HU enters its call window; initial state of new session must also reach bridge.
         bridge.onPhoneCallState(state)
@@ -408,6 +414,7 @@ class CarLifeSession(
         DesktopConnectionState.detach(desktopVideoDelivery)
         TelemetryRuntime.collector.sessionEnded(this, SystemClock.elapsedRealtimeNanos())
         desktopAudioOutputLease.close()
+        com.headswap.desk.dex.DesktopCallState.clear()
         AppLog.i("session: closing, reason: $reason")
         bridge.onCarlifeClosed(this)
         if (air) {

@@ -2142,3 +2142,47 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1527, 0 failu
 - Telecom behaviour on devices is not run.
 - On API 29 and later, `endCall` may be restricted by some OEMs.
 - No UI invokes the actions yet.
+
+## EV-211 — DB-P08: telephony call state wired; car-screen call overlay (2026-12-12)
+
+Branch `feat/db-p08-call-overlay` from main 7e40319 (PR 70 merged, EV-210).
+
+**Second defect found.**
+- `BridgeService` constructed every CarLife session with `CallStateSource.NONE`, and `PhoneCalls` was never instantiated anywhere.
+- Telephony call state was therefore never monitored, independently of the permission defect in EV-210.
+- "Report calls to head unit" had no effect. The VW CNS2 Delphi telephony path, and the call reporting covered by `AaBridgeTest`, never ran in the app.
+
+**Changes**
+- `BridgeService` passes `PhoneCalls` when "Report calls to head unit" (Android Auto settings) or "Call controls" is on. `PhoneCalls` still listens only with `READ_PHONE_STATE`.
+- New `CarLifeSession` parameter `reportCallsToHu`:
+  - the call state always updates `DesktopCallState`, for the overlay;
+  - the bridge and the head unit receive it only with the report opt-in, so call controls alone do not change receiver behaviour.
+  - A closing session resets `DesktopCallState` to idle.
+- New `DesktopCallOverlay`, owned by `BridgeService` alongside the notification shade:
+  - a small, non-focusable, non-touch-modal bar at the top centre of the owned CarLife display;
+  - "Incoming call" with Accept and Decline while ringing; "Call in progress" with End call while off-hook.
+  - It shows only with:
+    - the "Call controls" opt-in and both call permissions;
+    - display-over-other-apps consent;
+    - a live desktop session;
+    - an owned parent display.
+  - It shows no caller number, name or photo.
+  - Each tap re-checks the policy through `PhoneCallControls`.
+
+**Tests**
+- `CallStateSessionTest` (2), using a real `CarLifeSession` with a stub call source:
+  - with call controls alone, the call state reaches `DesktopCallState`, while the bridge logs no call;
+  - with reporting on, the bridge receives the call;
+  - after close, the state is idle and the source is stopped.
+- `CallOverlayPolicyTest` (3):
+  - content and action order;
+  - every hide condition;
+  - the content type carries only a title and actions.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1532, 0 failures, 28 skipped. No emulator or device run.
+
+**Limitations**
+- The overlay window and Telecom actions are not run on a device.
+- Turning on "Report calls to head unit" now really reports calls, which was never exercised in the app before. Receiver behaviour comes from the Delphi analysis only.
+- Overlay placement over receiver-specific chrome is not checked.

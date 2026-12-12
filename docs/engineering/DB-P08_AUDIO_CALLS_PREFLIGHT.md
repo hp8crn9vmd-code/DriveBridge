@@ -63,6 +63,10 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - **Defect fixed:** `READ_PHONE_STATE` was requested but never declared, so Android denied it without a prompt. With minSdk 33, telephony call state had never been available.
    - Opt-in call controls (accept, reject, end) through Telecom with `ANSWER_PHONE_CALLS`. Offered only for the matching call state and with both permissions.
    - The car-screen overlay that exposes them is part 2.
+3c. **Call controls, part 2 (EV-211).**
+   - **Second defect:** `BridgeService` always passed `CallStateSource.NONE` to the session, so telephony call state was never monitored at all, permission or not.
+   - The session now monitors calls when "Report calls to head unit" or "Call controls" is on. Call state reaches the bridge and the head unit only with "Report calls to head unit".
+   - A minimal, non-focusable overlay on the owned CarLife display offers Accept/Decline while ringing and End call while active. It shows no caller detail and needs overlay consent.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.
 
