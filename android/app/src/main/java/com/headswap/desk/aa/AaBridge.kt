@@ -1,5 +1,7 @@
 package com.headswap.desk.aa
 
+import java.util.Locale
+
 import com.headswap.desk.AnnexB
 import com.headswap.desk.Hex
 import java.util.concurrent.CountDownLatch
@@ -1463,7 +1465,7 @@ class AaBridgeCore(
         if (c <= 2 || c % 200 == 0L) log("BRIDGE AA audio ch$chan ${pcm.size} B -> CarLife ${chName(ch)} (#$c, total ${audioBytes / 1024} KiB)", false)
         if (ch == CarlifeAudio.CH_TTS && ++ttsPackets <= TTS_DIAG_PACKETS) {
             val (peak, rms) = CarlifeAudio.pcm16Stats(pcm)
-            log("BRIDGE TTS packet #$ttsPackets: ${pcm.size} B, peak=$peak rms=%.1f${if (peak == 0) " (ALL ZEROS)" else ""}".format(rms), false)
+            log("BRIDGE TTS packet #$ttsPackets: ${pcm.size} B, peak=$peak rms=%.1f${if (peak == 0) " (ALL ZEROS)" else ""}".format(Locale.ROOT, rms), false)
         }
     }
 
@@ -2464,7 +2466,7 @@ class AaBridgeCore(
             if (now - since < SPLICE_STATS_MS) return
             val sec = (now - since) / 1000.0
             if (aa + own > 0 && transcoder == null) {
-                log("BRIDGE head unit stream over ${sec.toInt()} s: AA frames $aa (${"%.1f".format(aa / sec)} fps), local IDRs $own " +
+                log("BRIDGE head unit stream over ${sec.toInt()} s: AA frames $aa (${"%.1f".format(Locale.ROOT, aa / sec)} fps), local IDRs $own " +
                     "(in place of AA frame $replaced, extra ${own - replaced}, extra this session $extraTotal)" +
                     (if (spliceDrop > 0) "; dropped AA frames $dropped (this session $droppedTotal), drop undone $dropUndone times" else "") +
                     (if (holds > 0) "; AA frames waited for IDR avg ${holdSum / holds} ms, max $holdMax ms, batch up to $heldMax" else "") +
@@ -2919,11 +2921,11 @@ class AaBridgeCore(
         val ls = link.videoStats()
         val channel = if (ls == null) "" else
             "; channel: ${if (t != null) "encoder ${t.currentBitrate / 1000} kbps, " else ""}drain %.0f KiB/s, backlog ${ls.backlogMs} ms, queue ${ls.queueFrames} frames/${ls.queueBytes / 1024} KB, IDR requests due to overflow $idrReq per window"
-                .format(ls.drainBytesPerSec / 1024)
+                .format(Locale.ROOT, ls.drainBytesPerSec / 1024)
         val summary = if (desktopSurfaceEnabled)
-            "BRIDGE video[Surface, single encode]: CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped".format(fps)
+            "BRIDGE video[Surface, single encode]: CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped".format(Locale.ROOT, fps)
         else
-            "BRIDGE video[${if (t != null) "transcoding" else "passthrough"}]: AA input %.1f fps, CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped$idle".format(aaFps, fps)
+            "BRIDGE video[${if (t != null) "transcoding" else "passthrough"}]: AA input %.1f fps, CarLife output %.1f fps ($target), dropped encoder/gate $encDropped/$dropped$idle".format(Locale.ROOT, aaFps, fps)
         log(summary + channel + (if (t != null) "; ${t.statsLine()}" else ""), true)
         lastStatsAt = now
         lastStatsSent = sent

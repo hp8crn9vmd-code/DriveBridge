@@ -1,5 +1,7 @@
 package com.headswap.desk.aa
 
+import java.util.Locale
+
 import android.content.Context
 import android.os.SystemClock
 import com.headswap.desk.AnnexB
@@ -231,7 +233,7 @@ object TranscodeSelfCheck {
                 pauseEndMs.set(pauseEnd)
                 inPause.set(false)
                 out.pauseEndFrames = out.frames.get()
-                AppLog.i("transcode_test: pause ended: over ${(pauseEnd - pauseStartMs) / 1000.0} s encoder produced ${out.pauseEndFrames - out.pauseStartFrames} frames = %.1f fps".format((out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
+                AppLog.i("transcode_test: pause ended: over ${(pauseEnd - pauseStartMs) / 1000.0} s encoder produced ${out.pauseEndFrames - out.pauseStartFrames} frames = %.1f fps".format(Locale.ROOT, (out.pauseEndFrames - out.pauseStartFrames) * 1000.0 / (pauseEnd - pauseStartMs)))
             }
             val gen = resetGen.get()
             if (gen != seenGen) {                       // reset occurred: skip P until next IDR from file
@@ -273,7 +275,7 @@ object TranscodeSelfCheck {
         AppLog.i("transcode_test: ${stats()}")
         val frames = out.frames.get()
         AppLog.i(
-            "transcode_test SUMMARY: AA input=$fed frames, encoder output=$frames frames (keyframes ${out.keys.get()}), %.1f fps over %.1f s, ".format(frames * 1000.0 / totalMs, totalMs / 1000.0) +
+            "transcode_test SUMMARY: AA input=$fed frames, encoder output=$frames frames (keyframes ${out.keys.get()}), %.1f fps over %.1f s, ".format(Locale.ROOT, frames * 1000.0 / totalMs, totalMs / 1000.0) +
                 "decoded=${t.totalDecoded.get()}, first output NALs (SPS+PPS joined with first frame)=${out.firstNals}, errors=${out.errors}, encoder=${t.encoderName}"
         )
         active.set(false)

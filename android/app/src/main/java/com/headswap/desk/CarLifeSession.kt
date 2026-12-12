@@ -1,5 +1,7 @@
 package com.headswap.desk
 
+import java.util.Locale
+
 import android.os.Build
 import android.os.SystemClock
 import android.graphics.Rect
@@ -1725,7 +1727,7 @@ class CarLifeSession(
             "capKbps" to if (cap == Int.MAX_VALUE) 0 else bitratePolicy.thermalCapBps / 1000)
     }
 
-    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "n/a" else "%.2f".format(thermalHeadroom)
+    private fun headroomText(): String = if (thermalHeadroom.isNaN()) "n/a" else "%.2f".format(Locale.ROOT, thermalHeadroom)
 
     private fun thermalName(status: Int): String = THERMAL_NAMES.getOrElse(status) { "$status" }
 
