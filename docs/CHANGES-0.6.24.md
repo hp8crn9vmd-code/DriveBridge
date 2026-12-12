@@ -11,3 +11,6 @@ Version code 67; package com.headswap.desk. Prior released source: 7378f4b9076d4
 
 ## Verification and limitations
 Signed candidate CI requires strict dependency verification, app and SDK unit tests, exact source and Launcher SDK parity, English inventory, production certificate, v0.6.23 APK hash and matching signer, companion verification, source archive and checksums. Runtime and paired integration remain deferred under EV-234; no new field or vehicle tests are claimed. The reported Xiaomi Android 16 problem remains open until a real activation reaches READY. Existing activation-compatible release policy retains debuggable=true for authorized local run-as. No automatic publication and no stable-release claim. Rollback reference v0.6.23; downgrading may require uninstall and lose data.
+
+## Field acceptance
+On the affected phone, keep USB and wireless debugging enabled for activation; use the main wireless debugging port only if automatic discovery fails. Capture a new diagnostic log and require READY before claiming the defect is resolved.
