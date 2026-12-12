@@ -129,14 +129,22 @@ class DesktopAudioCapture(context: Context) {
     }
 
     /** Separated navigation guidance: only speech bursts reach the receiver's TTS channel. */
-    private fun pumpSpeech(capture: Capture, speech: AudioRecord, buffer: ByteArray, gate: DesktopSpeechGate) {
+    private fun pumpSpeech(capture: Capture, speech: AudioRecord, buffer: ByteArray, gate: DesktopSpeechGate,
+        meter: DesktopDuckMeter) {
         while (!capture.cancelled.get()) {
             val count = speech.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
             if (count <= 0) return
             val pcm = buffer.copyOf(count - count % 2)
             if (pcm.isEmpty()) return
-            val action = gate.feed(DesktopPcmFrames.peak(pcm) > 0, SystemClock.elapsedRealtime())
+            val now = SystemClock.elapsedRealtime()
+            val nonSilent = DesktopPcmFrames.peak(pcm) > 0
+            val action = gate.feed(nonSilent, now)
             if (action == DesktopSpeechGate.Action.DROP) continue
+            if (action == DesktopSpeechGate.Action.START_AND_SEND) meter.promptStarted(now)
+            meter.speech(now, nonSilent)
+            if (action == DesktopSpeechGate.Action.SEND_AND_STOP) meter.promptEnded()?.let {
+                telemetry.audioGuidanceDucking(SystemClock.elapsedRealtimeNanos(), it)
+            }
             sessions.runIfCurrent(capture.generation) {
                 if (capture.cancelled.get()) return@runIfCurrent
                 val core = capture.core
@@ -163,6 +171,7 @@ class DesktopAudioCapture(context: Context) {
         var mix: RegisteredPlaybackMix? = null
         var speechMix: RegisteredPlaybackMix? = null
         val speechGate = DesktopSpeechGate()
+        val duckMeter = DesktopDuckMeter()
         var started = false
         var failure: Throwable? = null
         try {
@@ -216,7 +225,7 @@ class DesktopAudioCapture(context: Context) {
             val stamp = android.media.AudioTimestamp()
             val speechInput = ByteArray(DesktopAudioPolicy.SPEECH_READ_BYTES)
             while (!capture.cancelled.get()) {
-                speechMix?.record?.let { speech -> pumpSpeech(capture, speech, speechInput, speechGate) }
+                speechMix?.record?.let { speech -> pumpSpeech(capture, speech, speechInput, speechGate, duckMeter) }
                 val count = audio.read(input, 0, input.size, AudioRecord.READ_NON_BLOCKING)
                 check(count >= 0) { "Android audio read error: $count" }
                 val now = SystemClock.elapsedRealtime()
@@ -232,6 +241,7 @@ class DesktopAudioCapture(context: Context) {
                 val pcm = frames.append(input, count)
                 if (pcm.isEmpty() || capture.cancelled.get()) continue
                 DesktopAudioState.pcmBytes += pcm.size
+                if (speechMix != null) duckMeter.media(now, pcm)
                 val peak = DesktopPcmFrames.peak(pcm)
                 if (peak > 0) DesktopAudioState.nonSilentBuffers++
                 com.headswap.desk.diag.telemetry.TelemetryRuntime.collector

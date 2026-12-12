@@ -31,7 +31,7 @@ enum class Scenario {
     B01, B02, B03, B04, B05, B06, B07, B08, B09, B10, B11, B12, B13, B14, B15, B16, B17, B18, FIELD
 }
 
-enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES, FRAMES_PER_SECOND, BITS_PER_SECOND }
+enum class MetricUnit { NANOSECONDS, COUNT, KIBIBYTES, FRAMES_PER_SECOND, BITS_PER_SECOND, CENTIBELS }
 
 /**
  * Each metric has exactly one unit and one stage, so values of different definitions cannot be
@@ -138,6 +138,13 @@ enum class Metric(val unit: MetricUnit, val stage: Stage) {
     AUDIO_INTERRUPTIONS(MetricUnit.COUNT, Stage.AUDIO),
     /** Outage start to the next desktop capture recording again in the same attachment. Not receiver playback. */
     AUDIO_RECOVERY(MetricUnit.NANOSECONDS, Stage.AUDIO),
+    /**
+     * One observation per judged navigation prompt with separated guidance (EV-209): attenuation
+     * of the captured music while guidance was audible, against the second before the prompt;
+     * 0 is none or louder, 600 is silenced. Prompts over music quieter than -50 dBFS are not
+     * judged. This is Android's own ducking as captured, not the receiver's.
+     */
+    AUDIO_GUIDANCE_DUCKING(MetricUnit.CENTIBELS, Stage.AUDIO),
 }
 
 enum class Stage { TRANSPORT, ENCODER, INPUT, PROCESS, APP, RESOURCE, AUDIO }

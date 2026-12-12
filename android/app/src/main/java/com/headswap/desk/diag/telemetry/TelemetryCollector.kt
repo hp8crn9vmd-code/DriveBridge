@@ -239,6 +239,18 @@ class TelemetryCollector(
         }
     }
 
+    /** DB-P08: one judged navigation prompt's music attenuation ([Metric.AUDIO_GUIDANCE_DUCKING]). */
+    fun audioGuidanceDucking(nowNs: Long, centibels: Long) {
+        require(centibels >= 0) { "attenuation" }
+        if (!enabled) return
+        synchronized(lock) {
+            if (!enabled || owner == null) return
+            val session = recorder.current ?: return
+            session.record(Metric.AUDIO_GUIDANCE_DUCKING, null, nowNs, centibels)
+            publish(session.drain())
+        }
+    }
+
     /** One process memory sample in KiB; a null value is not available on this device. */
     fun processMemory(nowNs: Long, pssKiB: Long?, rssKiB: Long?) {
         if (!enabled) return

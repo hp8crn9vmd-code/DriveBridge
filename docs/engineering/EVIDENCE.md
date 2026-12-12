@@ -2186,3 +2186,40 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1532, 0 failu
 - The overlay window and Telecom actions are not run on a device.
 - Turning on "Report calls to head unit" now really reports calls, which was never exercised in the app before. Receiver behaviour comes from the Delphi analysis only.
 - Overlay placement over receiver-specific chrome is not checked.
+
+## EV-212 — DB-P08: focus analysis and guidance ducking measurement (2026-12-12)
+
+Branch `feat/db-p08-guidance-ducking` from main 7056ac4 (PR 71 merged, EV-211).
+
+**Analysis (EV-208 open item "focus and ducking")**
+- Audio focus between phone apps is Android's. Since API 26, Android ducks a media player itself when another app takes transient "may duck" focus, as navigation apps do for prompts. Apps that ask to pause instead are paused by their own focus handling.
+- The desktop loopback captures player output after that ducking.
+- A DriveBridge focus request of its own would compete with the apps' focus handling, so none is added.
+- The open question was whether ducking actually happens on the captured music. Before this change there was no way to tell from the app.
+
+**Changes**
+- New `DesktopDuckMeter`, used only when guidance is separated (EV-209):
+  - the reference is the music level in the second before a prompt;
+  - it is compared with the music level while guidance is audible;
+  - a music buffer counts only between two audible guidance buffers, so the prompt's trailing silence and the 800 ms hangover (when Android may already restore the music) are excluded;
+  - prompts over music quieter than -50 dBFS, or without overlap, are not judged;
+  - only sums of squares are kept, never samples.
+- New metric `AUDIO_GUIDANCE_DUCKING` in the new unit `CENTIBELS`, additive at schema version 1. 0 means none or louder; 600 means silenced.
+- The capture loop feeds both streams on its single worker thread. Mixed mode measures nothing, because guidance and music cannot be told apart.
+
+**Tests**
+- `DesktopDuckMeterTest` (4):
+  - a 20 dB duck reads as 200 cB, with the hangover excluded;
+  - louder music reads 0 and silenced music 600;
+  - quiet music, absent music and prompts without overlap are not judged;
+  - only the second before the prompt is the reference.
+- `TelemetryCollectorTest.guidanceDuckingIsRecordedInCentibelsOnlyInASession`.
+- The first version counted music in the 60 ms after the last audible guidance. That diluted a 20 dB duck to 11.8 dB, and the test caught it. The meter now counts only music bracketed by audible guidance.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1537, 0 failures, 28 skipped. No emulator or device run.
+
+**Limitations**
+- Only with the off-by-default separation.
+- Receiver-side ducking of the TTS channel is not observable from the phone.
+- No measured values.
