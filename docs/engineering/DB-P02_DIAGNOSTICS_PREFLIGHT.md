@@ -47,7 +47,7 @@ Step 3, integration (EV-172), off by default: Settings → Help → "Local perfo
 Overhead (EV-173):
 - Measured on an API 36 emulator by the `telemetry-overhead` probe, over 3 runs.
 - Switched off, the cost is within run-to-run noise of the baseline loop (−10 to +20 ns per video-write plus input event pair).
-- Switched on, it costs 1.1–2.6 µs per event pair.
+- Switched on, it costs 1.1–2.6 microseconds per event pair.
 - No budget is defined, so none is claimed.
 
 Remaining steps: the same probe on a physical device; matched scenarios. DB-P01 was completed on 2026-12-11 (EV-169).

@@ -1048,7 +1048,7 @@ Method:
 - Reported: nanoseconds per event, as the median and p90 of the round means.
 - The probe uses its own collectors and the target package's cache, so the app's stored choice and files are not touched.
 
-| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) | Lines written |
+| Run | BASELINE median | OFF median (change) | ON_MEMORY median (change) | ON_FILE median (change) | Lines written |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 130.6 ns | 135.4 ns (+4.8) | 2546.7 ns (+2416.2) | 2495.6 ns (+2365.0) | 9 |
 | 2 | 69.9 ns | 90.0 ns (+20.1) | 1150.0 ns (+1080.1) | 1167.0 ns (+1097.1) | 9 |
@@ -1056,9 +1056,9 @@ Method:
 
 Reading:
 - Switched off (the default), the difference from the baseline is −10 to +20 ns per event pair. That is within the variation between runs, which is about 60 ns in the baseline itself.
-- Switched on, the hooks cost about 1.1–2.6 µs per event pair on this emulator.
+- Switched on, the hooks cost about 1.1–2.6 microseconds per event pair on this emulator.
 - ON_FILE and ON_MEMORY are not distinguishable, because file appends happen on the background thread and only when a window closes.
-- p90 values reach 9.3 µs in some rounds; this is scheduling noise on the emulator.
+- p90 values reach 9.3 microseconds in some rounds; this is scheduling noise on the emulator.
 
 Limits:
 - This is a micro-measurement of the hook cost on one emulator. It is not an end-to-end projection measurement and not a physical device.
@@ -1122,7 +1122,7 @@ Overhead, workflow run 48785637281: SUCCESS, including the summary self-check PA
 - Emulator: `sdk_gphone64_x86_64`, API 36, KVM.
 - The probe now covers four hooks per event: touch, frame outcome, video write and input. Each of the 3 runs returned RESULT_OK.
 
-| Run | BASELINE median | OFF median (Δ) | ON_MEMORY median (Δ) | ON_FILE median (Δ) |
+| Run | BASELINE median | OFF median (change) | ON_MEMORY median (change) | ON_FILE median (change) |
 | --- | --- | --- | --- | --- |
 | 1 | 56.5 ns | 192.6 ns (+136.1) | 7337.6 ns (+7281.1) | 6357.9 ns (+6301.4) |
 | 2 | 56.4 ns | 72.9 ns (+16.5) | 1269.5 ns (+1213.1) | 1243.8 ns (+1187.4) |
@@ -1130,7 +1130,7 @@ Overhead, workflow run 48785637281: SUCCESS, including the summary self-check PA
 
 Reading:
 - Switched off (the default), the four hooks cost +16 to +136 ns per event.
-- Switched on, they cost +1.2 to +7.3 µs per event.
+- Switched on, they cost +1.2 to +7.3 microseconds per event.
 - Run 1 shows high p90 values in every variant (BASELINE p90 1022.7 ns), which points to emulator scheduling noise.
 - No budget is defined, so no pass or fail is claimed. Emulator only; not a device.
 ## EV-176 — DB-P03 started: generic default voice entry (2026-12-11)

@@ -252,12 +252,12 @@ class PhonePairingService : Service() {
                 savedRetry.markTried(knownConnectEndpoints(), PhoneAdbEndpointRequest.environment(this))
                 try {
                     val result = DesktopActivationCoordinator.request(applicationContext, needs, explicit = true,
-                        allowAcquireGrants = !resumingCommitted) {
+                        allowAcquireGrants = !resumingCommitted, manualEndpoint = manualEndpoint) {
                         !cancelled && !destroyed && !finished && codeGate?.hasCode() != true
                     }.use { request ->
                         coordinator = request
                         try {
-                            request.ensureReady({ manualEndpoint ?: connection }, ::ensureDiscovery, { stage ->
+                            request.ensureReady({ connection }, ::ensureDiscovery, { stage ->
                                 when (stage) {
                                     DesktopActivationCoordinator.Stage.CHECKING -> update("Checking saved access…", Phase.CHECKING)
                                     DesktopActivationCoordinator.Stage.PREPARING_RECOVERY -> update("Preparing recovery without Wi-Fi…", Phase.PREPARING_RECOVERY)
