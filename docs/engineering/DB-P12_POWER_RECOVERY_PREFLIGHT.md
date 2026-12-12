@@ -45,6 +45,17 @@ Acceptance (issue #11):
 ## Steps
 
 1. **Continuity records.** Review every stored task or workspace record in both repositories for an owner (session or package), a freshness bound, and a clear rule that restore reopens windows only. Add any missing bound with tests. Where the restore reaches the user, say plainly that app content such as playback position or route comes from the app itself.
+
+   **Done (EV-238).**
+   - Host: no stored task or workspace record.
+     - The split state sent to the launcher is a live observation, not persisted.
+     - Desktop pins are user choices, not task records.
+     - The last head unit size is a display preference.
+   - Launcher:
+     - **Short-reconnect split resume:** saved only from an observed pair; eligible for 5 minutes; a backwards clock makes it ineligible; cleared on failure, exit, reset or a stale observation (`SplitResumePolicy`, existing tests).
+     - **Saved pairs and Custom Workspaces:** user-owned, restored only on user action, with uninstalled apps hidden.
+   - Fixed ([launcher PR #43](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/43)): a short-reconnect resume was silent. It now says the last two apps were reopened and that each app restores its own content. The workspace restore message says the same.
+   - Limitation: the resume record is not bound to a specific head unit; it is bounded to 5 minutes.
 2. **Screen-off and lock safety review.** Code-level review of `PhoneScreenIdleController`, the panel lease and the delegated panel paths:
    - no keyguard dismissal or disabling;
    - no wake lock held beyond the session;

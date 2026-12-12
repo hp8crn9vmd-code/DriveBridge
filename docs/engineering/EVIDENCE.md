@@ -2736,3 +2736,25 @@ Runtime gates are deferred under EV-234.
 **Evidence.** Code inspection only.
 
 **Status.** Not a completion claim. DB-P12 is IN_PROGRESS.
+
+## EV-238 — DB-P12: continuity records review (2026-12-12)
+
+Preflight step 1. [Launcher PR #43](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/43) (branch `feat/db-p12-continuity-records`, commit `1455e31`, open).
+
+**Host.** No stored task or workspace record.
+
+**Launcher.**
+- The short-reconnect split resume is saved only from an observed pair and is fresh for 5 minutes, with clock-skew rejection (existing `SplitResumePolicyTest`).
+- Saved pairs and workspaces are user-owned and restored only on user action.
+
+**Fixed.**
+- The short-reconnect resume was silent. It now says the last two apps were reopened and each app restores its own content.
+- The workspace restore message says the same. Task restore is therefore not presented as app-content restore.
+
+**Evidence.** Local launcher unit tests 233/0 and `assembleDebug`.
+
+**Limitations.**
+- The resume record is not bound to a specific head unit.
+- Not run on a device (EV-234).
+
+**Status.** DB-P12 is IN_PROGRESS.
