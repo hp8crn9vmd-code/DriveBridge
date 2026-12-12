@@ -2556,3 +2556,26 @@ Palette contrast, computed locally: muted text 6.3:1 or more; body text 11.0:1 o
 **Evidence.** Code inspection only.
 
 **Status.** DB-P11 is IN_PROGRESS.
+
+## EV-230 — DB-P11: accessibility, state and duplicate audit (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #37](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/37) (EV-229) was merged as `f74fb8b`. [Launcher PR #38](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/38) (branch `feat/db-p11-ux-audit`, commit `5d4e83a`, open) implements preflight step 1. All 35 click handlers were reviewed.
+
+**Fixed.**
+- Text pills and icon buttons now have a 48 dp minimum, and pills are announced as buttons.
+- The search clear button is 48 dp and labelled "Clear search" (it was 44 dp and "Remove").
+- The search glyph is hidden from screen readers.
+- The status message is a polite live region with a "Dismiss" action.
+
+**Checked, no change.**
+- Each of the ten phone settings is read by the car screen.
+- The dock "Map" and the home navigation card were kept on purpose.
+- No missing state was found at code level.
+
+**Evidence.** `ContrastTest` keeps the `colors.xml` text colors at 4.5:1 or more on every surface; the lowest pair is 6.3:1. Local launcher unit tests 220/0 and `assembleDebug`.
+
+**Limitations.** No TalkBack or Switch Access run and no visual check; both are in the release-candidate batch. Type size at projection density is not reviewed.
+
+**Status.** DB-P11 is IN_PROGRESS.
