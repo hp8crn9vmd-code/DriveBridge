@@ -2644,3 +2644,28 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** No receiver that advertises `1` or `2` has been observed. Receiver validation is open.
 
 **Status.** DB-P08 is IN_PROGRESS.
+
+## EV-234 — Owner decision: scoped release exception for runtime tests (2026-12-12)
+
+The owner deferred the runtime test batch until after the first stable release and approved DB-P11, DB-P12 and DB-P14 on that basis. The scoped exception is recorded in [ROADMAP.md](ROADMAP.md).
+
+**What the first official APK may ship without.**
+- The emulator batch.
+- Paired integration.
+- Device and vehicle validation.
+- DB-P13 competitive testing.
+
+**Conditions.**
+- The release notes must say the build is not runtime-verified.
+- No performance, compatibility or competitive claim may be made.
+
+**Still required.**
+- Exact builds.
+- Unit tests and CI.
+- Security review.
+- Licenses and notices.
+- Package and signing identity.
+- A rollback release.
+- Release evidence.
+
+**Status.** No phase status changes: DB-P02 to DB-P13 stay IN_PROGRESS.
