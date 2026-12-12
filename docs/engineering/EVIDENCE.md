@@ -2318,3 +2318,23 @@ Recorded here as the canonical ledger; no host code changes.
 5. The final review.
 
 **Status.** Not a completion claim. DB-P09 stays IN_PROGRESS.
+
+## EV-217 — DB-P09: catalog accessibility review (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #23](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/23) (EV-216) was merged as `f7ff5aa`. [Launcher PR #24](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/24) (branch `fix/db-p09-catalog-accessibility`, commit `2bba1d4`, open) is a code review of the catalog controls.
+
+**Defect found and fixed.** The catalog size slider committed only after a touch gesture. TalkBack adjust actions, keyboard and D-pad changed the label without applying the ratio. They now commit after 600 ms of settled input, through `CatalogResizeGate.discrete`, which never commits during a touch gesture.
+
+**Usability fixes**
+- Key steps are now 5 percentage points.
+- The drag-only divider is hidden from accessibility services.
+
+**Open**
+- The divider's 24 dp touch band (owner choice).
+- Possible clipping of the drag preview at large font scales.
+
+**Evidence.** Two new `CatalogResizeGateTest` cases; local launcher unit tests 181/0 and `assembleDebug`. No TalkBack, keyboard or font-scale run was made; it belongs to the release-candidate batch.
+
+**Status.** DB-P09 stays IN_PROGRESS.
