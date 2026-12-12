@@ -2778,3 +2778,20 @@ Preflight step 2. Branch `feat/db-p12-session-wake`.
 **Limitations.** Not run on a device (EV-234).
 
 **Status.** DB-P12 is IN_PROGRESS.
+
+## EV-240 — DB-P12: reconnect and recovery model, 50-cycle unit test (2026-12-12)
+
+Preflight step 3. Branch `feat/db-p12-reconnect-cycles`. Test only; no production code change.
+
+**What was checked.** `BridgeHost` already models the 8 s grace, adoption, single teardown and the previous-host closure wait, and accepts an explicit scheduler. New `BridgeHostReconnectCycleTest` (3 tests):
+- 50 short reconnects reuse one source. It is started once and never stopped, and every stale deadline is ignored.
+- 50 mixed cycles (16 long): each retired source is closed exactly once and each host started once. A dead host refuses adoption.
+- A user stop closes at once.
+
+`AaBridgeCore.attach` was reviewed: it resets per-session audio, call, microphone and input state on adoption.
+
+**Evidence.** Local host unit tests: 1,544 tests, 0 failures. A first run failed only because the test expected 17 long cycles instead of 16; the test count was corrected.
+
+**Limitations.** Code-level stand-in only. The runtime 50-reconnect gate is deferred (EV-234).
+
+**Status.** DB-P12 is IN_PROGRESS.

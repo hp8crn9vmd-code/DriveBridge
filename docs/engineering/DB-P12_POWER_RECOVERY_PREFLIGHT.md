@@ -91,6 +91,38 @@ Acceptance (issue #11):
    - audio and input recovery order after adoption.
 
    Add a deterministic 50-cycle unit test over the model as the code-level stand-in for the deferred runtime reconnect gate.
+
+   **Done (EV-240).** The model already exists as `BridgeHost`, which is testable with an explicit scheduler. No extraction was needed.
+
+   Grace and adoption:
+   - A USB close starts an 8 s grace with an owner token.
+   - A return within the grace cancels it and reuses the live source (`reserveSession`).
+   - Expiry tears the source down once.
+   - A stale, already dequeued callback cannot expire a later grace or an adopted session.
+   - A user stop closes at once with no grace.
+
+   Duplicate sessions and stale callbacks:
+   - A dead host refuses adoption.
+   - A new host starts only after the previous one acknowledged closure (the single-use AA server), or tears itself down if that times out.
+   - Also present: `ServiceStartOwnership` (service starts), notification action epochs and launcher `SessionEpoch`.
+
+   Recovery after adoption: `AaBridgeCore.attach` resets per-session state before the new link runs:
+   - CarLife start and pause flags;
+   - the call state, which is resent;
+   - `VOICE_MIC`, which arrives again;
+   - head unit quirk flags;
+   - the touch decimator.
+
+   Video resumes from a new key frame. Audio and input therefore restart from fresh session state rather than carrying the old link's state.
+
+   New `BridgeHostReconnectCycleTest`:
+   - 50 short reconnects reuse one source (started once, never stopped, every stale deadline ignored);
+   - 50 mixed cycles (16 long) close each retired source exactly once and start each host once;
+   - a user stop closes at once.
+
+   This is the code-level stand-in for the deferred runtime gate. Host unit tests: 1,544/0.
+
+   Limitation: real USB, head unit timing and audio/input recovery on a device are not exercised (EV-234).
 4. **Host update verification.** Match the launcher: verify the downloaded asset's checksum and signing identity before handing it to Android's installer, or document why the browser and installer path is kept. Nothing installs silently.
 5. **Runtime** (50 reconnects, lock and unlock, interruption, restarts, 2 h and 8 h soaks). Deferred after the first stable release (EV-234).
 6. **Acceptance review.**
