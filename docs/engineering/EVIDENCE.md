@@ -2267,3 +2267,28 @@ A rounding mutation in the host conversion is caught (it needs the 4/3 and 5/3 s
 - Step 3: the named mode model.
 - The paired runtime in the release-candidate batch.
 - Acceptance review.
+
+## EV-215 — DB-P09: launcher workspace mode model (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+**Saved app pairs.** [Launcher PR #21](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/21) (EV-214) was merged as `5cbfa00`.
+
+**Mode model.** [Launcher PR #22](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/22) (branch `feat/db-p09-mode-model`, commit `054d526`, open) adds `WorkspaceMode`:
+- It names the six plan modes over the existing composition.
+- Minimal, Full App, Dual Apps, App + Catalog and App + Widgets are derived only from observed or rendered state. Unconfirmed requests are transitions.
+- Custom Workspace is never reported and is marked not implemented.
+- Evidence: `WorkspaceModeTest` 4 tests; local launcher unit tests 179/0 and `assembleDebug`.
+
+**Owner questions.**
+- The plan does not define Minimal or Custom Workspace. Minimal is interpreted as the home with no placed application.
+- Custom Workspace needs a definition before work starts.
+- App + Widgets currently means the music column only.
+
+**Status.** Unit and build evidence only. DB-P09 stays IN_PROGRESS.
+
+**Next actions.**
+- Merge launcher PR #22 after CI.
+- Owner definitions.
+- The paired runtime in the release-candidate batch.
+- Acceptance review.
