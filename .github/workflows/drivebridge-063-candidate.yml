@@ -65,7 +65,10 @@ jobs:
                   lines=data.decode('utf-8').splitlines()
               except UnicodeDecodeError:
                   continue
-              hits=[i for i,line in enumerate(lines,1) if any(unicodedata.category(c).startswith('L') and ord(c)>=128 and 'LATIN' not in unicodedata.name(c,'') for c in line)]
+              # In engineering Markdown only, the SI microsecond prefix and delta
+              # notation are scientific symbols, not foreign-language prose.
+              allowed_symbols = {'\u00b5', '\u0394'} if name.startswith('docs/engineering/') and name.endswith('.md') else set()
+              hits=[i for i,line in enumerate(lines,1) if any(unicodedata.category(c).startswith('L') and ord(c)>=128 and 'LATIN' not in unicodedata.name(c,'') and c not in allowed_symbols for c in line)]
               if hits: report.append({'path':name,'lines':hits})
           pathlib.Path('language-inventory.json').write_text(json.dumps(report,indent=2))
           assert not report, report
