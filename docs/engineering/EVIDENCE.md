@@ -2379,3 +2379,26 @@ Recorded here as the canonical ledger; no host code changes.
 **Evidence.** `SavedWorkspacesTest` (4 tests) and `WorkspaceRestoreTest` (9 scenarios); local launcher unit tests 196/0 and `assembleDebug`. No runtime evidence; it belongs to the release-candidate batch.
 
 **Status.** All six modes now exist in code. DB-P09 stays IN_PROGRESS. Open: the paired runtime and the final acceptance review.
+
+## EV-220 — DB-P10: preflight and widget inventory (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #26](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/26) (EV-219) was merged as `f5cc22b`. With it, the DB-P09 code steps are complete; the paired runtime and final review remain.
+
+[Launcher PR #27](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/27) (branch `docs/db-p10-preflight`, commit `0802b95`, open) adds the DB-P10 preflight.
+
+**Present**
+- Versioned widget layout v5 with migration.
+- Identity-based drag/drop, undo, reset and cancel/save, runtime-verified standalone on API 36 in the DB-P01 harness (run 47898745929).
+- Real clock, host now-playing, Open-Meteo weather after permission, and favorites.
+
+**Gaps**
+- No driving-state source in the launcher or shared SDK, so editing is not gated.
+- Name-only preview.
+- No presets.
+- Connectivity shows the host link only.
+- No AppWidget hosting.
+- Two-column resize only.
+
+**Status.** DB-P10 is IN_PROGRESS. Next: step 1, the safe editing context.
