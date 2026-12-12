@@ -2930,3 +2930,15 @@ The owner reported that apps do not open on the projected Android Desktop, with 
 **Evidence.** Host unit tests 1,551, 0 failures; `assembleDebug` OK.
 
 **Open.** Root cause unknown until a log from a build with this change. One candidate, not confirmed: Android refusing an app-UID start on the shell-owned child display (`isActivityStartAllowedOnDisplay`) on this phone.
+
+## EV-251 — DB-P14: apps could not open on a portrait desktop (2026-12-12)
+
+Owner field log with DriveBridge 0.6.26 (Xiaomi, Android 16, CarLife HU emulator, desktop 800x1168 portrait). The new start-failure logging (EV-250) showed every app start, on both the component and shell routes, failing with `IllegalArgumentException: Invalid desktop window dimensions or DPI`. The raw log is not stored in the repository.
+
+**Cause.** `DesktopRenderPolicy.geometry` accepted only windows up to 1920 wide and 1080 high, a landscape-only limit. The desktop itself supports portrait up to 1080x1920 (`DesktopVideoSelection`), so on the 800x1168 portrait desktop every app window (height 1168) was rejected before any display was created.
+
+**Fix.** The check now limits the long side to 1920 and the short side to 1080, in either orientation. The per-axis output clamp is unchanged, so corrected buffers stay within the child display limits (3840x2160).
+
+**Evidence.** New `DesktopRenderPortraitTest` (4 tests): 800x1168 and 1080x1920 accepted; corrected portrait buffers pass `EmbeddedDisplayPolicy.requireSize` at 96–640 DPI; landscape results unchanged; oversize rejected in both orientations. Host unit tests 1,555, 0 failures; `assembleDebug` OK.
+
+**Limitations.** Not yet run on the device. The shared source is also used by the DriveDeck companion build; the published companion (code334) is a separate prebuilt APK and is not changed by this fix.
