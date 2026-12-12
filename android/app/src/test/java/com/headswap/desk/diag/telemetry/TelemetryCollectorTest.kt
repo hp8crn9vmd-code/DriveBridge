@@ -351,6 +351,21 @@ class TelemetryCollectorTest {
         assertThrows(IllegalArgumentException::class.java) { c.audioRecovered(60, -1) }
     }
 
+    @Test fun guidanceDuckingIsRecordedInCentibelsOnlyInASession() {
+        val c = collector(windowNs = 1_000_000)
+        c.setEnabled(true, 0)
+        c.audioGuidanceDucking(5, 100)          // No session: ignored.
+        val owner = Any()
+        c.sessionStarted(owner, 10)
+        c.audioGuidanceDucking(20, 200)
+        c.audioGuidanceDucking(30, 0)
+        c.sessionEnded(owner, 40)
+        val duck = of(Metric.AUDIO_GUIDANCE_DUCKING).single()
+        assertEquals(2L, duck.count); assertEquals(200L, duck.max)
+        assertEquals(MetricUnit.CENTIBELS, Metric.AUDIO_GUIDANCE_DUCKING.unit)
+        assertThrows(IllegalArgumentException::class.java) { c.audioGuidanceDucking(50, -1) }
+    }
+
     @Test fun resourceSamplesRecordReadableValuesAndMarkTheRestUnavailable() {
         val c = collector(windowNs = 1_000_000)
         c.setEnabled(true, 0)

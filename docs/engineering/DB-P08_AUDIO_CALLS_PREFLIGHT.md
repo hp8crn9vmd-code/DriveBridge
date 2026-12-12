@@ -67,6 +67,11 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - **Second defect:** `BridgeService` always passed `CallStateSource.NONE` to the session, so telephony call state was never monitored at all, permission or not.
    - The session now monitors calls when "Report calls to head unit" or "Call controls" is on. Call state reaches the bridge and the head unit only with "Report calls to head unit".
    - A minimal, non-focusable overlay on the owned CarLife display offers Accept/Decline while ringing and End call while active. It shows no caller detail and needs overlay consent.
+3d. **Focus and ducking (EV-212).**
+   - **Analysis:** Android arbitrates audio focus between phone apps and, since API 26, ducks media players itself when a navigation app takes transient "may duck" focus. The desktop loopback captures player output after that ducking. DriveBridge therefore adds no focus logic of its own, which would compete with the apps' own focus handling.
+   - **Measurement:** with separated guidance (EV-209), each prompt over audible music records the captured music's attenuation while guidance is audible (`AUDIO_GUIDANCE_DUCKING`, centibels).
+   - With guidance mixed into music, the two cannot be told apart and nothing is measured.
+   - Receiver-side ducking of the TTS channel is not observable from the phone.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.
 
