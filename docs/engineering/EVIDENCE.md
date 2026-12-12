@@ -2068,3 +2068,40 @@ Branch `docs/db-p08-interim-review` from main 45ae498 (PR 67 merged, EV-207). Do
 - The `VOICE_MIC=0` semantics are an open owner question.
 
 **Status.** No audio value has been measured for this build. DB-P08 stays IN_PROGRESS.
+
+## EV-209 — DB-P08: opt-in desktop navigation voice on the receiver's TTS channel (2026-12-11)
+
+Branch `feat/db-p08-navigation-voice` from main f89fab5 (PR 68 merged, EV-208).
+
+**Gap (EV-208).** The desktop path captured media, navigation guidance and assistant into one MEDIA stream. The receiver could not tell guidance from music, so it could not lower music for a prompt. On the Android Auto path, guidance already uses the TTS channel.
+
+**Changes**
+- New setting `separateNavigationVoice` ("Navigation voice on the car's guidance channel"), under Desktop setup > Audio. It is **off by default** and applies from the next capture.
+- With the setting on:
+  - the music loopback covers media and assistant only;
+  - a second loopback captures `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE` at 16 kHz mono PCM16, the AA speech format.
+- The guidance stream goes through the existing bridge speech path (AA channel 4 → CarLife TTS). It inherits the TTS INIT, NAVI module status and receiver-specific rules already used for Android Auto guidance.
+- New `DesktopSpeechGate`:
+  - silent loopback buffers are never sent while no prompt plays;
+  - a prompt starts on the first non-silent buffer and carries pauses inside it;
+  - the prompt stops after 800 ms of continuous silence;
+  - a capture that ends mid-prompt sends exactly one STOP.
+- If the guidance route cannot be opened, music continues and guidance stays silent; this is logged.
+- With the setting off, behaviour is unchanged: one mix with all three usages.
+- `RegisteredPlaybackMix.open` takes the usages and the format. `@JvmOverloads` keeps the androidTest `CompatibilityProbe` call.
+
+**Tests**
+`DesktopSpeechGateTest` (4) covers:
+- silence never sent;
+- prompt start, pauses, hangover and restart;
+- one STOP when capture ends mid-prompt;
+- mix usages with and without separation, with the usage, channel and format constants checked against Android and AA values.
+
+**Build**
+Local strict build with the CI task list: SUCCESS. App unit tests: 1524, 0 failures, 28 skipped. No emulator or receiver run.
+
+**Limitations**
+- Not validated on any receiver; that is why it is off by default.
+- Two concurrent loopback policies are not yet exercised on a device.
+- Guidance sent as TTS is not timed to the video timeline, as on the Android Auto path.
+- Ducking is the receiver's behaviour and is not measured.

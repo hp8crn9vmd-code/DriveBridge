@@ -56,6 +56,9 @@ Emulator runs are deferred to the release-candidate batch (owner decision, 2026-
    - `2`: no voice support.
 
    So `0` is not treated as "no microphone" without the owner's decision and receiver evidence.
+3a. **Desktop navigation voice separation (EV-209).** An opt-in setting, off by default, captures navigation guidance in its own 16 kHz mono loopback and sends it on the receiver's TTS channel through the existing speech path. Media and assistant stay on MEDIA.
+   - A speech gate sends only prompt bursts: it starts on sound and stops after 800 ms of silence. The receiver is therefore not held in guidance (and music is not ducked) while nothing is spoken.
+   - The setting stays off until receivers are validated.
 4. **Non-silent media and navigation scenarios (B08, B09)** in the release-candidate batch.
 5. **Acceptance review** against issue #10.
 

@@ -128,6 +128,28 @@ class DesktopAudioCapture(context: Context) {
         }
     }
 
+    /** Separated navigation guidance: only speech bursts reach the receiver's TTS channel. */
+    private fun pumpSpeech(capture: Capture, speech: AudioRecord, buffer: ByteArray, gate: DesktopSpeechGate) {
+        while (!capture.cancelled.get()) {
+            val count = speech.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
+            if (count <= 0) return
+            val pcm = buffer.copyOf(count - count % 2)
+            if (pcm.isEmpty()) return
+            val action = gate.feed(DesktopPcmFrames.peak(pcm) > 0, SystemClock.elapsedRealtime())
+            if (action == DesktopSpeechGate.Action.DROP) continue
+            sessions.runIfCurrent(capture.generation) {
+                if (capture.cancelled.get()) return@runIfCurrent
+                val core = capture.core
+                if (action == DesktopSpeechGate.Action.START_AND_SEND) {
+                    AppLog.i("DESKTOP AUDIO: navigation guidance -> CarLife TTS", false)
+                    core.onAudioStart(DesktopAudioPolicy.SPEECH_CHANNEL)
+                }
+                core.onAudioData(DesktopAudioPolicy.SPEECH_CHANNEL, pcm, 0L)
+                if (action == DesktopSpeechGate.Action.SEND_AND_STOP) core.onAudioStop(DesktopAudioPolicy.SPEECH_CHANNEL)
+            }
+        }
+    }
+
     private fun updateSignalStatus(capture: Capture, hasSignal: Boolean) {
         main.post {
             if (worker === capture && !capture.cancelled.get()) {
@@ -139,20 +161,39 @@ class DesktopAudioCapture(context: Context) {
 
     private fun runCapture(capture: Capture) {
         var mix: RegisteredPlaybackMix? = null
+        var speechMix: RegisteredPlaybackMix? = null
+        val speechGate = DesktopSpeechGate()
         var started = false
         var failure: Throwable? = null
         try {
+            val separate = DexPrefs(context).separateNavigationVoice
             // AudioService propagates new delegated grants to its native permission cache asynchronously.
             for (attempt in 0..2) {
                 if (capture.cancelled.get()) return
-                try { mix = RegisteredPlaybackMix.open(context); break }
+                try { mix = RegisteredPlaybackMix.open(context, DesktopAudioPolicy.mediaUsages(separate)); break }
                 catch (error: Exception) { if (attempt == 2) throw error; Thread.sleep(150) }
+            }
+            if (separate) {
+                // Navigation guidance only, at the receiver's TTS format. A failure keeps music working.
+                speechMix = runCatching {
+                    RegisteredPlaybackMix.open(context, intArrayOf(DesktopAudioPolicy.USAGE_NAVIGATION),
+                        DesktopAudioPolicy.SPEECH_SAMPLE_RATE, stereo = false)
+                }.onFailure { AppLog.e("DESKTOP AUDIO: navigation voice route unavailable; guidance stays silent", it) }
+                    .getOrNull()
             }
             val audio = checkNotNull(mix).record
             if (capture.cancelled.get()) return
             audio.startRecording()
             check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Android did not start audio transmission" }
             started = true
+            speechMix?.record?.let { speech ->
+                speech.startRecording()
+                if (speech.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    AppLog.i("DESKTOP AUDIO: navigation voice capture did not start", false)
+                    runCatching { speechMix?.close() }
+                    speechMix = null
+                }
+            }
             sessions.runIfCurrent(capture.generation) {
                 if (!capture.cancelled.get()) capture.core.onAudioStart(DesktopAudioPolicy.MEDIA_CHANNEL)
             }
@@ -162,7 +203,9 @@ class DesktopAudioCapture(context: Context) {
                 DesktopAudioState.running = true
                 DesktopAudioState.status = "CarLife audio connected. Waiting for music or guidance"
             } }
-            AppLog.i("DESKTOP AUDIO: registered AudioMix LOOP_BACK media/navigation/assistant; PCM 48000 Hz stereo16 started")
+            AppLog.i(if (speechMix != null) "DESKTOP AUDIO: registered AudioMix LOOP_BACK media/assistant 48000 Hz stereo16 " +
+                "and navigation 16000 Hz mono16 (TTS channel) started"
+                else "DESKTOP AUDIO: registered AudioMix LOOP_BACK media/navigation/assistant; PCM 48000 Hz stereo16 started")
             var nextReport = SystemClock.elapsedRealtime() + 10_000L
             var intervalPeak = 0
             var reportedSignal = false
@@ -171,7 +214,9 @@ class DesktopAudioCapture(context: Context) {
             val frames = DesktopPcmFrames()
             val clock = DesktopAudioClock(bufferCapacityFrames = audio.bufferSizeInFrames)
             val stamp = android.media.AudioTimestamp()
+            val speechInput = ByteArray(DesktopAudioPolicy.SPEECH_READ_BYTES)
             while (!capture.cancelled.get()) {
+                speechMix?.record?.let { speech -> pumpSpeech(capture, speech, speechInput, speechGate) }
                 val count = audio.read(input, 0, input.size, AudioRecord.READ_NON_BLOCKING)
                 check(count >= 0) { "Android audio read error: $count" }
                 val now = SystemClock.elapsedRealtime()
@@ -218,6 +263,11 @@ class DesktopAudioCapture(context: Context) {
         } finally {
             // Stop rerouting output before notifying CarLife; never retain capture during USB grace.
             if (started) runCatching { mix?.record?.stop() }
+            runCatching { speechMix?.record?.stop() }
+            runCatching { speechMix?.close() }.onFailure { AppLog.e("DESKTOP AUDIO: unable to release navigation voice route", it) }
+            if (speechGate.close()) runCatching { sessions.runIfCurrent(capture.generation) {
+                capture.core.onAudioStop(DesktopAudioPolicy.SPEECH_CHANNEL)
+            } }
             runCatching { mix?.close() }.onFailure { AppLog.e("DESKTOP AUDIO: unable to release playback route", it) }
             if (started) runCatching { sessions.runIfCurrent(capture.generation) {
                 capture.core.onAudioStop(DesktopAudioPolicy.MEDIA_CHANNEL)

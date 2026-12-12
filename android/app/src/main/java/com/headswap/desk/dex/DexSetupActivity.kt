@@ -819,6 +819,12 @@ open class DexSetupActivity : Activity() {
         }
         ui.help(usbAudioChoice.row, "Send audio over USB (CarLife)") { usbAudioHelp }
         usbAudioStatus = ui.text(audioSettings, "", 13f)
+        val navigationVoice = ui.toggle(audioSettings, "Navigation voice on the car's guidance channel", prefs.separateNavigationVoice) {
+            prefs.separateNavigationVoice = it
+        }
+        ui.help(navigationVoice.row, "Navigation voice on the car's guidance channel") {
+            "Experimental. Navigation prompts are sent as guidance, so the car can lower music while they play, instead of being mixed into music. Takes effect the next time audio starts. Not yet validated on head units; turn it off if prompts are missing."
+        }
         ui.button(audioSettings, "Audio synchronization") { showReceiverAudioTiming() }
         autoMusicChoice = ui.toggle(audioSettings, "Automatically resume music on connection", prefs.autoMusicPlayback) {
             prefs.autoMusicPlayback = it
