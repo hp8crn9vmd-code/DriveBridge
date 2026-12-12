@@ -1,5 +1,7 @@
 package com.headswap.desk.aa
 
+import java.util.Locale
+
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -582,10 +584,10 @@ class AaTranscoder(
         lastGated = gatedNow
         val queueNote = if (threaded) ", max feed queue ${queue.resetMaxPending()}" else ""
         if (directSurface) return "Surface: single encode over %.1f s, encoder output %d (%.1f fps), GL repeats %d, held by fps gate %d, dropped %d; output frame age %.1f ms"
-            .format(sec, outN, outN / sec, repeats, gatedWin, drop, encMs) +
+            .format(Locale.ROOT, sec, outN, outN / sec, repeats, gatedWin, drop, encMs) +
             "; sourcePTS fallback=${r?.sourceTimeFallbacks ?: 0} rejected=${r?.sourceTimeRejected ?: 0} monotonic=${r?.sourceTimeClamps ?: 0}"
         return ("transcode over %.1f s: AA input %d, decoded %d, encoder output %d (%.1f fps), repeats (GL redraws) %d, held by fps gate %d, dropped %d; latency decoder %.1f ms + encoder %.1f ms = %.1f ms"
-            .format(sec, inN, dec, outN, outN / sec, repeats, gatedWin, drop, decMs, encMs, decMs + encMs)) + queueNote
+            .format(Locale.ROOT, sec, inN, dec, outN, outN / sec, repeats, gatedWin, drop, decMs, encMs, decMs + encMs)) + queueNote
     }
 
     @Synchronized

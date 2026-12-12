@@ -2883,3 +2883,34 @@ The owner delegated the four open items of EV-246. Recorded in [DB-P14_DISTRIBUT
 - DriveDeck companion: keep the user-initiated flow, never bundle a payload; `NOTICE.txt` now discloses that DriveDeck is third-party and not under DriveBridge's license. Risk decision, not legal clearance; removed if its author objects.
 - Published SHA256SUMS.txt files are not modified; new assets carry THIRD-PARTY-SOURCE-SHA256SUMS.txt.
 - DB-P14 stays IN_PROGRESS.
+
+## EV-248 — DB-P02: owner field log review and diagnostic number locale fix (2026-12-12)
+
+The owner shared a field log from 2026-12-08: DriveBridge 0.6.20 (code 63), Android 14 phone, Honda head unit over USB CarLife. The raw log is not stored in the repository.
+
+**Observed in the log (0.6.20, older than every current release):**
+- First USB session ended after 0.6 s with an accessory read I/O error, then a physical USB detach; after the user stopped and restarted, a session ran about 10 minutes.
+- Video reached the head unit throughout; CarLife output 16 to 29.5 fps against a 30 fps target, lowest in the first three minutes and at the end.
+- Touch input worked: all input reports show 0 errors.
+- Media audio was dropped 86 times because the head unit stayed on its own audio source. That is head-unit source selection, not a stream failure.
+- Every decimal number in diagnostic lines was written in Arabic-Indic digits.
+
+**Fixed.** Kotlin `String.format` uses the phone's default locale. 15 diagnostic format calls in `AaBridge`, `AaTranscoder`, `AaMic`, `BitratePolicy`, `TranscodeSelfCheck` and `CarLifeSession` now use `Locale.ROOT`, so logs keep ASCII digits on Arabic and other locales. Hex and hash formatting was already unaffected. The Launcher has no such calls.
+
+**Evidence.** New `DiagnosticNumberLocaleTest` (2 tests, default locale ar-EG). Host unit tests 1,551, 0 failures; `assembleDebug` OK.
+
+**Limitations.** The I/O error at first connect and the frame rate below 30 fps were not reproduced; one log on an old version is not enough to locate a cause. A log from the current build on the same phone and car is needed.
+
+## EV-249 — DB-P14: owner field log, DriveBridge 0.6.24 on Xiaomi Android 16 (2026-12-12)
+
+The owner shared a log from DriveBridge 0.6.24 (code 67) on a Xiaomi phone with Android 16, connected over USB to a CarLife head-unit emulator (not the vehicle). About 6 minutes, four sessions. The raw log is not stored in the repository.
+
+- Activation: phase CHECKING then READY within 20 ms, using the existing grant. This is the first observation of READY on the Xiaomi Android 16 phone with a release build. A fresh pairing on that phone was not part of this log.
+- Desktop: 800x1168 Android Desktop projected; first frame about 1.2 s after the accessory opened.
+- Touch: every input report shows 0 errors.
+- USB link: twice the accessory read failed with an I/O error immediately followed by a physical USB detach broadcast, after 4 s and 47 s. The app reconnected both times; the second gap was 22 s, longer than the 8 s grace, so the desktop was restarted. The detach broadcast points to the cable, port or emulator host, but this log alone does not prove it.
+- Video: CarLife output 18 to 24.5 fps against 30 fps; in the sampled windows about half the encoded frames are repeats of an unchanged screen (100 ms repeat), so the figure is not a measured frame loss. Not a performance claim.
+- Audio: no non-silent media during the log.
+- Diagnostic digits were Arabic-Indic again; fixed in EV-248.
+
+Next: the same check with the vehicle head unit, and a fresh pairing on the Xiaomi phone. DB-P14 stays IN_PROGRESS.
