@@ -2495,3 +2495,18 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** Not run. Consent, rendering on the owned display and click placement are unverified.
 
 **Status.** DB-P10 is IN_PROGRESS.
+
+## EV-227 — DB-P10: finer widget resize (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #34](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/34) (EV-226) was merged as `b34455b`. [Launcher PR #35](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/35) (branch `feat/db-p10-finer-resize`, commit `fb82005`, open) implements preflight step 6:
+- Each widget stores a span: 1, 2 or 3 columns, or full row. Layout format `v6`; `v5` wide migrates to full row and compact to 1 column.
+- The grid has 1 column below 640 dp, 2 from 640 dp and 3 from 960 dp. Spans are clamped to the grid.
+- The editor cycles 1 → 2 → full row and skips sizes the current width cannot show.
+
+**Evidence.** 3 new `WidgetLayoutTest` tests (no overlap or overflow across widths and span pairs, size cycling, migration and invalid-span fallback); local launcher unit tests 218/0 and `assembleDebug`.
+
+**Limitations.** Not run on a receiver; deferred to the release-candidate batch.
+
+**Status.** DB-P10 is IN_PROGRESS.
