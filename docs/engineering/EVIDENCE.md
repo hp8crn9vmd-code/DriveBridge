@@ -2601,3 +2601,25 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** Not run on a device. No low-power or thermal input is available to the launcher today.
 
 **Status.** DB-P11 is IN_PROGRESS.
+
+## EV-233 — DB-P08: VOICE_MIC owner decision (2026-12-12)
+
+**Owner decision.** The owner asked for the best and strongest option for the open `VOICE_MIC=0` question (EV-207). Decided:
+- The Baidu reference governs: `0` is the head unit microphone (the default), `1` the phone microphone, `2` no voice support.
+- The plan's "VOICE_MIC=0" names the no-voice case, which is `2` on the wire.
+
+**Change.** This branch (`feat/db-p08-voice-mic-decision`):
+- `0` and an absent key keep the head unit microphone. No behavior change.
+- `1`: auto mode opens the phone microphone at once instead of waiting 2 s for head unit audio. Car mode keeps the user's explicit head unit choice.
+- `2`: unchanged (EV-207).
+
+**Why.**
+- Reading `0` as "no microphone" would disable the head unit microphone on every receiver that uses the default value.
+- Honoring `1` removes a 2 s delay.
+- Auto mode still falls back to the phone microphone when head unit audio does not arrive.
+
+**Evidence.** `AaMicTest`: 31 tests, 2 new (`voiceMicZeroKeepsTheHeadUnitMicrophone`, `voiceMicOneUsesThePhoneMicrophoneAtOnceInAutoMode`). Local host unit tests: 1,539 tests, 0 failures.
+
+**Limitations.** No receiver that advertises `1` or `2` has been observed. Receiver validation is open.
+
+**Status.** DB-P08 is IN_PROGRESS.

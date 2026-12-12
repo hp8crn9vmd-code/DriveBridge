@@ -528,6 +528,7 @@ class AaBridgeCore(
         nowMs = clockMs,
         nowUs = clockUs,
         huVoiceUnsupported = { AaMicRouter.huVoiceUnsupported(huVoiceMic) },
+        huPrefersPhone = { AaMicRouter.huPrefersPhone(huVoiceMic) },
     )
 
     override fun onMicOpen(): Boolean = mic.open()
@@ -796,6 +797,8 @@ class AaBridgeCore(
         huVoiceMic = voiceMic
         if (AaMicRouter.huVoiceUnsupported(voiceMic))
             log("BRIDGE HU: VOICE_MIC=$voiceMic (no voice support): head unit recording will not be requested", true)
+        else if (AaMicRouter.huPrefersPhone(voiceMic))
+            log("BRIDGE HU: VOICE_MIC=$voiceMic (phone microphone): auto mode uses the phone microphone", true)
         if (audioTransmissionMode == CarlifeAudio.AUDIO_MODE_BT) {
             btAudio = true
             log("BRIDGE !!!!!! HU: AUDIO_TRANSMISSION_MODE=1 (Bluetooth audio). NOT sending USB audio, AA audio remains on phone (MEDIA/SPEECH sinks not advertised)", true)

@@ -221,6 +221,12 @@ class AaMicRouter(
      * imply microphone transport the receiver has declined.
      */
     private val huVoiceUnsupported: () -> Boolean = { false },
+    /**
+     * DB-P08 owner decision (2026-12-12): VOICE_MIC=1 means the head unit asks for the phone
+     * microphone. Auto mode then opens the phone microphone at once instead of waiting
+     * HU_TIMEOUT_MS for head unit audio. Car mode keeps the user's explicit head unit choice.
+     */
+    private val huPrefersPhone: () -> Boolean = { false },
 ) {
     enum class State { IDLE, HU_WAIT, HU, PHONE }
 
@@ -289,6 +295,7 @@ class AaMicRouter(
                     return true
                 }
                 MicMode.AUTO -> {
+                    if (!declined && huPrefersPhone()) return startPhoneLocked("auto: head unit asks for the phone microphone")
                     if (link && !declined && requestHuLocked()) return true
                     return startPhoneLocked(if (declined) "auto: head unit advertises no voice support"
                         else "auto: head unit unavailable")
@@ -444,8 +451,15 @@ class AaMicRouter(
     companion object {
         const val HU_TIMEOUT_MS = 2000L
 
-        /** Baidu FeatureConfigManager micStatus: 0 head unit microphone (default), 1 phone microphone, 2 no voice support. */
+        /**
+         * Baidu FeatureConfigManager micStatus: 0 head unit microphone (default), 1 phone microphone, 2 no voice support.
+         * Owner decision (2026-12-12): this reference governs; the plan's "VOICE_MIC=0" names the no-voice case,
+         * which is 2 on the wire. 0 keeps the head unit microphone.
+         */
         const val VOICE_MIC_UNSUPPORTED = 2
+        const val VOICE_MIC_PHONE = 1
+
+        fun huPrefersPhone(voiceMic: Int?): Boolean = voiceMic == VOICE_MIC_PHONE
 
         /** Only the explicit "no voice support" value declines; an absent key or other values keep the mode's behaviour. */
         fun huVoiceUnsupported(voiceMic: Int?): Boolean = voiceMic == VOICE_MIC_UNSUPPORTED
