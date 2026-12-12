@@ -2432,3 +2432,19 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** A text snapshot, not a scaled image. No runtime run.
 
 **Status.** DB-P10 is IN_PROGRESS. Next: presets.
+
+## EV-223 — DB-P10: named widget layout presets (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #30](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/30) (EV-222) was merged as `434ae2b`. [Launcher PR #31](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/31) (branch `feat/db-p10-presets`, commit `97f1f31`, open) adds `WidgetPresets`:
+- Four fixed names (Day, Night, Trip, Commute), each with its own saved layout, in a versioned form.
+- The active layout stays in the existing preference.
+- Switching keeps the layout being left; a never-saved preset starts from the current layout.
+- A one-tap "Layout" pill on the car home and in the phone settings.
+
+**Evidence.** `WidgetPresetsTest` 4 tests; local launcher unit tests 207/0 and `assembleDebug`.
+
+**Limitations.** No automatic switching. No runtime run.
+
+**Status.** DB-P10 is IN_PROGRESS. Next: phone connectivity.
