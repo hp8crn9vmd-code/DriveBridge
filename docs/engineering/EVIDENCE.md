@@ -2872,3 +2872,14 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 - Open, need owner decisions: SPAKE2-Java (GPL-3.0) source availability beyond the upstream link; a release-level host NOTICE file; exact Kotlin stdlib version in the host notice; licensing of the DriveDeck companion re-signing flow.
 - Checked: no AA head-unit certificates in the host APK, by design of this fork; no key or companion payload in release assets.
 - Engineering review, not legal advice. DB-P14 stays IN_PROGRESS.
+
+## EV-247 — DB-P14: owner-delegated distribution decisions (2026-12-12)
+
+The owner delegated the four open items of EV-246. Recorded in [DB-P14_DISTRIBUTION_REVIEW.md](DB-P14_DISTRIBUTION_REVIEW.md).
+
+- SPAKE2-Java 1.1.1 (GPL-3.0): new `tools/release/third-party-gpl-source.sh` builds the exact source from tag commit 809ad7a (tree 6c7ed2a checked); `spake2-java-1.1.1-source.zip` SHA-256 0322e58a4a15e2854badbbb4e73109eec30ad12357972647be910fadcca87666, identical across two local runs. To be attached to v0.6.23 and v0.6.24 and required for future host releases.
+- Host `NOTICE.txt` to be attached as a release asset to v0.6.23 and v0.6.24 and required for future releases.
+- Kotlin version item withdrawn: the notice already names 2.4.20.
+- DriveDeck companion: keep the user-initiated flow, never bundle a payload; `NOTICE.txt` now discloses that DriveDeck is third-party and not under DriveBridge's license. Risk decision, not legal clearance; removed if its author objects.
+- Published SHA256SUMS.txt files are not modified; new assets carry THIRD-PARTY-SOURCE-SHA256SUMS.txt.
+- DB-P14 stays IN_PROGRESS.

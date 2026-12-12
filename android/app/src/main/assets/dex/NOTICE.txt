@@ -90,3 +90,14 @@ Project license reference: https://github.com/androidx/androidx/blob/21b5cef228d
 See ANDROIDX-LICENSE.txt. This reference is a project-level license, not the twelve exact historical release revisions.
 
 DriveBridge project GPLv3: ../licenses/DRIVEBRIDGE-LICENSE.txt.
+
+DriveDeck companion (ru.drivedeck.headswap):
+DriveDeck is third-party software by its own author. It is not open source and is
+not covered by DriveBridge's GPL-3.0 license. DriveBridge does not bundle or publish
+any DriveDeck APK. On the user's request only, the app downloads the pinned HeadSwap
+Desktop adaptation from its upstream release and applies a published signature patch
+on the phone so the two apps can communicate. All rights in DriveDeck remain with its
+author.
+
+GPL-3.0 corresponding source for SPAKE2-Java 1.1.1 is attached to DriveBridge
+releases as spake2-java-1.1.1-source.zip (see THIRD-PARTY-SOURCE-SHA256SUMS.txt).
