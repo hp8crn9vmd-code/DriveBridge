@@ -119,7 +119,12 @@ jobs:
           import os, re
           from pathlib import Path
           def certs(path):
-              values = re.findall(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*
+              values = re.findall(r'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})\s*$', Path(path).read_text(), re.M)
+              assert values, path
+              return sorted(set(v.lower() for v in values))
+          assert certs(Path(os.environ['RUNNER_TEMP'])/'previous-signature.txt') == certs('release-assets/APK-SIGNATURE.txt')
+          print('VERIFIED: prior and candidate signer certificates match')
+          PY
           curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
           mkdir -p "$RUNNER_TEMP/verified-companion"
           python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.23.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
@@ -146,41 +151,6 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > release-assets/SOURCE-COMMIT.txt
           printf '%s\n' 'CANDIDATE ONLY: runtime and paired integration deferred under EV-234; no automatic publication.' > release-assets/RELEASE-STATUS.txt
           git archive --format=zip --prefix=DriveBridge-0.6.23/ -o release-assets/DriveBridge-0.6.23-source.zip "$GITHUB_SHA"
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
-      - uses: actions/upload-artifact@v4
-        with:
-          name: DriveBridge-0.6.23-release
-          path: release-assets/
-          if-no-files-found: error
-, Path(path).read_text(), re.M)
-              assert values, path
-              return sorted(set(v.lower() for v in values))
-          assert certs(Path(os.environ['RUNNER_TEMP'])/'previous-signature.txt') == certs('release-assets/APK-SIGNATURE.txt')
-          print('VERIFIED: prior and candidate signer certificates match')
-          PY
-          curl -fLsS --retry 3 -o "$RUNNER_TEMP/companion-upstream.apk" https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
-          mkdir -p "$RUNNER_TEMP/verified-companion"
-          python3 tools/drivedeck-companion/resign_verified.py --input "$RUNNER_TEMP/companion-upstream.apk" --output "$RUNNER_TEMP/verified-companion/DriveDeck-DriveBridge-0.6.9-code334.apk" --host release-assets/DriveBridge-0.6.23.apk --keystore "$KEY_DIR/drivebridge-release.jks" --apksigner "$APKSIGNER" --aapt "$AAPT" > release-assets/COMPANION-VERIFICATION.json
-          cat release-assets/COMPANION-VERIFICATION.json
-          cp tools/drivedeck-companion/resign_verified.py release-assets/
-          cp docs/CHANGES-0.6.23.md release-assets/RELEASE_NOTES.md
-          cp docs/FUNCTIONAL-LOCALIZATION-REVIEW.md release-assets/
-          python3 - <<'PY'
-          import pathlib, xml.etree.ElementTree as ET, json, os
-          modules={}
-          for name,rootdir in [('app','android/app'),('desktop-panel-sdk','sdk/desktop-panel-v1')]:
-              files=list(pathlib.Path(rootdir,'build/test-results/testDebugUnitTest').glob('TEST-*.xml'))
-              assert files, 'Missing test report: '+name
-              totals=dict(tests=0,failures=0,errors=0,skipped=0)
-              for f in files:
-                  root=ET.parse(f).getroot()
-                  for k in totals: totals[k]+=int(root.get(k,'0'))
-              assert totals['tests']>0 and totals['failures']==0 and totals['errors']==0, (name,totals)
-              modules[name]=totals
-          totals=dict(modules=modules,commit=os.environ['GITHUB_SHA'],baseCommit='e2e414c20ed636eed58351b642404c981ed00b26',combinedRuntimeRun=48058500257,signing='production release',activationCompatibility=True,debuggable=True,dependencyVerification='strict',status='REVIEW_CANDIDATE')
-          pathlib.Path('release-assets/verification.json').write_text(json.dumps(totals,indent=2)+'\n')
-          print(json.dumps(totals))
-          PY
           (cd release-assets && sha256sum * > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
