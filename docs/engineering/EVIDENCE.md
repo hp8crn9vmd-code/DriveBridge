@@ -2402,3 +2402,19 @@ Recorded here as the canonical ledger; no host code changes.
 - Two-column resize only.
 
 **Status.** DB-P10 is IN_PROGRESS. Next: step 1, the safe editing context.
+
+## EV-221 — DB-P10: safe editing context (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #27](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/27) (EV-220) was merged as `ea35b44`. [Launcher PR #28](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/28) (branch `feat/db-p10-safe-editing`, commit `e51c39a`, open) adds `EditingContext`:
+- Driving state is UNKNOWN, since no source exists, and is never treated as verified parked.
+- The car-screen widget editor asks for the driver's "Vehicle is parked" statement every time, stating that movement cannot be detected.
+- The phone settings screen offers the editor without the gate, previewing the last measured car-screen width.
+- VERIFIED_PARKED and MOVING are reserved for a future verified source.
+
+**Evidence.** `EditingContextTest` 3 tests; local launcher unit tests 199/0 and `assembleDebug`.
+
+**Limitations.** The confirmation is the driver's statement, not a verified state. No runtime run.
+
+**Status.** DB-P10 is IN_PROGRESS. Next: the real preview.
