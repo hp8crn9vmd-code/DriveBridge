@@ -2418,3 +2418,17 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** The confirmation is the driver's statement, not a verified state. No runtime run.
 
 **Status.** DB-P10 is IN_PROGRESS. Next: the real preview.
+
+## EV-222 — DB-P10: real editor preview (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #29](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/29) (EV-221) was merged as `15e2cb6`. [Launcher PR #30](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/30) (branch `feat/db-p10-real-preview`, commit `94341f5`, open) makes editor preview tiles show each widget's live content, read from the same views, with no sample data:
+- Car-screen editor: clock, apps, favorites, weather, music and connection.
+- Phone editor: time, apps and favorites. Car-only data shows the name only.
+
+**Evidence.** `WidgetPreviewTextTest` 4 tests; local launcher unit tests 203/0 and `assembleDebug`.
+
+**Limitations.** A text snapshot, not a scaled image. No runtime run.
+
+**Status.** DB-P10 is IN_PROGRESS. Next: presets.
