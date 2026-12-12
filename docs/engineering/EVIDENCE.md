@@ -2914,3 +2914,19 @@ The owner shared a log from DriveBridge 0.6.24 (code 67) on a Xiaomi phone with 
 - Diagnostic digits were Arabic-Indic again; fixed in EV-248.
 
 Next: the same check with the vehicle head unit, and a fresh pairing on the Xiaomi phone. DB-P14 stays IN_PROGRESS.
+
+## EV-250 — DB-P14: owner field report, apps do not open on the desktop (0.6.25) (2026-12-12)
+
+The owner reported that apps do not open on the projected Android Desktop, with the on-screen message "Could not open “DriveBridge Launcher” on the desktop". Phone: Xiaomi, Android 16, DriveBridge 0.6.25; head unit: CarLife HU emulator. The raw log and photo are not stored in the repository.
+
+**From the log.**
+- The desktop starts and projects at 800x1168; touch reports show 0 errors.
+- The app start failure itself is not in the log: `DesktopAppPane` wrote the reason only to Android logcat, so the cause cannot be determined from the field log.
+- Three USB sessions ended with an accessory read I/O error followed by a USB detach, and one "stream desynchronized" header error from the emulator. Same pattern as EV-249.
+- Diagnostic digits are now ASCII, confirming EV-248 on the device.
+
+**Changed.** Every desktop app start failure is now written to the app log with the start route (component, panel, dashboard, shell, notification), the package and the error type and message; placement timeouts are logged too. No behavior change.
+
+**Evidence.** Host unit tests 1,551, 0 failures; `assembleDebug` OK.
+
+**Open.** Root cause unknown until a log from a build with this change. One candidate, not confirmed: Android refusing an app-UID start on the shell-owned child display (`isActivityStartAllowedOnDisplay`) on this phone.
