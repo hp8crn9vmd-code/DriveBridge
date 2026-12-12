@@ -2841,3 +2841,24 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 - Local checks: host main a06cbd9 and the host sync branch (versionCode 67), app unit tests 1,549 recorded, 0 failures, 0 errors, 28 skipped. Launcher sync branch: 233 tests, 0 failures; assembleDebug OK.
 - My unpublished local Launcher 0.3.0 draft (versionCode 6) was discarded because v0.2.3 already uses versionCode 6. Nothing was pushed for it.
 - Next: owner field result for v0.6.24 activation on Xiaomi, the deferred runtime batch, distribution and security review. No phase closed.
+
+## EV-244 — DB-P11: acceptance review (2026-12-12)
+
+[Launcher DB-P11_ACCEPTANCE_REVIEW.md](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/blob/main/docs/engineering/DB-P11_ACCEPTANCE_REVIEW.md), on Launcher main `d57722f`.
+
+- Code-level scope of issue #5 is complete: glass palette, Dark and Night themes, four-edge dock with six favorites, 48 dp targets, 12-hour default and numeric date, accessible controls, first-run checklist (EV-229–EV-236).
+- Met at code level: plan review, no fake settings, one intentional duplicate kept, records.
+- Partial: accessibility (no TalkBack/device pass); motion while driving (reduced motion on by default, no driving-state source).
+- Open, deferred under EV-234: portrait/landscape visual tests and UX tasks.
+- No runtime measurement exists and none is claimed. DB-P11 stays IN_PROGRESS.
+
+## EV-245 — DB-P12: acceptance review (2026-12-12)
+
+[DB-P12_ACCEPTANCE_REVIEW.md](DB-P12_ACCEPTANCE_REVIEW.md), on host main `3032892` and Launcher main `d57722f`.
+
+- Code-level scope of issue #11 is complete: screen-off and lock safety, session wake lock, deterministic reconnect model, restore wording, verified self-update, cleanup (EV-237–EV-241).
+- Found while reviewing: Launcher B12 run [48813744541](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/48813744541) completed SUCCESS on 2026-12-11 (QA head 087e51d, artifact 16540442429) but was still recorded as pending. Recorded from the run and job status; the artifact could not be downloaded from this session, so its CSV was not re-checked here. It is emulator projection recovery on an earlier host build with a QA patch, not physical USB reconnection.
+- Partial: 50 reconnects (unit + earlier emulator B12), lock/unlock (code review).
+- Open: interruption and restart on the current build; 2 h and 8 h soak (owner-deferred; B13 cancelled, B14 not started).
+- Met: app-internal state distinguished from restored tasks.
+- DB-P12 stays IN_PROGRESS.
