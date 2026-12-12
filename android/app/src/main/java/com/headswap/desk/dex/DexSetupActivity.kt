@@ -87,6 +87,8 @@ open class DexSetupActivity : Activity() {
     private lateinit var cancelPhoneActivationButton: Button
     private lateinit var phonePairSection: LinearLayout
     private lateinit var phonePairCode: EditText
+    private lateinit var phoneConnectSection: LinearLayout
+    private lateinit var phoneConnectPort: EditText
     private lateinit var phoneActivationHint: TextView
     private lateinit var activationRepairSection: LinearLayout
     private lateinit var activationRepairHint: TextView
@@ -620,6 +622,18 @@ open class DexSetupActivity : Activity() {
         phonePairSection = ui.group(phoneActivationSection).apply { visibility = View.GONE }
         ui.text(phonePairSection, "Android displays the code under Wireless debugging → Pair device with pairing code. Keep that window open and reply in the DriveBridge notification. To enter it here, use split screen. A Wi-Fi connection alone is not sufficient.", 13f)
         phonePairCode = field(phonePairSection, "Six-digit code", "", 1005, secret = true, legacyBusyControl = false)
+        phoneConnectSection = ui.group(phoneActivationSection).apply { visibility = View.GONE }
+        ui.text(phoneConnectSection, "Already paired but activation cannot find the phone? Close the pairing code window. On the main Wireless debugging screen, find IP address & port and enter only that port below.", 13f)
+        phoneConnectPort = field(phoneConnectSection, "Main debugging screen port", "", 1006, legacyBusyControl = false)
+        ui.button(phoneConnectSection, "Retry saved connection") {
+            if (PhonePairingService.submitConnectPort(phoneConnectPort.text.toString())) {
+                phoneConnectPort.text.clear()
+                phoneConnectPort.error = null
+                android.widget.Toast.makeText(this, "Checking saved connection", android.widget.Toast.LENGTH_SHORT).show()
+            } else {
+                phoneConnectPort.error = "Enter the main debugging port (not the pairing port) during activation."
+            }
+        }
         phoneActivationButton = ui.button(phoneActivationSection, "Activate") {
             if (PhonePairingService.replyAttempt() != null) beginPhonePair() else beginPhoneActivation()
         }
@@ -1808,6 +1822,7 @@ open class DexSetupActivity : Activity() {
         phoneReplyAttempt = nextReplyAttempt
         phonePairSection.visibility = if (phoneReplyAttempt != null) View.VISIBLE else View.GONE
         phonePairCode.isEnabled = phoneReplyAttempt != null
+        phoneConnectSection.visibility = if (PhonePairingService.canSubmitConnectPort()) View.VISIBLE else View.GONE
         val baseReady = DelegatedDesktopAccess.isReady(this)
         val attempt = PhonePairingService.snapshot
         phoneActivationButton.updateText(when {
