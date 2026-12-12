@@ -2365,3 +2365,17 @@ Recorded here as the canonical ledger; no host code changes.
 - Build Custom Workspace.
 - The paired runtime.
 - The final review.
+
+## EV-219 — DB-P09: Custom Workspace (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #25](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/25) (EV-218) was merged as `41bfe62`. [Launcher PR #26](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/26) (branch `feat/db-p09-custom-workspace`, commit `93bde60`, open) builds Custom Workspace to the EV-218 decision:
+- `SavedWorkspaces` is a bounded (6), versioned list of saved workspaces: edge, mode, apps and ratio.
+- `WorkspaceRestore` restores one observed step at a time (exit a different split, set and confirm the edge, then home, launch or reveal, catalog or pair). Each step is issued once, and a step that ends without its target fails.
+- The dock menu offers "Workspaces" and "Save this workspace".
+- A restore is bounded to 45 s, owned by one session and superseded by deliberate dock actions.
+
+**Evidence.** `SavedWorkspacesTest` (4 tests) and `WorkspaceRestoreTest` (9 scenarios); local launcher unit tests 196/0 and `assembleDebug`. No runtime evidence; it belongs to the release-candidate batch.
+
+**Status.** All six modes now exist in code. DB-P09 stays IN_PROGRESS. Open: the paired runtime and the final acceptance review.
