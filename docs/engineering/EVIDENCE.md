@@ -2670,6 +2670,45 @@ The owner deferred the runtime test batch until after the first stable release a
 
 **Status.** No phase status changes: DB-P02 to DB-P13 stay IN_PROGRESS.
 
+## EV-235 — DB-P11: Dark and Night themes (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #40](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/40) (EV-232) was merged as `cb655d9`. [Launcher PR #41](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/41) (branch `feat/db-p11-themes`, commit `8f1a6cd`, open) implements preflight step 4.
+
+**Themes.** Two fixed palettes:
+- "Dark": the default, unchanged.
+- "Night (dimmer)": a dimmer variant for night driving.
+
+There is no free color choice. All drawn colors, gradients and window bars follow the active palette, and the car screen redraws when the theme changes.
+
+**Evidence.**
+- `PaletteTest` (4 tests):
+  - Dark matches `colors.xml`;
+  - every palette keeps text at 4.5:1 or more on every surface and gradient stop (lowest Night pair 5.3:1).
+- Local launcher unit tests: 230 tests, 0 failures; `assembleDebug` passes.
+
+**Limitations.** Not run on a device (EV-234 exception). No automatic switch by time of day.
+
+**Status.** DB-P11 is IN_PROGRESS.
+
+## EV-236 — DB-P11: daily stable-update check (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #42](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/42) (branch `feat/db-p11-update-check`, commit `a86bb1c`, open, stacked on PR #41) implements preflight step 5, which the owner approved with DB-P11.
+
+**What it does.**
+- When the car screen starts, it checks the official stable release metadata at most once every 24 h.
+- A newer version is announced once per version.
+- Download, verification and installation stay user-started on the phone and confirmed in the Android installer. Nothing installs silently.
+- A phone setting, on by default, turns the daily check off.
+
+**Evidence.** `UpdateScheduleTest` (3 tests); local launcher unit tests 233 tests, 0 failures; `assembleDebug` passes.
+
+**Limitations.** Not run on a device (EV-234 exception).
+
+**Status.** DB-P11 code steps 1–5 are implemented. DB-P11 is IN_PROGRESS: runtime visual tests and the acceptance review remain.
 ## EV-237 — DB-P12: power and recovery preflight (2026-12-12)
 
 Branch `docs/db-p12-preflight`. Adds [DB-P12_POWER_RECOVERY_PREFLIGHT.md](DB-P12_POWER_RECOVERY_PREFLIGHT.md), covering the issue #11 and plan section 08 scope and an inventory against main.
