@@ -2223,3 +2223,20 @@ Local strict build with the CI task list: SUCCESS. App unit tests: 1537, 0 failu
 - Only with the off-by-default separation.
 - Receiver-side ducking of the TTS channel is not observable from the phone.
 - No measured values.
+
+## EV-213 — DB-P08: interim review update (2026-12-12)
+
+Branch `docs/db-p08-interim-review-2` from main 697bc7b (PR 72 merged, EV-212). Documentation only.
+
+**What was added.** An "Interim review update" section in `DB-P08_AUDIO_CALLS_PREFLIGHT.md`. It records the changes since EV-208, from EV-209 to EV-212:
+- opt-in navigation voice separation;
+- two call-state defects fixed, so call state is now monitored and reported only by opt-in;
+- opt-in Telecom call controls and a car-screen overlay;
+- the focus analysis and ducking measurement.
+
+**Status.** None of EV-209 to EV-212 has run on an emulator, device or receiver. DB-P08 stays IN_PROGRESS.
+
+**Remaining open items**
+- The `VOICE_MIC=0` owner decision.
+- The release-candidate batch.
+- Receiver validation.
