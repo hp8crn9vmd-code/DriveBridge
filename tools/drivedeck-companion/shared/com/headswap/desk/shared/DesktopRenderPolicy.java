@@ -6,7 +6,10 @@ public final class DesktopRenderPolicy {
 
     /** Buffer width, buffer height and Android logical density for an already resolved selection. */
     public static int[] geometry(int width, int height, int parentDpi, boolean correctThisPackage) {
-        if (width <= 0 || height <= 0 || width > 1920 || height > 1080 || parentDpi < 96 || parentDpi > 640) {
+        // Either orientation: the desktop may be landscape (up to 1920x1080) or portrait (up to 1080x1920).
+        int longSide = Math.max(width, height);
+        int shortSide = Math.min(width, height);
+        if (width <= 0 || height <= 0 || longSide > 1920 || shortSide > 1080 || parentDpi < 96 || parentDpi > 640) {
             throw new IllegalArgumentException("Invalid desktop window dimensions or DPI");
         }
         int w = Math.max(128, width);
