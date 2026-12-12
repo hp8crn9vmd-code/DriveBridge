@@ -2448,3 +2448,19 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** No automatic switching. No runtime run.
 
 **Status.** DB-P10 is IN_PROGRESS. Next: phone connectivity.
+
+## EV-224 — DB-P10: phone network in the connectivity widget (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #31](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/31) (EV-223) was merged as `f0883bd`. [Launcher PR #32](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/32) (branch `feat/db-p10-phone-network`, commit `4305865`, open):
+- The connectivity widget now shows the phone's default network class (none, Wi-Fi, mobile data, Ethernet, other) and Android's internet validation.
+- It holds no SSID, operator, address or identifier.
+- The callback runs only while the launcher is started.
+- Adds the normal `ACCESS_NETWORK_STATE` permission.
+
+**Evidence.** `PhoneNetworkTest` 4 tests; local launcher unit tests 211/0 and `assembleDebug`.
+
+**Limitations.** Validation is not a speed measurement. No runtime run.
+
+**Status.** DB-P10 is IN_PROGRESS. Next: the AppWidget hosting investigation.
