@@ -2579,3 +2579,25 @@ Recorded here as the canonical ledger; no host code changes.
 **Limitations.** No TalkBack or Switch Access run and no visual check; both are in the release-candidate batch. Type size at projection density is not reviewed.
 
 **Status.** DB-P11 is IN_PROGRESS.
+
+## EV-231 — DB-P11: reduced motion (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #38](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/38) (EV-230) was merged as `8e90ab8`. [Launcher PR #39](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/39) (branch `feat/db-p11-reduced-motion`, commit `4b5dcf8`, open) implements preflight step 2.
+
+**How motion is decided (`core/MotionPolicy`).**
+- Android's "Remove animations" always reduces motion.
+- A verified moving state always reduces motion; nothing produces it today.
+- Otherwise the new "Reduce motion" setting decides. It is on by default.
+- Unknown driving state is never treated as parked.
+
+**What reduced motion removes.** The launcher's only own motion, the press-scale feedback on icons. The decision is re-applied on resume and when the setting changes.
+
+**Kept.** Ripple highlights and system animations, which follow Android's animation scale.
+
+**Evidence.** `MotionPolicyTest` (3 tests); local launcher unit tests 223/0 and `assembleDebug`.
+
+**Limitations.** Not run on a device. No low-power or thermal input is available to the launcher today.
+
+**Status.** DB-P11 is IN_PROGRESS.
