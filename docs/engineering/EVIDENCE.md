@@ -2900,3 +2900,17 @@ The owner shared a field log from 2026-12-08: DriveBridge 0.6.20 (code 63), Andr
 **Evidence.** New `DiagnosticNumberLocaleTest` (2 tests, default locale ar-EG). Host unit tests 1,551, 0 failures; `assembleDebug` OK.
 
 **Limitations.** The I/O error at first connect and the frame rate below 30 fps were not reproduced; one log on an old version is not enough to locate a cause. A log from the current build on the same phone and car is needed.
+
+## EV-249 — DB-P14: owner field log, DriveBridge 0.6.24 on Xiaomi Android 16 (2026-12-12)
+
+The owner shared a log from DriveBridge 0.6.24 (code 67) on a Xiaomi phone with Android 16, connected over USB to a CarLife head-unit emulator (not the vehicle). About 6 minutes, four sessions. The raw log is not stored in the repository.
+
+- Activation: phase CHECKING then READY within 20 ms, using the existing grant. This is the first observation of READY on the Xiaomi Android 16 phone with a release build. A fresh pairing on that phone was not part of this log.
+- Desktop: 800x1168 Android Desktop projected; first frame about 1.2 s after the accessory opened.
+- Touch: every input report shows 0 errors.
+- USB link: twice the accessory read failed with an I/O error immediately followed by a physical USB detach broadcast, after 4 s and 47 s. The app reconnected both times; the second gap was 22 s, longer than the 8 s grace, so the desktop was restarted. The detach broadcast points to the cable, port or emulator host, but this log alone does not prove it.
+- Video: CarLife output 18 to 24.5 fps against 30 fps; in the sampled windows about half the encoded frames are repeats of an unchanged screen (100 ms repeat), so the figure is not a measured frame loss. Not a performance claim.
+- Audio: no non-silent media during the log.
+- Diagnostic digits were Arabic-Indic again; fixed in EV-248.
+
+Next: the same check with the vehicle head unit, and a fresh pairing on the Xiaomi phone. DB-P14 stays IN_PROGRESS.
