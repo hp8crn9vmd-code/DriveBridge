@@ -31,4 +31,29 @@ This is a deferral, not a waiver. Master plan section 16 still requires paired i
 
 Device and vehicle validation remain separate gates.
 
+## Owner decision — scoped release exception for runtime tests (2026-12-12, EV-234)
+
+The owner deferred the runtime test batch until after the first stable release and approved DB-P11, DB-P12 and DB-P14 on that basis. This is the explicitly scoped exception that master plan section 16 allows. It is recorded here.
+
+Scope of the exception (the first official APK only):
+- The release may ship without:
+  - the emulator runtime batch above;
+  - paired integration runs;
+  - device and vehicle validation;
+  - DB-P13 competitive testing.
+- The release notes must state plainly that the build is not runtime-verified. No performance, compatibility or competitive claim may be made.
+
+Still required before that APK (not waived):
+- Exact builds of both repositories.
+- All unit tests pass and CI is green.
+- Security review.
+- License and notice obligations.
+- Unchanged package and signing identity.
+- A retained rollback release.
+- Recorded release evidence.
+
+Phase status: DB-P02 to DB-P13 stay IN_PROGRESS. None is marked DONE without its runtime evidence. The deferred runtime batch is the first work after the release.
+
+Recommendation recorded, not required: one short emulator smoke run (connect, open an app, dock) before the release.
+
 Host owns connection, protocol, display, video, input, audio, application placement, resources, power and recovery.
