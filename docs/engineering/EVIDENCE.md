@@ -2819,3 +2819,16 @@ Preflight step 4. Branch `feat/db-p12-verified-self-update`.
 **Limitations.** Not run on a device (EV-234).
 
 **Status.** DB-P12 code steps 1–4 are done. DB-P12 is IN_PROGRESS: the runtime items and the acceptance review remain.
+
+## EV-243 — DB-P14: published releases reconciled with main (2026-12-12)
+
+- Published, all under owner exception EV-234 and not runtime-verified:
+  - DriveBridge [v0.6.23](https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/v0.6.23), stable, versionCode 66, source 7378f4b, APK SHA-256 268f9eccec8f8d9945b41e734999ca909e81cf29e9483343f402ae2f5882d13d, publish run [48948578539](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48948578539). Candidate evidence: EV-242 (PR #102).
+  - DriveBridge [v0.6.24](https://github.com/hp8crn9vmd-code/DriveBridge/releases/tag/v0.6.24), field-test prerelease, versionCode 67, post-pairing ADB recovery (PR #103), APK SHA-256 e3f28edd810b3ea10360038895f34924017abcbcf40e8cea793b78500d0e77e6, publish run [48952423465](https://github.com/hp8crn9vmd-code/DriveBridge/actions/runs/48952423465). The reported Xiaomi Android 16 activation problem stays open until an activation reaches READY on that device.
+  - Launcher [v0.2.3](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/releases/tag/v0.2.3), stable, versionCode 6, source 254201d, APK SHA-256 055b2ada45f1b4c64b7d5a7784eea8dbec2427c99363a86143f6a6a9e7dbdc2c, publish run [48946897516](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/actions/runs/48946897516).
+- Problem found: both main branches still declared the older versions (host versionCode 63, Launcher 5), so a build from main would be a downgrade, and the release branches were not part of main's history.
+- Fix: release-candidate/0.6.24 merged into host main and publish/0.2.3 into Launcher main, without changing the published artifacts. Their workflows trigger only on their own release branches.
+- Self-update compatibility: the v0.6.23 SHA256SUMS.txt uses the `<sha256>  <name>` format that SelfUpdatePolicy (EV-241) parses, and the APK name is DriveBridge-0.6.23.apk. Static check only; the in-app upgrade was not executed.
+- Local checks: host main a06cbd9 and the host sync branch (versionCode 67), app unit tests 1,549 recorded, 0 failures, 0 errors, 28 skipped. Launcher sync branch: 233 tests, 0 failures; assembleDebug OK.
+- My unpublished local Launcher 0.3.0 draft (versionCode 6) was discarded because v0.2.3 already uses versionCode 6. Nothing was pushed for it.
+- Next: owner field result for v0.6.24 activation on Xiaomi, the deferred runtime batch, distribution and security review. No phase closed.
