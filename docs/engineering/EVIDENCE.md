@@ -2338,3 +2338,30 @@ Recorded here as the canonical ledger; no host code changes.
 **Evidence.** Two new `CatalogResizeGateTest` cases; local launcher unit tests 181/0 and `assembleDebug`. No TalkBack, keyboard or font-scale run was made; it belongs to the release-candidate batch.
 
 **Status.** DB-P09 stays IN_PROGRESS.
+
+## EV-218 — DB-P09: delegated decisions, divider band and in-place split resize (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #24](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/24) (EV-217) was merged as `05f5e67`.
+
+**Delegated decisions.** On 2026-12-12 the owner delegated the open DB-P09 questions with the instruction to choose the best user experience. [Launcher PR #25](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/25) (branch `feat/db-p09-owner-decisions`, commit `a0eab4e`, open) records:
+- Minimal is the home with no placed application.
+- Custom Workspace is a user-saved workspace (dock edge, mode, apps and ratio) restored in one action. It is still to be built.
+- App + Widgets is the music column for now.
+- The catalog divider gets a 48 dp touch band.
+- The split gets an in-place resize. A direct split drag is host-dependent: the host panes cover the content.
+
+**Code**
+- `CatalogDividerBand`: a 48 dp touch target drawn as a 24 dp strip, overlapping only the drawer padding.
+- `resizeSplit`: requests only the new layout, launches no app, confirms on the observed ratio and restores the previous ratio if the host declines.
+
+**Evidence.** Two new `CatalogDividerBandTest` cases; local launcher unit tests 183/0 and `assembleDebug`. No runtime evidence; it belongs to the release-candidate batch.
+
+**Status.** DB-P09 stays IN_PROGRESS.
+
+**Next actions**
+- Merge launcher PR #25 after CI.
+- Build Custom Workspace.
+- The paired runtime.
+- The final review.
