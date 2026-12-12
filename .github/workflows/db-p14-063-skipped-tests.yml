@@ -1,0 +1,184 @@
+name: DB-P14 v0.6.23 skipped test review
+on:
+  push:
+    branches: [audit/db-p14-063-skipped-tests]
+    paths: ['.github/workflows/db-p14-063-skipped-tests.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify unchanged production and test bodies
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin 7378f4b9076d46e66aab8dbb7646f63773ce5532
+          git diff --quiet 7378f4b9076d46e66aab8dbb7646f63773ce5532 HEAD -- . ':(exclude)android/app/src/test/java/com/headswap/desk/aa/AapTlsTest.kt' ':(exclude).github/workflows/db-p14-063-skipped-tests.yml'
+          git show '7378f4b9076d46e66aab8dbb7646f63773ce5532:android/app/src/test/java/com/headswap/desk/aa/AapTlsTest.kt' > "$RUNNER_TEMP/original-test.kt"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          marker='class AapTlsTest {'
+          original=Path(os.environ['RUNNER_TEMP'],'original-test.kt').read_text()
+          current=Path('android/app/src/test/java/com/headswap/desk/aa/AapTlsTest.kt').read_text()
+          assert original.split(marker,1)[1] == current.split(marker,1)[1]
+          PY
+      - name: Verify reviewed dependency metadata
+        run: |
+          set -euo pipefail
+          mkdir -p tls-evidence
+          git rev-parse HEAD > tls-evidence/commit.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install compile SDK
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install 'platforms;android-37.0'
+      - name: Generate ephemeral local-only TLS fixtures outside source tree
+        run: |
+          set -euo pipefail
+          umask 077
+          ROOT=$(mktemp -d "$RUNNER_TEMP/db-test-tls.XXXXXXXX")
+          echo "DB_TEST_TLS_FIXTURES=$ROOT" >> "$GITHUB_ENV"
+          for set in jvc hur; do
+            mkdir -p "$ROOT/aa/$set"
+            openssl genrsa -traditional -out "$ROOT/aa/$set/key.pem" 2048 2>/dev/null
+            openssl req -new -x509 -key "$ROOT/aa/$set/key.pem" -out "$ROOT/aa/$set/cert.pem" -days 1 -sha256 -subj "/CN=DriveBridge TEST ONLY $set"
+            openssl x509 -in "$ROOT/aa/$set/cert.pem" -noout -subject -fingerprint -sha256
+          done
+          printf '%s\n' 'Synthetic self-signed local fixtures only; no vendor keys, no production authentication or receiver compatibility claim.' > tls-evidence/scope.txt
+      - name: Run existing local TLS and protocol test classes using synthetic fixtures
+        working-directory: android
+        shell: bash
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict :app:testDebugUnitTest \
+            --tests 'com.headswap.desk.aa.AaBridgeIntegrationTest' \
+            --tests 'com.headswap.desk.aa.AaConnectorLoopTest' \
+            --tests 'com.headswap.desk.aa.AaServerCheckTest' \
+            --tests 'com.headswap.desk.aa.AapSessionTest' \
+            --tests 'com.headswap.desk.aa.AapTlsTest' \
+            --tests 'com.headswap.desk.aa.BridgeGraceIntegrationTest' 2>&1 | tee ../tls-evidence/gradle.log
+      - name: Require all six TLS test reports with no skipped cases
+        run: |
+          python3 - <<'PY'
+          import json, xml.etree.ElementTree as ET
+          from pathlib import Path
+          classes={'AaBridgeIntegrationTest':3,'AaConnectorLoopTest':3,'AaServerCheckTest':18,'AapSessionTest':9,'AapTlsTest':8,'BridgeGraceIntegrationTest':1}
+          totals={}
+          for name,n in classes.items():
+              p=Path('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.aa.'+name+'.xml')
+              root=ET.parse(p).getroot()
+              assert int(root.attrib['tests'])==n and all(int(root.attrib.get(k,0))==0 for k in ('failures','errors','skipped')), (name,root.attrib)
+              totals[name]=n
+          Path('tls-evidence/result.json').write_text(json.dumps(totals,indent=2))
+          print(json.dumps(totals))
+          PY
+      - name: Remove ephemeral fixture directory
+        if: always()
+        run: |
+          if [[ "${DB_TEST_TLS_FIXTURES:-}" == "$RUNNER_TEMP"/db-test-tls.* ]]; then rm -rf -- "$DB_TEST_TLS_FIXTURES"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p14-063-synthetic-tls-evidence
+          path: |
+            tls-evidence/
+            android/app/build/test-results/testDebugUnitTest/TEST-*.xml
+          if-no-files-found: warn
+  companion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify pinned dependency metadata and wrapper
+        run: |
+          set -euo pipefail
+          mkdir -p companion-evidence
+          git rev-parse HEAD > companion-evidence/commit.txt
+          python3 tools/qa/check-final-metadata.py android/gradle/verification-metadata.xml docs/engineering/candidates/launcher-verification-metadata.xml docs/engineering/candidates/reviewed-consistency-report.json | tee companion-evidence/metadata-gate.txt
+          echo '238e777fcddd7e34f9708186085def2abd6e08e658505b38718d79d74c21abd5  android/gradle/wrapper/gradle-wrapper.jar' | sha256sum -c -
+          grep -Fx 'distributionSha256Sum=bafd5ce9cfaea0fbccfdc8439a1ac42fbd4cd9c89dc9a988228d8a2639a58e6c' android/gradle/wrapper/gradle-wrapper.properties
+      - name: Fetch and verify existing published fixtures
+        run: |
+          set -euo pipefail
+          mkdir -p tools/.companion-ci
+          cd tools/.companion-ci
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 875854 -o source.apk https://github.com/SadykovIV/headswap_desk/releases/download/v0.6.13/DriveDeck-HeadSwap-0.6.9-code334.apk
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 89976 -o signature-patch.json https://github.com/hp8crn9vmd-code/DriveBridge/releases/download/component-drivedeck-334/signature-patch.json
+          test "$(wc -c < source.apk)" -eq 875854
+          test "$(wc -c < signature-patch.json)" -eq 89976
+          printf '%s\n' '7cde71424f2d70b505033ee2e246101bc31c66f8de67493e533d5593817aa356  source.apk' 'da9b55c18e7b035af5a239a752697a739e6bb91a95abd0bc7da6c8e2a6dc8cf1  signature-patch.json' | sha256sum -c - | tee ../../companion-evidence/input-hashes.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: Install compile SDK
+        run: |
+          set -euo pipefail
+          SDKM=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --list > companion-evidence/sdk-packages.txt 2>&1
+          PLAT=$(grep -o 'platforms;android-37[0-9A-Za-z.-]*' companion-evidence/sdk-packages.txt | sort -uV | head -1)
+          echo "${PLAT:?No SDK37 platform}" > companion-evidence/compile-platform.txt
+          "$SDKM" --install "$PLAT"
+      - name: Run only published companion test class with strict verification
+        working-directory: android
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --dependency-verification strict -Pdrivebridge.launcherQaFixture=true :app:testDebugUnitTest --tests 'com.headswap.desk.update.DriveDeckPreparationTest' 2>&1 | tee ../companion-evidence/gradle.log
+      - name: Require actual published fixture pass and exact output
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,zipfile,xml.etree.ElementTree as ET
+          from pathlib import Path
+          root=ET.parse('android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.update.DriveDeckPreparationTest.xml').getroot()
+          names={c.attrib['name'] for c in root.findall('testcase')}
+          assert names=={'publishedPatchReconstructsExactCompanionWhenFixturesPresent','exactReconstruction','badSourceAndPatchHashesRejected','badRangesAndOutputRejected'},names
+          assert int(root.attrib['tests'])==4 and all(int(root.attrib.get(k,0))==0 for k in ('failures','errors','skipped'))
+          p=Path('tools/.companion-ci/verified.apk')
+          digest=hashlib.sha256(p.read_bytes()).hexdigest()
+          assert digest=='7dd473a02eba308c9ba6476b51a0af31206f8bcf08adb8034d309d0af545aba7'
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None and 'AndroidManifest.xml' in z.namelist()
+          report={'scope':'Existing published companion reconstruction only; not runtime or signing authorization','passed':4,'skipped':0,'failed':0,'output_sha256':digest,'output_bytes':p.stat().st_size}
+          Path('companion-evidence/result.json').write_text(json.dumps(report,indent=2)+'\n')
+          print(json.dumps(report))
+          PY
+      - name: Verify existing output APK signature
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs tools/.companion-ci/verified.apk | tee companion-evidence/signature.txt
+      - name: Remove local fixture binaries
+        if: always()
+        run: rm -rf tools/.companion-ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: db-p14-063-companion-evidence
+          path: |
+            companion-evidence/
+            android/app/build/test-results/testDebugUnitTest/TEST-com.headswap.desk.update.DriveDeckPreparationTest.xml
+          if-no-files-found: warn
