@@ -62,6 +62,29 @@ Acceptance (issue #11):
    - the projected display stays independent of the phone panel state.
 
    Record findings and fix defects with tests.
+
+   **Done (EV-239).** Every wake lock and lock-screen flag in the host was reviewed.
+
+   Checked, no change:
+   - **Lock screen:** no keyguard dismissal or disabling exists. `setShowWhenLocked(true)` is used only by the three desktop activities, and each finishes at once unless it runs on a registered secondary display:
+     - `AndroidDesktopActivity` requires a display ID above 0;
+     - DriveDeck and notification fullscreen activities require a registered embedded parent, and the registry requires a display ID above 0.
+
+     The phone's own lock screen is therefore never covered. The phone wake window sets `showWhenLocked` and `turnScreenOn` to false.
+   - **Phone panel blanking** (`DelegatedPanelAccess.mayBlank`) refuses while the keyguard or device is locked. Its screen wake lock is not reference counted and has a release path.
+   - **Other wake locks:**
+     - per-display locks are released on unregister and close;
+     - the DeX panel restore lock is released on restore;
+     - the phone idle guard is timed (5 s);
+     - `FLAG_KEEP_SCREEN_ON` is restored to its previous value.
+
+   Fixed:
+   - **Session wake lock lapsed after 4 h.** The bridge session's partial wake lock was acquired with a 4 h timeout and never renewed, so longer drives and the 8 h soak ran without it. It is now non-reference-counted and renewed every hour while the service owns it (`SessionWakePolicy`).
+   - **Wake lock kept after destroy.** `onDestroy` did not release the session wake lock (only `finish()` did). A destroyed service kept it until the timeout. It now stops renewal and releases it.
+
+   Evidence: `SessionWakePolicyTest` (2 tests: no lapse for 0–72 h sessions; the old unrenewed lock lapses after 4 h); host unit tests 1,541/0.
+
+   Limitation: not run on a device (EV-234). The long soak gate stays open.
 3. **Reconnect and recovery model.** Extract or document, as pure logic with tests:
    - grace adoption (reconnect within 8 s is adopted, after 8 s a fresh session starts);
    - duplicate-session and stale-callback guards;

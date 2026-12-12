@@ -167,6 +167,14 @@ class BridgeService : Service() {
     private var wifiOffShown = false
     private val btHintTick = Runnable { checkBtHint() }
     private var wakeLock: PowerManager.WakeLock? = null
+    /** DB-P12: extend the session wake lock while the service still owns it (SessionWakePolicy). */
+    private val renewWake = object : Runnable {
+        override fun run() {
+            val lock = wakeLock ?: return
+            try { lock.acquire(SessionWakePolicy.TIMEOUT_MS) } catch (e: Exception) { AppLog.e("session wake lock renewal failed", e) }
+            main.postDelayed(this, SessionWakePolicy.RENEW_MS)
+        }
+    }
     private val audioDiag = AudioDiag()
     /** Branch A diagnostics: listen for RFCOMM `carlife` while waiting for vehicle over Wi-Fi. Dispatch BT-thread callbacks to main. */
     private val btProbe by lazy {
@@ -1055,7 +1063,9 @@ class BridgeService : Service() {
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "headswap:session")
-                .apply { acquire(4 * 60 * 60 * 1000L) }
+                .apply { setReferenceCounted(false); acquire(SessionWakePolicy.TIMEOUT_MS) }
+            main.removeCallbacks(renewWake)
+            main.postDelayed(renewWake, SessionWakePolicy.RENEW_MS)
         }
         CarLifeState.running = true
         stopRequested = false
@@ -1380,6 +1390,7 @@ class BridgeService : Service() {
             cancelDesktopRecovery()
             stopCarNet(CarNetEvent.STOP, "finish")
             CarLifeState.running = false
+            main.removeCallbacks(renewWake)
             try {
                 wakeLock?.let { if (it.isHeld) it.release() }
             } catch (_: Exception) {
@@ -1421,6 +1432,10 @@ class BridgeService : Service() {
         com.headswap.desk.dex.DesktopMusicPlayback.serviceDestroyed(this, physicalUsbDetached)
         session?.close("service destroyed")
         host?.shutdown("service destroyed")
+        // DB-P12: a destroyed service must not keep (or keep renewing) the session wake lock.
+        main.removeCallbacks(renewWake)
+        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        wakeLock = null
         super.onDestroy()
     }
 
