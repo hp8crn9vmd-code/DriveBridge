@@ -2407,7 +2407,7 @@ Recorded here as the canonical ledger; no host code changes.
 
 Recorded here as the canonical ledger; no host code changes.
 
-[Launcher PR #27](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/27) (EV-220) was merged as `ea35b44`. [Launcher PR #28](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/28) (branch `feat/db-p10-safe-editing`, commit `e51c39a`, open) adds `EditingContext`:
+[Launcher PR #27](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/27) (EV-220) was merged as `ea35b44`. [Launcher PR #29](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/29) (branch `feat/db-p10-safe-editing`, commit `e51c39a`, open) adds `EditingContext`:
 - Driving state is UNKNOWN, since no source exists, and is never treated as verified parked.
 - The car-screen widget editor asks for the driver's "Vehicle is parked" statement every time, stating that movement cannot be detected.
 - The phone settings screen offers the editor without the gate, previewing the last measured car-screen width.
