@@ -1,0 +1,37 @@
+name: DB-P14 attach third-party GPL source and notices (EV-247)
+on:
+  push:
+    branches: [publish/third-party-source]
+    paths: ['.github/workflows/attach-third-party-source.yml']
+permissions:
+  contents: write
+concurrency:
+  group: attach-third-party-source
+  cancel-in-progress: false
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build pinned GPL source and attach with each release's bundled NOTICE
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tools/release/third-party-gpl-source.sh tps
+          grep -q '^0322e58a4a15e2854badbbb4e73109eec30ad12357972647be910fadcca87666  spake2-java-1.1.1-source.zip$' tps/THIRD-PARTY-SOURCE-SHA256SUMS.txt
+          for v in 0.6.23 0.6.24; do
+            dir="up-$v"; mkdir -p "$dir"
+            gh release download "v$v" --repo "$GITHUB_REPOSITORY" --pattern "DriveBridge-$v.apk" --pattern SHA256SUMS.txt --dir "$dir/rel"
+            (cd "$dir/rel" && grep "  DriveBridge-$v.apk\$" SHA256SUMS.txt | sha256sum -c -)
+            if gh release view "v$v" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -qx 'THIRD-PARTY-SOURCE-SHA256SUMS.txt'; then
+              echo "v$v already has third-party source assets"; continue
+            fi
+            unzip -p "$dir/rel/DriveBridge-$v.apk" assets/dex/NOTICE.txt > "$dir/NOTICE.txt"
+            cp tps/spake2-java-1.1.1-source.zip tps/THIRD-PARTY-SOURCE.txt "$dir/"
+            (cd "$dir" && sha256sum spake2-java-1.1.1-source.zip THIRD-PARTY-SOURCE.txt NOTICE.txt > THIRD-PARTY-SOURCE-SHA256SUMS.txt && cat THIRD-PARTY-SOURCE-SHA256SUMS.txt)
+            gh release upload "v$v" --repo "$GITHUB_REPOSITORY" "$dir/spake2-java-1.1.1-source.zip" "$dir/THIRD-PARTY-SOURCE.txt" "$dir/NOTICE.txt" "$dir/THIRD-PARTY-SOURCE-SHA256SUMS.txt"
+          done
