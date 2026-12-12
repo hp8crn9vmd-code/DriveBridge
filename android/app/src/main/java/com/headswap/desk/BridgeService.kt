@@ -24,7 +24,6 @@ import com.headswap.desk.aa.AaPrefs
 import com.headswap.desk.aa.AaState
 import com.headswap.desk.aa.BridgeHost
 import com.headswap.desk.aa.CarPreset
-import com.headswap.desk.aa.CallStateSource
 import com.headswap.desk.aa.MetaRelay
 import com.headswap.desk.aa.MicMode
 import com.headswap.desk.aa.RefDecoder
@@ -92,6 +91,7 @@ class BridgeService : Service() {
     private var session: CarLifeSession? = null
     private var clusterMedia: ClusterMediaSource? = null
     private var notificationShade: com.headswap.desk.notify.HuNotificationShade? = null
+    private var callOverlay: com.headswap.desk.dex.DesktopCallOverlay? = null
     private var clusterNavigation: ClusterNavigationSource? = null
     private var unobserveNavigationHints: (() -> Unit)? = null
     private var unobserveNavigationStreetNames: (() -> Unit)? = null
@@ -248,6 +248,7 @@ class BridgeService : Service() {
         }, Context.RECEIVER_EXPORTED)
         audioDiag.start(this)
         notificationShade = com.headswap.desk.notify.HuNotificationShade(this).also { it.start() }
+        callOverlay = com.headswap.desk.dex.DesktopCallOverlay(this).also { it.start() }
         unobserveWirelessEnabled = WirelessPrefs(this).observeEnabled { enabled ->
             if (!enabled) main.post {
                 if (unobserveWirelessEnabled != null && !WirelessPrefs(this).enabled) onWirelessDisabled()
@@ -1060,7 +1061,9 @@ class BridgeService : Service() {
         stopRequested = false
 
         val sref = arrayOfNulls<CarLifeSession>(1)
-        val s = CarLifeSession(transport, cfg, h.core, PhoneThermal(this), CallStateSource.NONE,
+        // DB-P08 (EV-211): telephony call state was never wired (always NONE). It now follows the two opt-ins.
+        val s = CarLifeSession(transport, cfg, h.core, PhoneThermal(this),
+            PhoneCalls(this, aaPrefs.callsToHu || dexPrefs.callControls), reportCallsToHu = aaPrefs.callsToHu,
             brandArtwork = BrandArtwork.bitmap(resources),
             onHuSize = { w, hh -> aaPrefs.saveHuSize(w, hh) },
             onNavigationInterestChanged = { main.post { if (!stopRequested && session === sref[0]) clusterNavigation?.subscriptionChanged() } },
@@ -1397,6 +1400,8 @@ class BridgeService : Service() {
         stopRequested = true
         notificationShade?.close()
         notificationShade = null
+        callOverlay?.close()
+        callOverlay = null
         stopClusterSources()
         cancelDesktopRecovery()
         alive = false
