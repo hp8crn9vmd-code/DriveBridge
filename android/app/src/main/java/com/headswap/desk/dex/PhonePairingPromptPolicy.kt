@@ -5,6 +5,15 @@ internal object PhonePairingPromptPolicy {
     fun offer(ready: Boolean, forcePair: Boolean, reconfigurationRequired: Boolean): Boolean =
         forcePair || !ready && !reconfigurationRequired
 
+    /** Manual entry is a main debugging listener, never the transient pairing port. */
+    fun manualConnectEndpoint(portText: String, pairingPort: Int, pairedHost: String,
+                              isOwnHost: (String) -> Boolean): DexEndpoint? {
+        val port = portText.trim().takeIf { it.length in 1..5 && it.all { c -> c in '0'..'9' } }
+            ?.toIntOrNull()?.takeIf { it in 1..65535 && it != pairingPort } ?: return null
+        val host = pairedHost.takeIf(isOwnHost) ?: "127.0.0.1"
+        return DexEndpoint(host, port)
+    }
+
     fun canRetryWithCode(reason: DexAccessReason): Boolean = reason in setOf(
         DexAccessReason.AUTHORIZATION_REJECTED, DexAccessReason.PAIR_REJECTED,
         DexAccessReason.REFUSED, DexAccessReason.TIMEOUT, DexAccessReason.NETWORK_UNREACHABLE,

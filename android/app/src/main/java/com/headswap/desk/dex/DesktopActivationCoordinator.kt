@@ -26,8 +26,8 @@ internal object DesktopActivationCoordinator {
         IndependentRecoveryAccess.requiresLiveVerification(context), DesktopUsbDebugging.confirmedMissing(context))
 
     fun request(context: Context, needs: DesktopReadinessPolicy.Requirements,
-                explicit: Boolean, allowAcquireGrants: Boolean = true, current: () -> Boolean): Request =
-        Request(context.applicationContext, needs, explicit, allowAcquireGrants, current)
+                explicit: Boolean, allowAcquireGrants: Boolean = true, manualEndpoint: DexEndpoint? = null, current: () -> Boolean): Request =
+        Request(context.applicationContext, needs, explicit, allowAcquireGrants, manualEndpoint, current)
 
     fun currentStep(context: Context, explicit: Boolean = true): DesktopReadinessPolicy.Step {
         val prefs = DexPrefs(context)
@@ -38,7 +38,7 @@ internal object DesktopActivationCoordinator {
 
     class Request internal constructor(private val context: Context,
         private val needs: DesktopReadinessPolicy.Requirements, private val explicit: Boolean,
-        private val allowAcquireGrants: Boolean, private val current: () -> Boolean) : AutoCloseable {
+        private val allowAcquireGrants: Boolean, private val manualEndpoint: DexEndpoint?, private val current: () -> Boolean) : AutoCloseable {
         private val closed = AtomicBoolean()
         @Volatile private var recovery: VdmHostRecovery.Request? = null
         @Volatile private var bootstrapConnection: Kadb? = null
@@ -99,7 +99,7 @@ internal object DesktopActivationCoordinator {
                             requireIdleForModePreparation()
                             if (!DexPrefs(context).hasPaired) throw PairingRequired()
                             stage(Stage.PREPARING_RECOVERY)
-                            val endpoint = endpointRequest.resolve(discovered, startDiscovery) { next() == DesktopReadinessPolicy.Step.READY }
+                            val endpoint = endpointRequest.resolve(discovered, startDiscovery, manualEndpoint) { next() == DesktopReadinessPolicy.Step.READY }
                                 ?: return@repeat
                             checkActive()
                             // This stage is entered only from an explicit activation and the user's saved opt-in.
@@ -113,7 +113,7 @@ internal object DesktopActivationCoordinator {
                             requireGrantAuthorization()
                             if (!DexPrefs(context).hasPaired) throw PairingRequired()
                             stage(Stage.CHECKING)
-                            val endpoint = endpointRequest.resolve(discovered, startDiscovery) {
+                            val endpoint = endpointRequest.resolve(discovered, startDiscovery, manualEndpoint) {
                                 next() != DesktopReadinessPolicy.Step.ACQUIRE_GRANTS
                             } ?: return@repeat
                             checkActive()
