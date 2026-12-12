@@ -2602,6 +2602,27 @@ Recorded here as the canonical ledger; no host code changes.
 
 **Status.** DB-P11 is IN_PROGRESS.
 
+## EV-232 — DB-P11: first-run setup checklist (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #39](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/39) (EV-231) was merged as `c86663d`. [Launcher PR #40](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/40) (branch `feat/db-p11-first-run`, commit `4dcc0b5`, open) implements preflight step 3: a skippable "Get started" card at the top of phone settings.
+
+**Items.**
+- Required: navigation app and favorites.
+- Optional: voice app, phone app and weather.
+- Guidance only: dock position, which is set on the car screen.
+
+**Behavior.**
+- Each status is derived from stored values only (`core/SetupChecklist`).
+- A tap jumps to the existing setting without scroll animation. No setting is added.
+- The car screen is unchanged.
+
+**Evidence.** `SetupChecklistTest` (3 tests); local launcher unit tests 226/0 and `assembleDebug`.
+
+**Limitations.** Not run on a device. The card cannot be shown again after hiding.
+
+**Status.** DB-P11 is IN_PROGRESS.
 ## EV-233 — DB-P08: VOICE_MIC owner decision (2026-12-12)
 
 **Owner decision.** The owner asked for the best and strongest option for the open `VOICE_MIC=0` question (EV-207). Decided:
