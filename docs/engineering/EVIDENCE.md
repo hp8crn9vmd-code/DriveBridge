@@ -2669,3 +2669,25 @@ The owner deferred the runtime test batch until after the first stable release a
 - Release evidence.
 
 **Status.** No phase status changes: DB-P02 to DB-P13 stay IN_PROGRESS.
+
+## EV-235 — DB-P11: Dark and Night themes (2026-12-12)
+
+Recorded here as the canonical ledger; no host code changes.
+
+[Launcher PR #40](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/40) (EV-232) was merged as `cb655d9`. [Launcher PR #41](https://github.com/hp8crn9vmd-code/DriveBridge-Launcher/pull/41) (branch `feat/db-p11-themes`, commit `8f1a6cd`, open) implements preflight step 4.
+
+**Themes.** Two fixed palettes:
+- "Dark": the default, unchanged.
+- "Night (dimmer)": a dimmer variant for night driving.
+
+There is no free color choice. All drawn colors, gradients and window bars follow the active palette, and the car screen redraws when the theme changes.
+
+**Evidence.**
+- `PaletteTest` (4 tests):
+  - Dark matches `colors.xml`;
+  - every palette keeps text at 4.5:1 or more on every surface and gradient stop (lowest Night pair 5.3:1).
+- Local launcher unit tests: 230 tests, 0 failures; `assembleDebug` passes.
+
+**Limitations.** Not run on a device (EV-234 exception). No automatic switch by time of day.
+
+**Status.** DB-P11 is IN_PROGRESS.
